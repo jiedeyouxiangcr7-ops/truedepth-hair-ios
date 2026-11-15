@@ -290,11 +290,13 @@ if (native && offline) {
       const {buffer, points: suggested} = offline.prepareFaceScan(scan);
       const stats = viewer.load(buffer);
       sourceRequest += 1;
-      setSource("mesh", "前置 TrueDepth 扫描", stats.vertices.toLocaleString() + " 顶点 · " +
-        stats.faces.toLocaleString() + " 三角面");
+      const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
+        ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
+      setSource("mesh", "TrueDepth 多角度扫描", stats.vertices.toLocaleString() + " 顶点 · " +
+        stats.faces.toLocaleString() + " 三角面" + depth);
       byId("unit").disabled = true;
       byId("import-landmarks").hidden = true;
-      byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点右侧对应标记可重新定位。";
+      byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点对应标记可重新定位。";
       points = suggested ?? {};
       updateMarks();
       draw();

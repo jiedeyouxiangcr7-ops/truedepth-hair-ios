@@ -2,11 +2,16 @@ import SwiftUI
 import UIKit
 import WebKit
 
+private let offlineBackground = UIColor(red: 243/255, green: 246/255, blue: 240/255, alpha: 1)
+
 @main
 struct TrueDepthHairApp: App {
     var body: some Scene {
         WindowGroup {
             OfflineAppView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(uiColor: offlineBackground).ignoresSafeArea())
+                .preferredColorScheme(.light)
         }
     }
 }
@@ -27,7 +32,7 @@ struct OfflineAppView: View {
                 onCapture: { showingCapture = true },
                 onScanError: { scanError = true }
             )
-                .sheet(isPresented: $showingCapture) {
+                .fullScreenCover(isPresented: $showingCapture) {
                     FaceCaptureView { latestScan = $0 }
                 }
                 .sheet(item: $export) { report in
@@ -97,6 +102,9 @@ struct OfflineWebView: UIViewRepresentable {
         configuration.userContentController.add(context.coordinator, name: "documentActions")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
+        view.isOpaque = false
+        view.backgroundColor = offlineBackground
+        view.scrollView.backgroundColor = offlineBackground
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.loadFileURL(page, allowingReadAccessTo: page)
         return view

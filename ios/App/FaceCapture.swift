@@ -1,5 +1,6 @@
 import ARKit
 import AVFoundation
+import CoreVideo
 import simd
 import SwiftUI
 
@@ -7,14 +8,10 @@ struct FaceScan: Identifiable {
     let id = UUID()
     let vertices: [Float]
     let triangles: [Int]
-
-    init(geometry: ARFaceGeometry) {
-        vertices = geometry.vertices.flatMap { [$0.x, $0.y, $0.z] }
-        triangles = geometry.triangleIndices.map(Int.init)
-    }
+    let depthViews: Int
 
     var payload: [String: Any] {
-        ["vertices": vertices, "triangles": triangles]
+        ["vertices": vertices, "triangles": triangles, "depthViews": depthViews]
     }
 }
 
@@ -27,7 +24,7 @@ struct FaceCaptureView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 if cameraAllowed {
                     FaceCameraPreview(capture: capture)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,24 +37,30 @@ struct FaceCaptureView: View {
                     Spacer()
                 }
 
-                Text("露出脸颊和下颌，正视镜头，让下巴放松。")
-                    .font(.subheadline)
+                if cameraAllowed {
+                    ProgressView(value: Double(capture.completed), total: Double(ScanPose.allCases.count))
+                        .tint(.teal)
+                        .accessibilityLabel("扫描进度")
+                    Text(capture.heading).font(.title3.bold())
+                }
                 Text(capture.instruction)
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("scan-status")
                 Button("使用这次扫描") {
-                    if let scan = capture.snapshot() {
+                    if let scan = capture.result {
                         onScan(scan)
                         dismiss()
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!capture.canCapture)
+                .tint(.teal)
+                .disabled(capture.result == nil)
             }
             .multilineTextAlignment(.center)
             .padding()
-            .navigationTitle("TrueDepth 扫脸")
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .navigationTitle("TrueDepth 多角度扫脸")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -88,7 +91,7 @@ private struct FaceCameraPreview: UIViewRepresentable {
     func makeCoordinator() -> FaceCapture { capture }
 
     func makeUIView(context: Context) -> ARSCNView {
-        let view = ARSCNView()
+        let view = ARSCNView(frame: .zero)
         view.session.delegateQueue = .main
         view.session.delegate = context.coordinator
         context.coordinator.start(view.session)
@@ -103,96 +106,278 @@ private struct FaceCameraPreview: UIViewRepresentable {
     }
 }
 
-private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
-    @Published private(set) var instruction = "正在准备相机…"
-    @Published private(set) var canCapture = false
+private enum ScanPose: CaseIterable {
+    case front, left, right, up, down
 
-    private weak var session: ARSession?
+    var prompt: String {
+        switch self {
+        case .front: return "正视镜头"
+        case .left: return "向自己的左边慢慢转头"
+        case .right: return "向自己的右边慢慢转头"
+        case .up: return "转回正面，微微抬头"
+        case .down: return "微微低头"
+        }
+    }
+
+    func accepts(_ angle: SIMD2<Float>) -> Bool {
+        let (yaw, pitch) = (angle.x, angle.y)
+        switch self {
+        case .front: return abs(yaw) <= 10 && abs(pitch) <= 12
+        case .left: return (-38 ... -19).contains(yaw) && abs(pitch) <= 18
+        case .right: return (19 ... 38).contains(yaw) && abs(pitch) <= 18
+        case .up: return abs(yaw) <= 14 && (-30 ... -12).contains(pitch)
+        case .down: return abs(yaw) <= 14 && (12 ... 30).contains(pitch)
+        }
+    }
+
+    // Local camera position tells us which part of the fitted mesh each view exposes.
+    func weight(at point: SIMD3<Float>, relativeTo center: SIMD3<Float>, size: SIMD3<Float>) -> Float {
+        let fraction: Float
+        switch self {
+        case .front: return 2
+        case .left: fraction = (center.x - point.x) / size.x
+        case .right: fraction = (point.x - center.x) / size.x
+        case .up: fraction = (center.y - point.y) / size.y
+        case .down: fraction = (point.y - center.y) / size.y
+        }
+        return 0.15 + 4 * max(0, min(0.5, fraction))
+    }
+}
+
+private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
+    @Published private(set) var instruction = "手持手机不动，露出脸颊、额头和下颌。"
+    @Published private(set) var completed = 0
+    @Published private(set) var result: FaceScan?
+
+    private var meshes: [[SIMD3<Float>]] = []
+    private var triangles: [Int] = []
+    private var depthViews = 0
+    private var frameSum: [SIMD3<Float>] = []
+    private var frameCount = 0
+    private var firstSample: TimeInterval?
+    private var lastSample: TimeInterval?
     private var lastDepth: TimeInterval?
-    private var steadySince: TimeInterval?
-    private var lastUpdate: TimeInterval?
+    private var anchorID: UUID?
+    private var frontAngle = SIMD2<Float>.zero
+    private var frontDistance: Float?
+
+    var heading: String {
+        guard completed < ScanPose.allCases.count else { return "五个角度已采集" }
+        return "\(completed + 1)/\(ScanPose.allCases.count)  \(ScanPose.allCases[completed].prompt)"
+    }
 
     func start(_ session: ARSession) {
-        guard let format = ARFaceTrackingConfiguration.supportedVideoFormats.first(where: {
+        let formats = ARFaceTrackingConfiguration.supportedVideoFormats.filter {
             $0.captureDeviceType == .builtInTrueDepthCamera
-        }) else { return }
+        }
+        // Prefer the depth sensor's typical 4:3 framing when Center Stage offers several crops.
+        let format = formats.first(where: {
+            abs($0.imageResolution.width / $0.imageResolution.height - 4.0 / 3.0) < 0.02
+        }) ?? formats.first
+        guard let format else { return }
 
         let configuration = ARFaceTrackingConfiguration()
         configuration.videoFormat = format
         configuration.maximumNumberOfTrackedFaces = 1
-        self.session = session
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     }
 
-    func setStatus(_ message: String, ready: Bool = false) {
+    func setStatus(_ message: String) {
         if instruction != message { instruction = message }
-        if canCapture != ready { canCapture = ready }
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        let now = ProcessInfo.processInfo.systemUptime
-        if let lastUpdate, now - lastUpdate > 0.5 {
-            lastDepth = nil
-            steadySince = nil
-        }
-        lastUpdate = now
-        if frame.capturedDepthData != nil { lastDepth = frame.timestamp }
-        guard let lastDepth, frame.timestamp - lastDepth <= 0.35 else {
-            steadySince = nil
-            setStatus("正在等待前置 TrueDepth 深度帧…")
+        guard result == nil else { return }
+        let depthTimestamp = frame.capturedDepthDataTimestamp
+        let hasDepth = frame.capturedDepthData != nil && depthTimestamp > 0 &&
+            abs(frame.timestamp - depthTimestamp) < 0.085
+        if hasDepth { lastDepth = frame.timestamp }
+        guard let lastDepth, frame.timestamp - lastDepth <= 0.40 else {
+            clearSamples()
+            setStatus("正在等待 TrueDepth 深度。请让手机对准面部。")
             return
         }
-        guard let face = trackedFace(in: frame) else {
-            steadySince = nil
-            setStatus("把脸移到画面中央，正视镜头并放松下巴。")
+        guard let face = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first(where: \.isTracked) else {
+            clearSamples()
+            setStatus("跟踪暂时中断，请把脸移回画面中央。")
             return
         }
-        // Face anchors are in session space. Compare the face and camera normals in that space.
-        let facing = abs(simd_dot(face.transform.columns.2.xyz, frame.camera.transform.columns.2.xyz))
-        guard facing >= 0.94, (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.22 else {
-            steadySince = nil
-            setStatus("请转回正面，轻轻合上嘴。")
-            return
+        if let anchorID, anchorID != face.identifier {
+            resetCollection()
         }
-        let start = steadySince ?? frame.timestamp
-        steadySince = start
-        let ready = frame.timestamp - start >= 0.35
-        setStatus(ready ? "已捕捉到深度与面部网格。" : "保持正面片刻…", ready: ready)
-    }
+        anchorID = face.identifier
 
-    func snapshot() -> FaceScan? {
-        guard canCapture,
-              let lastUpdate, ProcessInfo.processInfo.systemUptime - lastUpdate <= 0.35,
-              let frame = session?.currentFrame,
-              let lastDepth, frame.timestamp - lastDepth <= 0.35,
-              let face = trackedFace(in: frame)
+        let localCamera = (simd_inverse(face.transform) * frame.camera.transform).columns.3
+        let distance = simd_length(SIMD3(localCamera.x, localCamera.y, localCamera.z))
+        guard (0.22 ... 0.75).contains(distance),
+              frontDistance.map({ abs($0 - distance) < 0.15 }) ?? true
         else {
-            steadySince = nil
-            setStatus("扫描已失去跟踪，请重新正视镜头。")
-            return nil
+            clearSamples()
+            setStatus("请保持正常自拍距离。手机保持不动，只轻轻转头。")
+            return
         }
-        return FaceScan(geometry: face.geometry)
+        let yaw = atan2(localCamera.x, localCamera.z) * 180 / .pi
+        let pitch = atan2(localCamera.y, hypot(localCamera.x, localCamera.z)) * 180 / .pi
+        let angle = SIMD2(yaw, pitch)
+        let pose = ScanPose.allCases[completed]
+        guard pose.accepts(angle - frontAngle), (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.22 else {
+            clearSamples()
+            setStatus("保持嘴巴放松，慢慢调整到上方提示的方向。")
+            return
+        }
+
+        setStatus("找到合适角度，保持片刻…")
+        guard hasDepth else { return }
+        if let lastSample, frame.timestamp - lastSample > 0.22 { clearSamples() }
+        let vertices = face.geometry.vertices
+        if let first = meshes.first, first.count != vertices.count {
+            resetCollection()
+            return
+        }
+        lastSample = frame.timestamp
+        if let firstSample {
+            for i in vertices.indices { frameSum[i] += vertices[i] }
+            frameCount += 1
+            guard frameCount >= 4, frame.timestamp - firstSample >= 0.25 else { return }
+        } else {
+            firstSample = frame.timestamp
+            frameSum = vertices
+            frameCount = 1
+            return
+        }
+        if pose == .front {
+            triangles = face.geometry.triangleIndices.map(Int.init)
+            frontAngle = angle
+            frontDistance = distance
+        }
+        let average = frameSum.map { $0 / Float(frameCount) }
+        if let refined = refineWithDepth(average, face: face, frame: frame) {
+            meshes.append(refined)
+            depthViews += 1
+        } else {
+            meshes.append(average)
+        }
+        clearSamples()
+        completed = meshes.count
+        if completed == ScanPose.allCases.count {
+            result = mergeScans()
+            meshes.removeAll()
+            setStatus("已合并五个角度的面部网格，\\(depthViews) 个角度通过红外深度校验。")
+        } else {
+            setStatus("刚才的角度已记录，请继续下一个方向。")
+        }
     }
 
-    private func trackedFace(in frame: ARFrame) -> ARFaceAnchor? {
-        frame.anchors.lazy.compactMap { $0 as? ARFaceAnchor }.first(where: \.isTracked)
+    private func refineWithDepth(
+        _ mesh: [SIMD3<Float>], face: ARFaceAnchor, frame: ARFrame
+    ) -> [SIMD3<Float>]? {
+        guard let rawDepth = frame.capturedDepthData else { return nil }
+        let depth = rawDepth.depthDataType == kCVPixelFormatType_DepthFloat32
+            ? rawDepth : rawDepth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
+        let map = depth.depthDataMap
+        let width = CVPixelBufferGetWidth(map)
+        let height = CVPixelBufferGetHeight(map)
+        let resolution = frame.camera.imageResolution
+        let scaleX = Float(CGFloat(width) / resolution.width)
+        let scaleY = Float(CGFloat(height) / resolution.height)
+        // Compare only when the sensor and image layouts appear to share the same crop.
+        guard width > 2, height > 2, scaleX.isFinite, scaleY.isFinite, scaleY > 0,
+              abs(scaleX / scaleY - 1) < 0.025,
+              CVPixelBufferLockBaseAddress(map, .readOnly) == kCVReturnSuccess
+        else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(map) else { return nil }
+        let stride = CVPixelBufferGetBytesPerRow(map) / MemoryLayout<Float>.stride
+        let meters = base.assumingMemoryBound(to: Float.self)
+        let intrinsics = frame.camera.intrinsics
+        let faceToCamera = simd_inverse(frame.camera.transform) * face.transform
+        let cameraToFace = simd_inverse(faceToCamera)
+        var adjusted = mesh
+        var matched = 0
+        for i in mesh.indices {
+            let v = mesh[i]
+            let p = faceToCamera * SIMD4(v.x, v.y, v.z, 1)
+            let expected = -p.z
+            guard expected.isFinite, expected > 0.12 else { continue }
+            let x = (intrinsics.columns.0.x * p.x / expected + intrinsics.columns.2.x) * scaleX
+            let y = (-intrinsics.columns.1.y * p.y / expected + intrinsics.columns.2.y) * scaleY
+            guard x >= 0, x < Float(width - 1), y >= 0, y < Float(height - 1) else { continue }
+            let col = Int(x)
+            let row = Int(y)
+            let offset = row * stride + col
+            let a = meters[offset], b = meters[offset + 1]
+            let c = meters[offset + stride], d = meters[offset + stride + 1]
+            let low = min(min(a, b), min(c, d))
+            let high = max(max(a, b), max(c, d))
+            guard a.isFinite, b.isFinite, c.isFinite, d.isFinite, low > 0.15,
+                  high - low < 0.012 else { continue }
+            let fx = x - Float(col), fy = y - Float(row)
+            let measured = (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy
+            let delta = measured - expected
+            // Reject hair, holes, silhouettes, and probable RGB/depth misalignment.
+            guard abs(delta) < 0.022 else { continue }
+            matched += 1
+            let limitedCorrection = max(-0.006, min(0.006, delta * 0.55))
+            let ray = SIMD4(p.x / expected, p.y / expected, -1, 0)
+            let correction = cameraToFace * (ray * limitedCorrection)
+            adjusted[i] += SIMD3(correction.x, correction.y, correction.z)
+        }
+        return matched * 2 >= mesh.count ? adjusted : nil
+    }
+
+    private func mergeScans() -> FaceScan {
+        let front = meshes[0]
+        let minimum = front.dropFirst().reduce(front[0]) { simd_min($0, $1) }
+        let maximum = front.dropFirst().reduce(front[0]) { simd_max($0, $1) }
+        let center = (minimum + maximum) / 2
+        let size = simd_max(maximum - minimum, SIMD3(repeating: 0.001))
+        let vertices = front.indices.flatMap { index -> [Float] in
+            var sum = SIMD3<Float>.zero
+            var total: Float = 0
+            for (pose, mesh) in zip(ScanPose.allCases, meshes) {
+                let weight = pose.weight(at: front[index], relativeTo: center, size: size)
+                sum += mesh[index] * weight
+                total += weight
+            }
+            let point = sum / total
+            return [point.x, point.y, point.z]
+        }
+        return FaceScan(vertices: vertices, triangles: triangles, depthViews: depthViews)
+    }
+
+    private func clearSamples() {
+        firstSample = nil
+        lastSample = nil
+        frameCount = 0
+        frameSum.removeAll(keepingCapacity: true)
+    }
+
+    private func resetCollection() {
+        clearSamples()
+        meshes.removeAll()
+        completed = 0
+        frontAngle = .zero
+        frontDistance = nil
+        depthViews = 0
+        anchorID = nil
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        steadySince = nil
-        lastDepth = nil
-        setStatus("相机会话已中断。")
+        if result == nil {
+            resetCollection()
+            lastDepth = nil
+            setStatus("相机会话已中断，将从正面重新采集。")
+        }
     }
 
-    func sessionInterruptionEnded(_ session: ARSession) { start(session) }
+    func sessionInterruptionEnded(_ session: ARSession) {
+        if result == nil { start(session) }
+    }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
-        steadySince = nil
-        lastDepth = nil
-        setStatus("相机启动失败，请取消后重试。")
+        if result == nil {
+            resetCollection()
+            setStatus("相机启动失败，请取消后重试。")
+        }
     }
-}
-
-private extension SIMD4 where Scalar == Float {
-    var xyz: SIMD3<Float> { SIMD3(x, y, z) }
 }
