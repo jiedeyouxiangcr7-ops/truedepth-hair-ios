@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-private let offlineBackground = UIColor(red: 243/255, green: 246/255, blue: 240/255, alpha: 1)
+private let offlineBackground = UIColor(red: 250/255, green: 251/255, blue: 250/255, alpha: 1)
 
 @main
 struct TrueDepthHairApp: App {

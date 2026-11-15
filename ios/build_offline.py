@@ -1,5 +1,6 @@
 """Build the offline HTML resource for the iPhone shell from the shared UI."""
 
+import base64
 import json
 from pathlib import Path
 
@@ -10,7 +11,11 @@ ROOT = IOS.parent
 
 def build():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    css = (ROOT / "style.css").read_text(encoding="utf-8")
+    css = (ROOT / "style.css").read_text(encoding="utf-8") + "\n" + (IOS / "flow.css").read_text(encoding="utf-8")
+    flow = (IOS / "flow.js").read_text(encoding="utf-8")
+    icon = IOS / "App" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
+    icon_data = base64.b64encode(icon.read_bytes()).decode("ascii")
+    screens = (IOS / "flow.html").read_text(encoding="utf-8").replace("__HAIR_ICON__", "data:image/png;base64," + icon_data)
     core = (IOS / "offline_core.js").read_text(encoding="utf-8")
     viewer = (ROOT / "viewer.js").read_text(encoding="utf-8").replace("export class MeshView", "class MeshView")
     app = (ROOT / "app.js").read_text(encoding="utf-8").split("\n", 1)[1]
@@ -26,6 +31,7 @@ globalThis.TrueDepthOffline = {{
 }};
 """
     markup = {
+        '<title>TrueDepth 发型原型</title>': '<title>Hair X</title>',
         '<link rel="stylesheet" href="/style.css">': f"<style>\n{css}</style>",
         '  <script type="module" src="/app.js"></script>\n': "",
         '<meta charset="utf-8">': (
@@ -41,10 +47,10 @@ globalThis.TrueDepthOffline = {{
             raise RuntimeError(f"Expected offline anchor missing: {before}")
         html = html.replace(before, after, 1)
     notice = (ROOT / "trim_sync" / "LICENSE").read_text(encoding="utf-8").strip()
-    scripts = "\n".join((core, runtime, viewer, app))
+    scripts = "\n".join((core, runtime, viewer, flow, app))
     if "</script" in scripts.lower():
         raise RuntimeError("Embedded scripts contain an unexpected HTML closing tag")
-    html = html.replace("</body>", f"<!--\n{notice}\n-->\n<script>\n{scripts}\n</script>\n</body>", 1)
+    html = html.replace("</body>", f"{screens}\n<!--\n{notice}\n-->\n<script>\n{scripts}\n</script>\n</body>", 1)
     path = IOS / "App" / "Offline.html"
     path.write_text(html, encoding="utf-8", newline="\n")
     print(path)

@@ -18,7 +18,9 @@ const marks = [
   ["forehead_top", "额头上缘中点", "额头中线靠发际处"],
 ];
 const baseCount = 6;
-const baseMarksReady = () => marks.slice(0, baseCount).every(([key]) => key in points);
+const marksReady = () => marks.slice(0, nativeScan ? marks.length : baseCount)
+  .every(([key]) => key in points);
+const rescanRequired = () => nativeScan && !marksReady();
 const metrics = [
   ["颧宽", "dimensions", "cheek"],
   ["下颌宽", "dimensions", "jaw"],
@@ -33,9 +35,10 @@ const preferences = {
 let mode = null;
 let sourceName = "";
 let demo = false;
+let nativeScan = false;
+let hairFlow = null;
 let photo = null;
 let points = {};
-let hairline = [];
 let measureNativeForehead = null;
 const autoForeheadSides = new Set();
 let selected = 0;
@@ -76,14 +79,21 @@ const markButtons = marks.map(([, name, hint], i) => {
 });
 
 function updateMarks() {
+  const retry = rescanRequired();
   markButtons.forEach((button, i) => {
     const set = Boolean(points[marks[i][0]]);
-    button.disabled = !mode;
+    button.disabled = !mode || retry;
     button.setAttribute("aria-pressed", String(Boolean(mode) && i === selected));
-    button.lastChild.textContent = set ? "已标记 · 可重选" : marks[i][2];
+    button.lastChild.textContent = set ? (retry ? "已标记" : "已标记 · 可重选") : marks[i][2];
   });
-  byId("clear-marks").disabled = !Object.keys(points).length;
-  byId("calculate").disabled = !baseMarksReady();
+  byId("clear-marks").disabled = retry || !Object.keys(points).length;
+  byId("calculate").disabled = !marksReady();
+  byId("scan-retry").hidden = !retry;
+  if (retry) {
+    const missing = marks.flatMap(([key], i) => (key in points ? [] : [i + 1]));
+    byId("scan-retry-message").textContent = "本次扫描缺少第 " + missing.join("、") +
+      " 点。请拨开刘海、移开手，让发际线完整露出后重新扫描。";
+  }
 }
 
 function photoBounds() {
@@ -103,23 +113,8 @@ function draw() {
     const {left, top, scale} = photoView;
     context.drawImage(photo, left, top, photo.width * scale, photo.height * scale);
   }
+  if (nativeScan) return;
   const dpr = overlay.width / overlay.clientWidth;
-  if (mode === "mesh" && hairline.length && viewer.matrix[8] > 0.35) {
-    context.beginPath();
-    hairline.forEach((point, index) => {
-      const [x, y] = viewer.project(point);
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    });
-    context.lineJoin = "round";
-    context.lineCap = "round";
-    context.strokeStyle = "#172b29";
-    context.lineWidth = 5 * dpr;
-    context.stroke();
-    context.strokeStyle = "#ffdf73";
-    context.lineWidth = 2.5 * dpr;
-    context.stroke();
-  }
   for (let i = 0; i < marks.length; i += 1) {
     const point = points[marks[i][0]];
     if (!point) continue;
@@ -203,7 +198,9 @@ function updateResults() {
   }));
   const shape = current?.faceShape;
   const automatic = shape?.automatic;
-  let shapeStatus = "补齐额头三点可自动判断脸型，也可以手动指定。";
+  let shapeStatus = rescanRequired()
+    ? "本次扫描的标记不齐，请重新扫描。"
+    : "补齐额头三点可自动判断脸型，也可以手动指定。";
   if (current?.engine === "basic") shapeStatus = "已按基础轮廓和填写的偏好推荐。补齐额头三点可以加入全脸长、额宽和脸型。";
   if (shape) {
     shapeStatus = "脸型参考 · " + shape.name + (shape.source === "manual" ? "（手动指定）" : "（几何估计）");
@@ -234,6 +231,7 @@ function updateResults() {
   byId("tips").replaceChildren(...(current?.tips ?? []).map(tip => node("li", tip)));
   byId("add-compare").disabled = !current;
   byId("export-report").disabled = !current && !samples.length;
+  hairFlow?.render(current);
 }
 
 function invalidateResult() {
@@ -242,31 +240,32 @@ function invalidateResult() {
   updateResults();
 }
 
-function setSource(newMode, name, detail, isDemo = false) {
+function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) {
   mode = newMode;
   sourceName = name;
   demo = isDemo;
+  nativeScan = isNativeScan;
   points = {};
-  selected = 0;
+  selected = nativeScan ? -1 : 0;
   if (newMode === "mesh") photo = null;
   byId("source-info").textContent = name + " · " + detail;
   byId("empty").hidden = true;
   byId("view-label").hidden = false;
   byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
-  hairline = [];
   measureNativeForehead = null;
   autoForeheadSides.clear();
-  byId("import-landmarks").hidden = !offline || isDemo;
+  byId("import-landmarks").hidden = !offline || isDemo || nativeScan;
   setPanMode(false);
   byId("unit").value = "m";
-  byId("unit").disabled = isDemo;
-  byId("viewer-hint").textContent = newMode === "mesh"
-    ? "拖动旋转，使用 ＋／− 缩放。开启「平移」后拖动可移动模型。请核对导出单位。"
-    : "点击照片标记六个部位。请尽量使用同一人的原图，并保持标记定义一致。";
+  byId("unit").disabled = isDemo || nativeScan;
+  byId("viewer-hint").textContent = nativeScan ? "拖动旋转模型，使用 ＋／− 缩放。" :
+    newMode === "mesh"
+      ? "拖动旋转，使用 ＋／− 缩放。开启「平移」后拖动可移动模型。请核对导出单位。"
+      : "点击照片标记六个部位。请尽量使用同一人的原图，并保持标记定义一致。";
   invalidateResult();
   updateMarks();
-  status("请在画布中点击左颧部。");
+  status(nativeScan ? "正在检查面部标记…" : "请在画布中点击左颧部。");
   draw();
 }
 
@@ -304,7 +303,7 @@ async function loadMesh(file) {
 }
 
 function updateForeheadSides(center) {
-  if (!measureNativeForehead || !baseMarksReady()) return;
+  if (!measureNativeForehead) return;
   const sides = measureNativeForehead(center, points);
   for (const key of ["forehead_l", "forehead_r"]) {
     if (points[key] && !autoForeheadSides.has(key)) continue;
@@ -321,50 +320,31 @@ function updateForeheadSides(center) {
 if (native && offline) {
   const scanButton = byId("scan-face");
   scanButton.hidden = false;
-  scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
+  const startScan = () => native.postMessage({action: "scan"});
+  scanButton.addEventListener("click", startScan);
+  byId("rescan-face").addEventListener("click", startScan);
   globalThis.receiveNativeScan = async scan => {
     try {
-      const {buffer, baseFaces, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
-      const stats = viewer.load(buffer, baseFaces);
+      const {buffer, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
+      const stats = viewer.load(buffer);
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
         ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
       setSource("mesh", "TrueDepth 多角度扫描", stats.vertices.toLocaleString() + " 顶点 · " +
-        stats.faces.toLocaleString() + " 三角面" + depth);
-      byId("unit").disabled = true;
-      byId("import-landmarks").hidden = true;
-      const validPoint = point => Array.isArray(point) && point.length === 3 &&
-        point.every(value => Number.isFinite(value) && Math.abs(value) < 1);
-      if (Array.isArray(scan.hairline) && scan.hairline.length >= 3 &&
-          scan.hairline.length <= 13 && scan.hairline.every(validPoint) && validPoint(scan.hairlineCenter)) {
-        hairline = scan.hairline;
-      }
-      byId("viewer-hint").textContent = hairline.length
-        ? "黄线是检测到的发际线。9 是额头上缘中点，可以手动重选。"
-        : "本次未能确认发际线。请露出整个发际线、移开手，在均匀光线下重扫。";
-      if (baseFaces) byId("viewer-hint").textContent += " 青色为深度补扫区域。";
+        stats.faces.toLocaleString() + " 三角面" + depth, false, true);
       points = suggested ?? {};
       measureNativeForehead = measureForehead ?? null;
-      if (hairline.length) {
-        points.forehead_top = scan.hairlineCenter;
-        updateForeheadSides(points.forehead_top);
+      const center = scan.hairlineCenter;
+      if (suggested && Array.isArray(center) && center.length === 3 &&
+          center.every(value => Number.isFinite(value) && Math.abs(value) < 1)) {
+        points.forehead_top = center;
+        updateForeheadSides(center);
       }
       updateMarks();
-      draw();
-      if (suggested) {
-        await calculate();
-        if (current) {
-          if (autoForeheadSides.size === 2) {
-            status("已自动标出发际线中点和左右上额，完成额宽测量。");
-          } else if (hairline.length) {
-            status("已标出发际线中点。额宽截面未通过检查，可重扫或手动重选。");
-          } else {
-            status("已自动标记六个基础点并生成推荐。");
-          }
-        }
-      } else {
-        status("扫描已载入。请手动标记六个部位，再计算推荐。");
-      }
+      if (marksReady()) await calculate();
+      else status("面部标记不齐，请重新扫描。", true);
+      hairFlow?.render(current);
+      hairFlow?.showReview();
       return true;
     } catch (error) {
       status(error.message, true);
@@ -423,7 +403,7 @@ overlay.addEventListener("pointerup", event => {
   if (pointer?.id !== event.pointerId) return;
   const {moved} = pointer;
   pointer = null;
-  if (moved || !mode) return;
+  if (moved || !mode || selected < 0 || rescanRequired()) return;
   const point = pick(event);
   if (!point) {
     status("请点击可见的面部表面或照片范围内。", true);
@@ -436,7 +416,8 @@ overlay.addEventListener("pointerup", event => {
     updateForeheadSides(points.forehead_top);
   }
   const next = marks.findIndex(([key]) => !points[key]);
-  if (next !== -1 && (next < baseCount || byId("extra-marks").open)) selected = next;
+  if (nativeScan) selected = -1;
+  else if (next !== -1 && (next < baseCount || byId("extra-marks").open)) selected = next;
   invalidateResult();
   updateMarks();
   draw();
@@ -496,7 +477,7 @@ async function importLandmarks(file) {
 }
 
 async function calculate() {
-  if (!baseMarksReady()) return;
+  if (!marksReady()) return;
   const requestId = ++analysisRequest;
   const prefs = Object.fromEntries(Object.entries(preferences).map(([key, id]) => [key, byId(id).value]));
   const data = {mode, unit: mode === "mesh" ? byId("unit").value : "px", points, ...prefs};
@@ -585,10 +566,11 @@ byId("clear-marks").addEventListener("click", () => {
   invalidateResult();
   updateMarks();
   draw();
-  status("已清除标记。");
+  if (nativeScan) status("面部标记已清除，请重新扫描。", true);
+  else status("已清除标记。");
 });
 byId("extra-marks").addEventListener("toggle", event => {
-  if (!mode || !baseMarksReady()) return;
+  if (!mode || nativeScan || !marksReady()) return;
   if (!event.target.open) {
     if (selected >= baseCount) selected = baseCount - 1;
     updateMarks();
@@ -631,5 +613,8 @@ new ResizeObserver(() => {
   draw();
 }).observe(byId("stage"));
 
+if (native && offline && typeof createHairFlow === "function") {
+  hairFlow = createHairFlow(() => byId("scan-face").click());
+}
 updateMarks();
 updateResults();

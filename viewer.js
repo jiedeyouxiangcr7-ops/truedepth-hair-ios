@@ -29,7 +29,6 @@ function program(gl) {
     precision highp float;
     precision highp int;
     uniform bool picking;
-    uniform vec3 surfaceColor;
     in vec3 positionInView;
     out vec4 color;
     void main() {
@@ -41,7 +40,7 @@ function program(gl) {
         vec3 normal = normalize(cross(dFdx(positionInView), dFdy(positionInView)));
         vec3 light = normalize(vec3(-0.38, 0.65, 0.67));
         float brightness = 0.36 + 0.64 * max(0.0, dot(normal, light));
-        color = vec4(surfaceColor * brightness, 1.0);
+        color = vec4(vec3(0.71, 0.85, 0.76) * brightness, 1.0);
       }
     }`);
   gl.attachShader(handle, vertex);
@@ -82,7 +81,7 @@ export class MeshView {
     const handle = program(gl);
     this.gl = gl;
     this.uniforms = Object.fromEntries(
-      ["rotation", "screenScale", "pan", "depthScale", "picking", "surfaceColor"]
+      ["rotation", "screenScale", "pan", "depthScale", "picking"]
         .map(name => [name, gl.getUniformLocation(handle, name)])
     );
     this.vertices = gl.createBuffer();
@@ -96,7 +95,7 @@ export class MeshView {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faces);
   }
 
-  load(buffer, baseFaces) {
+  load(buffer) {
     this.prepare();
     const header = new DataView(buffer);
     const vertices = header.getUint32(0, true);
@@ -123,7 +122,6 @@ export class MeshView {
     gl.bufferData(gl.ARRAY_BUFFER, coords, gl.STATIC_DRAW);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
     this.count = triangles.length;
-    this.baseCount = baseFaces === undefined ? this.count : baseFaces * 3;
     this.reset();
     return {vertices, faces};
   }
@@ -167,12 +165,7 @@ export class MeshView {
     gl.uniform2fv(u.pan, this.pan);
     gl.uniform1f(u.depthScale, DEPTH_SCALE);
     gl.uniform1i(u.picking, Number(picking));
-    gl.uniform3f(u.surfaceColor, 0.71, 0.85, 0.76);
-    gl.drawElements(gl.TRIANGLES, picking ? this.count : this.baseCount, gl.UNSIGNED_INT, 0);
-    if (!picking && this.baseCount < this.count) {
-      gl.uniform3f(u.surfaceColor, 0.25, 0.89, 0.89);
-      gl.drawElements(gl.TRIANGLES, this.count - this.baseCount, gl.UNSIGNED_INT, this.baseCount * 4);
-    }
+    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
   }
 
   project(point) {

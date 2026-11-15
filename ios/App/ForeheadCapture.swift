@@ -9,7 +9,7 @@ struct ForeheadCapture {
     private let rows: [[SIMD3<Float>?]]
     private let boundaries: [SIMD3<Float>?]
 
-    var score: Int { hairline.count * 200 + patchCells.count }
+    var score: Int { reliableLine.count * 200 + patchCells.count }
 
     private var patchCells: [(row: Int, column: Int)] {
         let cells = connectedCells
@@ -44,7 +44,6 @@ struct ForeheadCapture {
         return line
     }
 
-    var hairline: [SIMD3<Float>] { reliableLine.map { $0.point } }
     var center: SIMD3<Float>? { reliableLine.first { $0.column == Self.rim.count / 2 }?.point }
 
     private var connectedCells: [(row: Int, column: Int)] {

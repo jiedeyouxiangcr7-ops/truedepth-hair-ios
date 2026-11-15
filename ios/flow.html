@@ -1,0 +1,38 @@
+  <section class="hair-home hair-container" id="hair-home" aria-labelledby="hair-home-title" hidden>
+    <div class="hair-home-brand">
+      <span><img src="__HAIR_ICON__" alt="">Hair X</span>
+      <button id="hair-open-tools" class="hair-link" type="button">工具</button>
+    </div>
+    <h1 id="hair-home-title">面部测量</h1>
+    <p class="hair-subtitle">扫描你的面部轮廓，<br>找到适合你比例的发型。</p>
+    <div class="hair-model hair-home-model"><canvas id="hair-hero" aria-hidden="true"></canvas></div>
+    <div class="hair-actions">
+      <button id="hair-start" class="primary hair-primary" type="button">开始测量 <span aria-hidden="true">›</span></button>
+      <p class="hair-caption">面部数据在 iPhone 上处理</p>
+    </div>
+  </section>
+  <nav id="hair-nav" class="hair-container hair-nav" aria-label="页面导航" hidden>
+    <button id="hair-back" class="hair-link" type="button"><span aria-hidden="true">‹</span> <span id="hair-back-title">返回</span></button>
+  </nav>
+  <div id="hair-review-heading" class="hair-review-heading" hidden>
+    <h1 id="hair-review-title">扫描完成</h1>
+    <p id="hair-review-note" class="hair-subtitle">正在检查面部轮廓与额头。</p>
+  </div>
+  <div id="hair-review-actions" class="hair-actions hair-review-actions" hidden>
+    <button id="hair-show-results" class="primary hair-primary" type="button" hidden>查看测量结果 <span aria-hidden="true">›</span></button>
+    <button id="hair-scan-again" class="hair-link" type="button" hidden>重新扫描</button>
+  </div>
+  <section id="hair-results" class="hair-container hair-results" aria-labelledby="hair-results-title" hidden>
+    <h1 id="hair-results-title">测量结果</h1>
+    <p class="hair-subtitle">本次测量</p>
+    <section class="hair-summary" aria-label="脸型参考">
+      <div><small>脸型参考</small><strong id="hair-shape"></strong></div>
+      <div><strong id="hair-ratio"></strong><small>脸长 ÷ 颧宽</small></div>
+    </section>
+    <div id="hair-metrics" class="hair-metrics"></div>
+    <section class="hair-recommendations" aria-labelledby="hair-styles-title">
+      <h2 id="hair-styles-title">适合你的发型</h2>
+      <ol id="hair-styles"></ol>
+    </section>
+    <button id="hair-result-tools" class="hair-link" type="button">偏好与报告</button>
+  </section>

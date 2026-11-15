@@ -11,14 +11,12 @@ struct FaceScan: Identifiable {
     let depthViews: Int
     let baseVertexCount: Int
     let baseTriangleCount: Int
-    let hairline: [SIMD3<Float>]
     let hairlineCenter: SIMD3<Float>?
 
     var payload: [String: Any] {
         var data: [String: Any] = [
             "vertices": vertices, "triangles": triangles, "depthViews": depthViews,
-            "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount,
-            "hairline": hairline.map { [$0.x, $0.y, $0.z] }
+            "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount
         ]
         if let hairlineCenter {
             data["hairlineCenter"] = [hairlineCenter.x, hairlineCenter.y, hairlineCenter.z]
@@ -424,7 +422,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         return FaceScan(
             vertices: vertices, triangles: combinedTriangles, depthViews: depthViews,
             baseVertexCount: baseVertexCount, baseTriangleCount: triangles.count / 3,
-            hairline: forehead?.hairline ?? [], hairlineCenter: forehead?.center
+            hairlineCenter: forehead?.center
         )
     }
 
