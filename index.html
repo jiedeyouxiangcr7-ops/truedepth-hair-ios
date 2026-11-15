@@ -20,6 +20,7 @@
         <div class="source">
           <div><h2 id="source-title">采集数据</h2><p id="source-info">等待导入</p></div>
           <div class="buttons">
+            <button class="primary" id="scan-face" type="button" hidden>开始扫脸</button>
             <label class="button primary">打开 PLY<input type="file" id="mesh-file" accept=".ply"></label>
             <label class="button">打开照片<input type="file" id="photo-file" accept="image/*,.heic,.heif"></label>
             <button id="load-demo" type="button">合成示例</button>
@@ -37,7 +38,7 @@
           <div class="view-label" id="view-label" hidden>三维网格</div>
         </div>
         <div class="toolbar" id="mesh-tools" hidden>
-          <label>PLY 导出单位
+          <label>网格单位
             <select id="unit"><option value="m">米（m）</option><option value="cm">厘米（cm）</option><option value="mm">毫米（mm）</option></select>
           </label>
           <div class="buttons">

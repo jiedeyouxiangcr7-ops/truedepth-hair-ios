@@ -14,16 +14,33 @@ struct TrueDepthHairApp: App {
 struct OfflineAppView: View {
     @State private var export: ExportFile?
     @State private var exportError = false
+    @State private var showingCapture = false
+    @State private var latestScan: FaceScan?
+    @State private var scanError = false
 
     var body: some View {
         if let page = Bundle.main.url(forResource: "Offline", withExtension: "html") {
-            OfflineWebView(page: page, onExport: exportReport)
+            OfflineWebView(
+                page: page,
+                scan: latestScan,
+                onExport: exportReport,
+                onCapture: { showingCapture = true },
+                onScanError: { scanError = true }
+            )
+                .sheet(isPresented: $showingCapture) {
+                    FaceCaptureView { latestScan = $0 }
+                }
                 .sheet(item: $export) { report in
                     ShareReport(url: report.url)
                         .presentationDetents([.medium, .large])
                 }
                 .alert("无法保存报告", isPresented: $exportError) {
                     Button("好", role: .cancel) {}
+                }
+                .alert("无法载入这次扫描", isPresented: $scanError) {
+                    Button("好", role: .cancel) {}
+                } message: {
+                    Text("请重新扫脸，或导入现有的 PLY。")
                 }
         } else {
             ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
@@ -65,10 +82,13 @@ private struct ShareReport: UIViewControllerRepresentable {
 
 struct OfflineWebView: UIViewRepresentable {
     let page: URL
+    let scan: FaceScan?
     let onExport: (String) -> Void
+    let onCapture: () -> Void
+    let onScanError: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(page: page, onExport: onExport)
+        Coordinator(parent: self)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -83,7 +103,8 @@ struct OfflineWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
-        context.coordinator.onExport = onExport
+        context.coordinator.parent = self
+        context.coordinator.deliverScan(to: view)
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
@@ -92,12 +113,35 @@ struct OfflineWebView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        let page: URL
-        var onExport: (String) -> Void
+        var parent: OfflineWebView
+        private var pageLoaded = false
+        private var deliveredScan: UUID?
 
-        init(page: URL, onExport: @escaping (String) -> Void) {
-            self.page = page
-            self.onExport = onExport
+        init(parent: OfflineWebView) { self.parent = parent }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            pageLoaded = false
+            deliveredScan = nil
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            pageLoaded = true
+            deliverScan(to: webView)
+        }
+
+        func deliverScan(to webView: WKWebView) {
+            guard pageLoaded, let scan = parent.scan, scan.id != deliveredScan else { return }
+            deliveredScan = scan.id
+            webView.callAsyncJavaScript(
+                "return await globalThis.receiveNativeScan(scan)",
+                arguments: ["scan": scan.payload],
+                in: nil,
+                in: .page
+            ) { [weak self] result in
+                guard let self, self.deliveredScan == scan.id else { return }
+                if case .success(let accepted) = result, (accepted as? Bool) == true { return }
+                self.parent.onScanError()
+            }
         }
 
         func webView(
@@ -106,7 +150,7 @@ struct OfflineWebView: UIViewRepresentable {
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
             let destination = navigationAction.request.url
-            let localPage = destination?.isFileURL == true && destination?.standardizedFileURL == page.standardizedFileURL
+            let localPage = destination?.isFileURL == true && destination?.standardizedFileURL == parent.page.standardizedFileURL
             decisionHandler(localPage ? .allow : .cancel)
         }
 
@@ -116,16 +160,18 @@ struct OfflineWebView: UIViewRepresentable {
         ) {
             guard message.frameInfo.isMainFrame,
                   message.name == "documentActions",
-                  let value = message.body as? [String: String],
-                  let text = value["text"],
-                  text.utf8.count <= 8 * 1024 * 1024
+                  let value = message.body as? [String: String]
             else { return }
-
+            if value["action"] == "scan" {
+                parent.onCapture()
+                return
+            }
+            guard let text = value["text"], text.utf8.count <= 8 * 1024 * 1024 else { return }
             switch value["action"] {
             case "copy":
                 UIPasteboard.general.string = text
             case "share":
-                onExport(text)
+                parent.onExport(text)
             default:
                 break
             }

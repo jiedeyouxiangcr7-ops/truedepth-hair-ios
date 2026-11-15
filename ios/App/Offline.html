@@ -110,6 +110,7 @@ th{color:var(--muted);font-size:12px}
         <div class="source">
           <div><h2 id="source-title">采集数据</h2><p id="source-info">等待导入</p></div>
           <div class="buttons">
+            <button class="primary" id="scan-face" type="button" hidden>开始扫脸</button>
             <label class="button primary">打开 PLY<input type="file" id="mesh-file"></label>
             <label class="button">打开照片<input type="file" id="photo-file" accept="image/*,.heic,.heif"></label>
             <button id="load-demo" type="button">合成示例</button>
@@ -127,7 +128,7 @@ th{color:var(--muted);font-size:12px}
           <div class="view-label" id="view-label" hidden>三维网格</div>
         </div>
         <div class="toolbar" id="mesh-tools" hidden>
-          <label>PLY 导出单位
+          <label>网格单位
             <select id="unit"><option value="m">米（m）</option><option value="cm">厘米（cm）</option><option value="mm">毫米（mm）</option></select>
           </label>
           <div class="buttons">
@@ -438,6 +439,30 @@ const OfflineCore = (() => {
     return output;
   }
 
+  function prepareFaceScan({vertices, triangles}) {
+    if (!Array.isArray(vertices) || vertices.length < 9 || vertices.length > 30000 ||
+        vertices.length % 3 || !vertices.every(value => Number.isFinite(value) && Math.abs(value) < 1) ||
+        !Array.isArray(triangles) || triangles.length < 3 || triangles.length > 90000 ||
+        triangles.length % 3 || !triangles.every(i => Number.isInteger(i) && i >= 0 && i < vertices.length / 3)) {
+      throw new Error("前置扫描的网格无效，请重新扫描。");
+    }
+
+    const buffer = meshBuffer(vertices, triangles);
+    if (vertices.length !== 1220 * 3 || triangles.length !== 2304 * 3) return {buffer};
+    const at = index => vertices.slice(index * 3, index * 3 + 3);
+    // ARKit 1220-vertex topology. Checked against the indexed ARKit OBJ sample
+    // at https://gist.github.com/yosun/03dc47a5f8cba094960192cce1dac872.
+    const cheek_l = at(1028), cheek_r = at(471);
+    const jaw_l = at(1004), jaw_r = at(927);
+    const bridge = at(36), chin = at(1049);
+    if (!(cheek_r[0] < jaw_r[0] && jaw_r[0] < bridge[0] &&
+          bridge[0] < jaw_l[0] && jaw_l[0] < cheek_l[0] &&
+          bridge[1] > Math.max(cheek_l[1], cheek_r[1]) &&
+          Math.min(cheek_l[1], cheek_r[1]) > Math.max(jaw_l[1], jaw_r[1]) &&
+          Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer};
+    return {buffer, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
+  }
+
   function parsePLY(buffer) {
     if (!(buffer instanceof ArrayBuffer) || buffer.byteLength>maxBytes) throw new Error("PLY 最大支持 120 MiB。");
     const view=new DataView(buffer);
@@ -541,7 +566,7 @@ const OfflineCore = (() => {
     return meshBuffer(vertices,triangles);
   }
 
-  return {analyze, parsePLY, demoMesh};
+  return {analyze, parsePLY, demoMesh, prepareFaceScan};
 })();
 
 if (typeof module!=="undefined" && module.exports) module.exports=OfflineCore;
@@ -552,6 +577,7 @@ globalThis.TrueDepthOffline = {
   analyze: payload => OfflineCore.analyze(payload, bundledStyles),
   parsePLY: OfflineCore.parsePLY,
   demoMesh: OfflineCore.demoMesh,
+  prepareFaceScan: OfflineCore.prepareFaceScan,
 };
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -1034,6 +1060,37 @@ async function loadMesh(file) {
   } catch (error) {
     if (requestId === sourceRequest) status(error.message, true);
   }
+}
+
+if (native && offline) {
+  const scanButton = byId("scan-face");
+  scanButton.hidden = false;
+  scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
+  globalThis.receiveNativeScan = async scan => {
+    try {
+      const {buffer, points: suggested} = offline.prepareFaceScan(scan);
+      const stats = viewer.load(buffer);
+      sourceRequest += 1;
+      setSource("mesh", "前置 TrueDepth 扫描", stats.vertices.toLocaleString() + " 顶点 · " +
+        stats.faces.toLocaleString() + " 三角面");
+      byId("unit").disabled = true;
+      byId("import-landmarks").hidden = true;
+      byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点右侧对应标记可重新定位。";
+      points = suggested ?? {};
+      updateMarks();
+      draw();
+      if (suggested) {
+        await calculate();
+        if (current) status("已自动标记六点并生成推荐。请核对颧部和下颌的点位，有偏差可手动重选。");
+      } else {
+        status("扫描已载入。请手动标记六个部位，再计算推荐。");
+      }
+      return true;
+    } catch (error) {
+      status(error.message, true);
+      return false;
+    }
+  };
 }
 
 async function loadPhoto(file) {

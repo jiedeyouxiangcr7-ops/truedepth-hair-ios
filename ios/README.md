@@ -1,6 +1,12 @@
 # iPhone 离线版
 
-这个测试工程用 SwiftUI 封装本地界面。PLY 解析、WebGL 预览、3D 标点、比例计算和发型排序都在设备上运行。资源已打包进 App，没有运行时服务器、账号或外部接口。首版从现成扫描文件导入。
+这个测试工程用 SwiftUI 封装本地界面。PLY 解析、WebGL 预览、3D 标点、比例计算和发型排序都在设备上运行。资源已打包进 App，没有运行时服务器、账号或外部接口。iPhone 可使用前置 TrueDepth 扫脸或导入现成扫描文件。
+
+## 在 iPhone 上直接扫脸
+
+1. 点「开始扫脸」，首次使用时允许相机权限。露出脸颊和下颌，正视镜头并放松下巴。
+2. 点「使用这次扫描」。App 把 ARKit 面部网格直接交给本机计算，自动放置六个候选点并显示推荐。点击任意点位名称可在网格上重选。
+3. 可按发质、发量、长度等偏好调整推荐。额头三点可手工补充，前提是能辨认额头测量位置。面部网格仅在 App 内存中处理，可按需导出测量报告。
 
 ## Windows 现在可试
 
@@ -20,7 +26,7 @@
 2. 在 Xcode 的 Settings → Accounts 登入 Apple 账号。选择 TrueDepthHair target 的 Signing & Capabilities，启用 Automatically manage signing，并选自己的 Team。如果默认包名冲突，改成自己独有的 Bundle Identifier。
 3. 连接并解锁 iPhone，按系统提示信任电脑并启用开发者模式。以这台 iPhone 为运行目标，选择 Run。打包好的离线资源无需额外安装项目依赖。
 4. 把两份 PLY 和「扫描对照.json」复制到手机「文件」的「在我的 iPhone」中。开飞行模式后分别导入，恢复标点。两份的脸型参考应为鹅蛋脸；保持 Windows 版的相同偏好，核对比例和发型排序。修改偏好，试一次触摸旋转、缩放、手动改点和分享 JSON 到「文件」。
-5. 真机验证完成后，下一阶段添加前置 TrueDepth 采集和自动标点。之后再准备 TestFlight 或 App Store 所需的开发者账号、图标、隐私说明和审核资料。
+5. 在支持前置 TrueDepth 的 iPhone 上点「开始扫脸」，核对六个自动点位、网格单位及首屏推荐。连续扫两次，在等距离和表情下比较颧宽与下颌宽。
 
 [在真机运行 App](https://developer.apple.com/documentation/xcode/building-and-running-an-app) · [iPhone 开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 
@@ -30,4 +36,4 @@
 
 安装根目录 requirements.txt 并准备 Node.js 后，运行 ios/check_offline.py，比较离线版与 Python 后端的坐标、比例、分类、推荐和 PLY 解析结果。可追加 --report 路径与多次 --ply 路径，复测本地真实数据。验证用文件单独留在用户的电脑，不随 App 包或源码分享。
 
-目前已在 Windows 浏览器验证本地数据处理和界面；iOS 工程的编译、签名、原生分享和设备实测还需在 Mac 与 iPhone 上完成。
+GitHub Actions 可编译真机 IPA。相机、权限和实测点位需要在支持 TrueDepth 的 iPhone 上验证。

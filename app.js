@@ -281,6 +281,37 @@ async function loadMesh(file) {
   }
 }
 
+if (native && offline) {
+  const scanButton = byId("scan-face");
+  scanButton.hidden = false;
+  scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
+  globalThis.receiveNativeScan = async scan => {
+    try {
+      const {buffer, points: suggested} = offline.prepareFaceScan(scan);
+      const stats = viewer.load(buffer);
+      sourceRequest += 1;
+      setSource("mesh", "前置 TrueDepth 扫描", stats.vertices.toLocaleString() + " 顶点 · " +
+        stats.faces.toLocaleString() + " 三角面");
+      byId("unit").disabled = true;
+      byId("import-landmarks").hidden = true;
+      byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点右侧对应标记可重新定位。";
+      points = suggested ?? {};
+      updateMarks();
+      draw();
+      if (suggested) {
+        await calculate();
+        if (current) status("已自动标记六点并生成推荐。请核对颧部和下颌的点位，有偏差可手动重选。");
+      } else {
+        status("扫描已载入。请手动标记六个部位，再计算推荐。");
+      }
+      return true;
+    } catch (error) {
+      status(error.message, true);
+      return false;
+    }
+  };
+}
+
 async function loadPhoto(file) {
   const requestId = ++sourceRequest;
   const url = URL.createObjectURL(file);

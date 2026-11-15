@@ -215,6 +215,30 @@ const OfflineCore = (() => {
     return output;
   }
 
+  function prepareFaceScan({vertices, triangles}) {
+    if (!Array.isArray(vertices) || vertices.length < 9 || vertices.length > 30000 ||
+        vertices.length % 3 || !vertices.every(value => Number.isFinite(value) && Math.abs(value) < 1) ||
+        !Array.isArray(triangles) || triangles.length < 3 || triangles.length > 90000 ||
+        triangles.length % 3 || !triangles.every(i => Number.isInteger(i) && i >= 0 && i < vertices.length / 3)) {
+      throw new Error("前置扫描的网格无效，请重新扫描。");
+    }
+
+    const buffer = meshBuffer(vertices, triangles);
+    if (vertices.length !== 1220 * 3 || triangles.length !== 2304 * 3) return {buffer};
+    const at = index => vertices.slice(index * 3, index * 3 + 3);
+    // ARKit 1220-vertex topology. Checked against the indexed ARKit OBJ sample
+    // at https://gist.github.com/yosun/03dc47a5f8cba094960192cce1dac872.
+    const cheek_l = at(1028), cheek_r = at(471);
+    const jaw_l = at(1004), jaw_r = at(927);
+    const bridge = at(36), chin = at(1049);
+    if (!(cheek_r[0] < jaw_r[0] && jaw_r[0] < bridge[0] &&
+          bridge[0] < jaw_l[0] && jaw_l[0] < cheek_l[0] &&
+          bridge[1] > Math.max(cheek_l[1], cheek_r[1]) &&
+          Math.min(cheek_l[1], cheek_r[1]) > Math.max(jaw_l[1], jaw_r[1]) &&
+          Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer};
+    return {buffer, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
+  }
+
   function parsePLY(buffer) {
     if (!(buffer instanceof ArrayBuffer) || buffer.byteLength>maxBytes) throw new Error("PLY 最大支持 120 MiB。");
     const view=new DataView(buffer);
@@ -318,7 +342,7 @@ const OfflineCore = (() => {
     return meshBuffer(vertices,triangles);
   }
 
-  return {analyze, parsePLY, demoMesh};
+  return {analyze, parsePLY, demoMesh, prepareFaceScan};
 })();
 
 if (typeof module!=="undefined" && module.exports) module.exports=OfflineCore;

@@ -22,6 +22,7 @@ globalThis.TrueDepthOffline = {{
   analyze: payload => OfflineCore.analyze(payload, bundledStyles),
   parsePLY: OfflineCore.parsePLY,
   demoMesh: OfflineCore.demoMesh,
+  prepareFaceScan: OfflineCore.prepareFaceScan,
 }};
 """
     markup = {
