@@ -19,8 +19,7 @@ struct TrueDepthHairApp: App {
 struct OfflineAppView: View {
     @State private var export: ExportFile?
     @State private var exportError = false
-    @State private var showingCapture = false
-    @State private var foreheadReference: FaceScan?
+    @State private var captureRequest: CaptureRequest?
     @State private var latestScan: FaceScan?
     @State private var scanError = false
 
@@ -33,8 +32,8 @@ struct OfflineAppView: View {
                 onCapture: startCapture,
                 onScanError: { scanError = true }
             )
-                .fullScreenCover(isPresented: $showingCapture) {
-                    FaceCaptureView(reference: foreheadReference) { latestScan = $0 }
+                .fullScreenCover(item: $captureRequest) { request in
+                    FaceCaptureView(reference: request.reference) { latestScan = $0 }
                 }
                 .sheet(item: $export) { report in
                     ShareReport(url: report.url)
@@ -54,8 +53,8 @@ struct OfflineAppView: View {
     }
 
     private func startCapture(foreheadOnly: Bool) {
-        foreheadReference = foreheadOnly && latestScan?.supportsForeheadRescan == true ? latestScan : nil
-        showingCapture = true
+        let reference = foreheadOnly && latestScan?.supportsForeheadRescan == true ? latestScan : nil
+        captureRequest = CaptureRequest(reference: reference)
     }
 
     private func exportReport(_ text: String) {
@@ -70,6 +69,11 @@ struct OfflineAppView: View {
             exportError = true
         }
     }
+}
+
+private struct CaptureRequest: Identifiable {
+    let id = UUID()
+    let reference: FaceScan?
 }
 
 private struct ExportFile: Identifiable {
