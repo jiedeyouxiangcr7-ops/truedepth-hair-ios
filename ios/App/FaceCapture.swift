@@ -11,14 +11,18 @@ struct FaceScan: Identifiable {
     let depthViews: Int
     let baseVertexCount: Int
     let baseTriangleCount: Int
-    let foreheadPhoto: String?
+    let hairline: [SIMD3<Float>]
+    let hairlineCenter: SIMD3<Float>?
 
     var payload: [String: Any] {
         var data: [String: Any] = [
             "vertices": vertices, "triangles": triangles, "depthViews": depthViews,
-            "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount
+            "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount,
+            "hairline": hairline.map { [$0.x, $0.y, $0.z] }
         ]
-        if let foreheadPhoto { data["foreheadPhoto"] = foreheadPhoto }
+        if let hairlineCenter {
+            data["hairlineCenter"] = [hairlineCenter.x, hairlineCenter.y, hairlineCenter.z]
+        }
         return data
     }
 }
@@ -49,6 +53,8 @@ struct FaceCaptureView: View {
                     ProgressView(value: Double(capture.completed), total: Double(ScanPose.allCases.count))
                         .tint(.teal)
                         .accessibilityLabel("扫描进度")
+                    Text("拨开刘海，手移开，别挡住头发和额头交界的地方。")
+                        .font(.footnote)
                     Text(capture.heading).font(.title3.bold())
                     Text(capture.angleFeedback)
                         .font(.footnote.monospacedDigit())
@@ -149,7 +155,7 @@ private enum ScanPose: CaseIterable {
 }
 
 private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
-    @Published private(set) var instruction = "拨开头发，让发际线、额头和下颌都进入画面。"
+    @Published private(set) var instruction = "让发际线、额头和下颌都进入画面。"
     @Published private(set) var completed = 0
     @Published private(set) var result: FaceScan?
     @Published private(set) var angleFeedback = "等待识别面部"
@@ -318,15 +324,11 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         } else {
             meshes.append(average)
         }
-        if pose == .front || pose == .down {
-            let pairedDepth = poseDepth.flatMap { frame.timestamp - $0.frame.timestamp < 0.50 ? $0 : nil }
-            let view = ForeheadCapture(
-                frame: pairedDepth?.frame ?? frame, face: pairedDepth?.face ?? face,
-                includeDepth: pairedDepth != nil
-            )
-            if let view, forehead == nil || view.coverage > (forehead?.coverage ?? 0) {
-                forehead = view
-            }
+        if (pose == .front || pose == .down), let poseDepth,
+           frame.timestamp - poseDepth.frame.timestamp < 0.50,
+           let view = ForeheadCapture(frame: poseDepth.frame, face: poseDepth.face),
+           view.score > (forehead?.score ?? 0) {
+            forehead = view
         }
         poses.append(pose)
         clearSamples()
@@ -422,7 +424,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         return FaceScan(
             vertices: vertices, triangles: combinedTriangles, depthViews: depthViews,
             baseVertexCount: baseVertexCount, baseTriangleCount: triangles.count / 3,
-            foreheadPhoto: forehead?.reference
+            hairline: forehead?.hairline ?? [], hairlineCenter: forehead?.center
         )
     }
 

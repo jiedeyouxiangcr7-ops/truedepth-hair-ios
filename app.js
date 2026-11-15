@@ -35,6 +35,7 @@ let sourceName = "";
 let demo = false;
 let photo = null;
 let points = {};
+let hairline = [];
 let selected = 0;
 let pointer = null;
 let panMode = false;
@@ -101,6 +102,22 @@ function draw() {
     context.drawImage(photo, left, top, photo.width * scale, photo.height * scale);
   }
   const dpr = overlay.width / overlay.clientWidth;
+  if (mode === "mesh" && hairline.length && viewer.matrix[8] > 0.35) {
+    context.beginPath();
+    hairline.forEach((point, index) => {
+      const [x, y] = viewer.project(point);
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.lineJoin = "round";
+    context.lineCap = "round";
+    context.strokeStyle = "#172b29";
+    context.lineWidth = 5 * dpr;
+    context.stroke();
+    context.strokeStyle = "#ffdf73";
+    context.lineWidth = 2.5 * dpr;
+    context.stroke();
+  }
   for (let i = 0; i < marks.length; i += 1) {
     const point = points[marks[i][0]];
     if (!point) continue;
@@ -235,10 +252,7 @@ function setSource(newMode, name, detail, isDemo = false) {
   byId("view-label").hidden = false;
   byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
-  byId("forehead-review").hidden = true;
-  byId("forehead-review").open = false;
-  byId("forehead-photo-wrap").hidden = true;
-  byId("forehead-photo").removeAttribute("src");
+  hairline = [];
   byId("import-landmarks").hidden = !offline || isDemo;
   setPanMode(false);
   byId("unit").value = "m";
@@ -300,22 +314,25 @@ if (native && offline) {
         stats.faces.toLocaleString() + " 三角面" + depth);
       byId("unit").disabled = true;
       byId("import-landmarks").hidden = true;
-      byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点对应标记可重新定位。";
-      byId("forehead-review").hidden = false;
-      byId("forehead-coverage").textContent = baseFaces
-        ? "网格中青色是通过深度校验的补扫区域。它的上边缘表示这次扫到哪里。"
-        : "本次没有通过校验的上额补扫区域。可参考彩色画面，或拨开头发、退远一点重扫。";
-      if (typeof scan.foreheadPhoto === "string" && scan.foreheadPhoto.length <= 200000 &&
-          /^[A-Za-z0-9+/]+=*$/.test(scan.foreheadPhoto)) {
-        byId("forehead-photo").src = "data:image/jpeg;base64," + scan.foreheadPhoto;
-        byId("forehead-photo-wrap").hidden = false;
+      const validPoint = point => Array.isArray(point) && point.length === 3 &&
+        point.every(value => Number.isFinite(value) && Math.abs(value) < 1);
+      if (Array.isArray(scan.hairline) && scan.hairline.length >= 3 &&
+          scan.hairline.length <= 13 && scan.hairline.every(validPoint) && validPoint(scan.hairlineCenter)) {
+        hairline = scan.hairline;
       }
+      byId("viewer-hint").textContent = hairline.length
+        ? "黄线是检测到的发际线。9 是额头上缘中点，可以手动重选。"
+        : "本次未能确认发际线。请露出整个发际线、移开手，在均匀光线下重扫。";
+      if (baseFaces) byId("viewer-hint").textContent += " 青色为深度补扫区域。";
       points = suggested ?? {};
+      if (hairline.length) points.forehead_top = scan.hairlineCenter;
       updateMarks();
       draw();
       if (suggested) {
         await calculate();
-        if (current) status("已自动标记六点并生成推荐。请核对颧部和下颌的点位，有偏差可手动重选。");
+        if (current) status(hairline.length
+          ? "已标出发际线中点并生成推荐。补上左右上额两点即可计算完整脸型。"
+          : "已自动标记六个基础点并生成推荐。");
       } else {
         status("扫描已载入。请手动标记六个部位，再计算推荐。");
       }

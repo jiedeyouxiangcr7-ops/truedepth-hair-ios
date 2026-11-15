@@ -1,22 +1,51 @@
 import ARKit
 import AVFoundation
-import CoreImage
 import CoreVideo
 import simd
-import UIKit
 
 struct ForeheadCapture {
     // The upper perimeter of the 1,220-vertex ARKit topology, ordered by face-local X.
     private static let rim = [330, 212, 211, 131, 352, 425, 20, 853, 783, 580, 659, 660, 765]
-    private static let imageContext = CIContext(options: [.cacheIntermediates: false])
+    private let rows: [[SIMD3<Float>?]]
+    private let boundaries: [SIMD3<Float>?]
 
-    let rows: [[SIMD3<Float>?]]
-    let reference: String?
-    var coverage: Int {
+    var score: Int { hairline.count * 200 + patchCells.count }
+
+    private var patchCells: [(row: Int, column: Int)] {
         let cells = connectedCells
-        return cells.count >= 5 && cells.contains(where: { (4...7).contains($0.column) })
-            ? cells.count : 0
+        return cells.count >= 5 && cells.contains(where: { (4...7).contains($0.column) }) ? cells : []
     }
+
+    private var reliableLine: [(column: Int, point: SIMD3<Float>)] {
+        let middle = Self.rim.count / 2
+        let cells = patchCells
+        func visiblePoint(_ column: Int) -> SIMD3<Float>? {
+            guard let point = boundaries[column], let rim = rows[0][column] else { return nil }
+            if point.y <= rim.y + 0.0015 { return point }
+            guard let last = cells.last(where: { $0.column == column || $0.column + 1 == column }),
+                  let upper = rows[last.row][column], point.y <= upper.y + 0.004 else { return nil }
+            return point
+        }
+        guard let center = visiblePoint(middle) else { return [] }
+        var line = [(column: middle, point: center)]
+        for direction in [-1, 1] {
+            var last = center
+            var column = middle + direction
+            while boundaries.indices.contains(column), let point = visiblePoint(column),
+                  abs(point.y - last.y) <= 0.015, abs(point.z - last.z) <= 0.018 {
+                if direction < 0 { line.insert((column, point), at: 0) }
+                else { line.append((column, point)) }
+                last = point
+                column += direction
+            }
+        }
+        guard let first = line.first, let last = line.last,
+              first.column < middle, last.column > middle else { return [] }
+        return line
+    }
+
+    var hairline: [SIMD3<Float>] { reliableLine.map { $0.point } }
+    var center: SIMD3<Float>? { reliableLine.first { $0.column == Self.rim.count / 2 }?.point }
 
     private var connectedCells: [(row: Int, column: Int)] {
         var cells: [(Int, Int)] = []
@@ -32,7 +61,7 @@ struct ForeheadCapture {
         return cells
     }
 
-    init?(frame: ARFrame, face: ARFaceAnchor, includeDepth: Bool) {
+    init?(frame: ARFrame, face: ARFaceAnchor) {
         let mesh = face.geometry.vertices
         guard mesh.count == 1220, face.geometry.triangleCount == 2304 else { return nil }
         let border = Self.rim.map { mesh[$0] }
@@ -40,15 +69,14 @@ struct ForeheadCapture {
               let middle = border.dropFirst(6).first, middle.y > mesh[36].y else { return nil }
 
         let camera = Projection(frame: frame, face: face)
-        let rows = includeDepth ? Self.sampleForehead(frame: frame, camera: camera, border: border) : [border.map(Optional.some)]
-        self.rows = rows
-        reference = Self.referencePhoto(frame: frame, camera: camera, border: border)
+        let scan = Self.sampleForehead(frame: frame, camera: camera, border: border)
+        rows = scan.rows
+        boundaries = scan.boundaries
     }
 
     func append(to vertices: inout [Float], triangles: inout [Int]) {
-        let cells = connectedCells
-        // Require a continuous surface of useful size before rendering the extension.
-        guard cells.count >= 5, cells.contains(where: { (4...7).contains($0.column) }) else { return }
+        let cells = patchCells
+        guard !cells.isEmpty else { return }
         var indices: [Int: Int] = [:]
 
         func index(_ row: Int, _ column: Int) -> Int {
@@ -73,9 +101,10 @@ struct ForeheadCapture {
 
     private static func sampleForehead(
         frame: ARFrame, camera: Projection, border: [SIMD3<Float>]
-    ) -> [[SIMD3<Float>?]] {
+    ) -> (rows: [[SIMD3<Float>?]], boundaries: [SIMD3<Float>?]) {
         let base = border.map(Optional.some)
-        guard let raw = frame.capturedDepthData else { return [base] }
+        let empty = ([base], Array<SIMD3<Float>?>(repeating: nil, count: border.count))
+        guard let raw = frame.capturedDepthData else { return empty }
         let depth = raw.depthDataType == kCVPixelFormatType_DepthFloat32
             ? raw : raw.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
         let depthMap = depth.depthDataMap
@@ -85,13 +114,13 @@ struct ForeheadCapture {
         let aspect = Float(width) / Float(height)
         let colorAspect = camera.resolution.x / camera.resolution.y
         guard width > 2, height > 2, abs(aspect / colorAspect - 1) < 0.025,
-              CVPixelBufferLockBaseAddress(depthMap, .readOnly) == kCVReturnSuccess else { return [base] }
+              CVPixelBufferLockBaseAddress(depthMap, .readOnly) == kCVReturnSuccess else { return empty }
         defer { CVPixelBufferUnlockBaseAddress(depthMap, .readOnly) }
         guard CVPixelBufferGetPlaneCount(rgb) == 2,
-              CVPixelBufferLockBaseAddress(rgb, .readOnly) == kCVReturnSuccess else { return [base] }
+              CVPixelBufferLockBaseAddress(rgb, .readOnly) == kCVReturnSuccess else { return empty }
         defer { CVPixelBufferUnlockBaseAddress(rgb, .readOnly) }
         guard let baseAddress = CVPixelBufferGetBaseAddress(depthMap),
-              let color = SkinPixels(buffer: rgb) else { return [base] }
+              let color = SkinPixels(buffer: rgb) else { return empty }
 
         let map = baseAddress.assumingMemoryBound(to: Float.self)
         let stride = CVPixelBufferGetBytesPerRow(depthMap) / MemoryLayout<Float>.stride
@@ -116,7 +145,47 @@ struct ForeheadCapture {
             return (camera.backProject(ray.direction, depth: measured), appearance)
         }
 
-        // Calibrate each column against nearby forehead already on Apple's face mesh.
+        func tone(at point: SIMD3<Float>) -> SIMD3<Float>? {
+            guard let pixel = camera.project(point)?.pixel else { return nil }
+            return color.at(pixel, resolution: camera.resolution)
+        }
+
+        // Calibrate from this person's forehead. The boundary needs sustained contrast,
+        // so a single shadow pixel or a missing depth sample cannot mark the line.
+        func isHair(_ candidate: SIMD3<Float>, versus skin: SIMD3<Float>) -> Bool {
+            let brightness = candidate.x - skin.x
+            let chroma = max(abs(candidate.y - skin.y), abs(candidate.z - skin.z))
+            return brightness < -max(24, skin.x * 0.24) ||
+                chroma >= 19 || (abs(brightness) >= 32 && chroma >= 10)
+        }
+
+        let boundaries = border.map { edge -> SIMD3<Float>? in
+            let seed = edge + SIMD3(0, -0.020, 0.007)
+            guard let lower = observe(seed),
+                  simd_distance(lower.point, seed) < 0.010 else { return nil }
+            let step = SIMD3<Float>(0, 0.002, -0.0007)
+            var previous = lower.point
+            var skinSamples = 1
+            for _ in 0..<25 {
+                let probe = previous + step
+                guard let currentTone = tone(at: probe) else { return nil }
+                if isHair(currentTone, versus: lower.color) {
+                    guard skinSamples >= 3 else { return nil }
+                    for offset in [Float(1), Float(2)] {
+                        guard let farther = tone(at: probe + step * offset),
+                              isHair(farther, versus: lower.color) else { return nil }
+                    }
+                    return previous
+                }
+                guard let sample = observe(probe), simd_distance(sample.point, previous) < 0.008,
+                      sample.point.y > previous.y + 0.0008 else { return nil }
+                previous = sample.point
+                skinSamples += 1
+            }
+            return nil
+        }
+
+        // Calibrate each extension column against nearby forehead already on the mesh.
         let skin = border.map { edge -> SIMD3<Float>? in
             let probe = edge + SIMD3(0, -0.007, 0.002)
             guard let sample = observe(probe), simd_distance(sample.point, probe) < 0.010 else { return nil }
@@ -128,6 +197,7 @@ struct ForeheadCapture {
             let next = previous.enumerated().map { column, point -> SIMD3<Float>? in
                 guard let point, let skin = skin[column] else { return nil }
                 let probe = point + SIMD3(0, 0.003, -0.0015)
+                if let boundary = boundaries[column], probe.y > boundary.y + 0.001 { return nil }
                 guard let next = observe(probe),
                       simd_distance(next.point, point) < 0.010,
                       next.point.y - point.y > 0.0012,
@@ -139,49 +209,9 @@ struct ForeheadCapture {
             guard next.contains(where: { $0 != nil }) else { break }
             rows.append(next)
         }
-        return rows
+        return (rows, boundaries)
     }
 
-    private static func referencePhoto(
-        frame: ARFrame, camera: Projection, border: [SIMD3<Float>]
-    ) -> String? {
-        let raw = CIImage(cvPixelBuffer: frame.capturedImage)
-        guard let image = imageContext.createCGImage(raw, from: raw.extent) else { return nil }
-        let size = CGSize(width: 320, height: 420)
-        let transform = frame.displayTransform(for: .portrait, viewportSize: size)
-            .concatenating(CGAffineTransform(scaleX: size.width, y: size.height))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            let context = renderer.cgContext
-            context.saveGState()
-            context.concatenate(transform)
-            UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            context.restoreGState()
-
-            func line(_ points: [SIMD3<Float>], color: UIColor) {
-                let screen = points.compactMap { point -> CGPoint? in
-                    guard let projection = camera.project(point) else { return nil }
-                    let uv = projection.pixel / camera.resolution
-                    return CGPoint(x: CGFloat(uv.x), y: CGFloat(uv.y)).applying(transform)
-                }
-                guard screen.count > 1 else { return }
-                context.setLineJoin(.round)
-                context.setLineCap(.round)
-                context.setStrokeColor(UIColor.black.cgColor)
-                context.setLineWidth(4)
-                context.addLines(between: screen)
-                context.strokePath()
-                context.setStrokeColor(color.cgColor)
-                context.setLineWidth(2)
-                context.addLines(between: screen)
-                context.strokePath()
-            }
-            line(border, color: .systemYellow)
-        }
-        return rendered.jpegData(compressionQuality: 0.76)?.base64EncodedString()
-    }
 }
 
 private struct SkinPixels {
