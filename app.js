@@ -36,6 +36,8 @@ let demo = false;
 let photo = null;
 let points = {};
 let hairline = [];
+let measureNativeForehead = null;
+const autoForeheadSides = new Set();
 let selected = 0;
 let pointer = null;
 let panMode = false;
@@ -253,6 +255,8 @@ function setSource(newMode, name, detail, isDemo = false) {
   byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
   hairline = [];
+  measureNativeForehead = null;
+  autoForeheadSides.clear();
   byId("import-landmarks").hidden = !offline || isDemo;
   setPanMode(false);
   byId("unit").value = "m";
@@ -299,13 +303,28 @@ async function loadMesh(file) {
   }
 }
 
+function updateForeheadSides(center) {
+  if (!measureNativeForehead || !baseMarksReady()) return;
+  const sides = measureNativeForehead(center, points);
+  for (const key of ["forehead_l", "forehead_r"]) {
+    if (points[key] && !autoForeheadSides.has(key)) continue;
+    if (sides) {
+      points[key] = sides[key];
+      autoForeheadSides.add(key);
+    } else {
+      delete points[key];
+      autoForeheadSides.delete(key);
+    }
+  }
+}
+
 if (native && offline) {
   const scanButton = byId("scan-face");
   scanButton.hidden = false;
   scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
   globalThis.receiveNativeScan = async scan => {
     try {
-      const {buffer, baseFaces, points: suggested} = offline.prepareFaceScan(scan);
+      const {buffer, baseFaces, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
       const stats = viewer.load(buffer, baseFaces);
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
@@ -325,14 +344,24 @@ if (native && offline) {
         : "本次未能确认发际线。请露出整个发际线、移开手，在均匀光线下重扫。";
       if (baseFaces) byId("viewer-hint").textContent += " 青色为深度补扫区域。";
       points = suggested ?? {};
-      if (hairline.length) points.forehead_top = scan.hairlineCenter;
+      measureNativeForehead = measureForehead ?? null;
+      if (hairline.length) {
+        points.forehead_top = scan.hairlineCenter;
+        updateForeheadSides(points.forehead_top);
+      }
       updateMarks();
       draw();
       if (suggested) {
         await calculate();
-        if (current) status(hairline.length
-          ? "已标出发际线中点并生成推荐。补上左右上额两点即可计算完整脸型。"
-          : "已自动标记六个基础点并生成推荐。");
+        if (current) {
+          if (autoForeheadSides.size === 2) {
+            status("已自动标出发际线中点和左右上额，完成额宽测量。");
+          } else if (hairline.length) {
+            status("已标出发际线中点。额宽截面未通过检查，可重扫或手动重选。");
+          } else {
+            status("已自动标记六个基础点并生成推荐。");
+          }
+        }
       } else {
         status("扫描已载入。请手动标记六个部位，再计算推荐。");
       }
@@ -400,7 +429,12 @@ overlay.addEventListener("pointerup", event => {
     status("请点击可见的面部表面或照片范围内。", true);
     return;
   }
-  points[marks[selected][0]] = point;
+  const key = marks[selected][0];
+  points[key] = point;
+  autoForeheadSides.delete(key);
+  if (points.forehead_top && ["forehead_top", "cheek_l", "cheek_r", "bridge"].includes(key)) {
+    updateForeheadSides(points.forehead_top);
+  }
   const next = marks.findIndex(([key]) => !points[key]);
   if (next !== -1 && (next < baseCount || byId("extra-marks").open)) selected = next;
   invalidateResult();
@@ -546,6 +580,7 @@ byId("zoom-out").addEventListener("click", () => zoomBy(0.8));
 byId("pan-toggle").addEventListener("click", () => setPanMode(!panMode));
 byId("clear-marks").addEventListener("click", () => {
   points = {};
+  autoForeheadSides.clear();
   selected = 0;
   invalidateResult();
   updateMarks();

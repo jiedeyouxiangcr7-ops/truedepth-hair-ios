@@ -439,6 +439,41 @@ const OfflineCore = (() => {
     return output;
   }
 
+  function measureUpperForehead(vertices, triangles, points, hairlineCenter) {
+    const {bridge, cheek_l: leftCheek, cheek_r: rightCheek} = points;
+    const cheekWidth = leftCheek[0] - rightCheek[0];
+    const foreheadHeight = hairlineCenter[1] - bridge[1];
+    if (cheekWidth <= 0 || foreheadHeight < 0.025 || foreheadHeight > 0.12 ||
+        Math.abs(hairlineCenter[0] - bridge[0]) > cheekWidth * 0.15) return null;
+
+    // Stay below both outer ends of the forehead rim. The reconstructed top strip can
+    // end before it reaches the temples and shouldn't define the width at its cut edge.
+    const rimLeft = vertices[765 * 3 + 1];
+    const rimRight = vertices[330 * 3 + 1];
+    const height = Math.min(hairlineCenter[1] - 0.30 * foreheadHeight,
+      Math.min(rimLeft, rimRight) - 0.002);
+    if (height <= bridge[1] + 0.015) return null;
+
+    let left, right;
+    for (let i = 0; i < 2304 * 3; i += 3) {
+      for (let side = 0; side < 3; side += 1) {
+        const a = triangles[i + side] * 3;
+        const b = triangles[i + (side + 1) % 3] * 3;
+        const y0 = vertices[a + 1], y1 = vertices[b + 1];
+        if ((y0 <= height) === (y1 <= height)) continue;
+        const t = (height - y0) / (y1 - y0);
+        const x = vertices[a] + t * (vertices[b] - vertices[a]);
+        const z = vertices[a + 2] + t * (vertices[b + 2] - vertices[a + 2]);
+        if (!left || x > left[0]) left = [x, height, z];
+        if (!right || x < right[0]) right = [x, height, z];
+      }
+    }
+    if (!left || !right || left[0] <= bridge[0] || right[0] >= bridge[0]) return null;
+    const fraction = (left[0] - right[0]) / cheekWidth;
+    if (fraction < 0.64 || fraction > 1.18) return null;
+    return {forehead_l: left, forehead_r: right};
+  }
+
   function prepareFaceScan({vertices, triangles, baseVertexCount, baseTriangleCount}) {
     if (!Array.isArray(vertices) || vertices.length < 9 || vertices.length > 30000 ||
         vertices.length % 3 || !vertices.every(value => Number.isFinite(value) && Math.abs(value) < 1) ||
@@ -466,7 +501,9 @@ const OfflineCore = (() => {
           bridge[1] > Math.max(cheek_l[1], cheek_r[1]) &&
           Math.min(cheek_l[1], cheek_r[1]) > Math.max(jaw_l[1], jaw_r[1]) &&
           Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer, baseFaces};
-    return {buffer, baseFaces, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
+    const points = {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin};
+    return {buffer, baseFaces, points,
+      measureForehead: (center, referencePoints) => measureUpperForehead(vertices, triangles, referencePoints, center)};
   }
 
   function parsePLY(buffer) {
@@ -830,6 +867,8 @@ let demo = false;
 let photo = null;
 let points = {};
 let hairline = [];
+let measureNativeForehead = null;
+const autoForeheadSides = new Set();
 let selected = 0;
 let pointer = null;
 let panMode = false;
@@ -1047,6 +1086,8 @@ function setSource(newMode, name, detail, isDemo = false) {
   byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
   hairline = [];
+  measureNativeForehead = null;
+  autoForeheadSides.clear();
   byId("import-landmarks").hidden = !offline || isDemo;
   setPanMode(false);
   byId("unit").value = "m";
@@ -1093,13 +1134,28 @@ async function loadMesh(file) {
   }
 }
 
+function updateForeheadSides(center) {
+  if (!measureNativeForehead || !baseMarksReady()) return;
+  const sides = measureNativeForehead(center, points);
+  for (const key of ["forehead_l", "forehead_r"]) {
+    if (points[key] && !autoForeheadSides.has(key)) continue;
+    if (sides) {
+      points[key] = sides[key];
+      autoForeheadSides.add(key);
+    } else {
+      delete points[key];
+      autoForeheadSides.delete(key);
+    }
+  }
+}
+
 if (native && offline) {
   const scanButton = byId("scan-face");
   scanButton.hidden = false;
   scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
   globalThis.receiveNativeScan = async scan => {
     try {
-      const {buffer, baseFaces, points: suggested} = offline.prepareFaceScan(scan);
+      const {buffer, baseFaces, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
       const stats = viewer.load(buffer, baseFaces);
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
@@ -1119,14 +1175,24 @@ if (native && offline) {
         : "本次未能确认发际线。请露出整个发际线、移开手，在均匀光线下重扫。";
       if (baseFaces) byId("viewer-hint").textContent += " 青色为深度补扫区域。";
       points = suggested ?? {};
-      if (hairline.length) points.forehead_top = scan.hairlineCenter;
+      measureNativeForehead = measureForehead ?? null;
+      if (hairline.length) {
+        points.forehead_top = scan.hairlineCenter;
+        updateForeheadSides(points.forehead_top);
+      }
       updateMarks();
       draw();
       if (suggested) {
         await calculate();
-        if (current) status(hairline.length
-          ? "已标出发际线中点并生成推荐。补上左右上额两点即可计算完整脸型。"
-          : "已自动标记六个基础点并生成推荐。");
+        if (current) {
+          if (autoForeheadSides.size === 2) {
+            status("已自动标出发际线中点和左右上额，完成额宽测量。");
+          } else if (hairline.length) {
+            status("已标出发际线中点。额宽截面未通过检查，可重扫或手动重选。");
+          } else {
+            status("已自动标记六个基础点并生成推荐。");
+          }
+        }
       } else {
         status("扫描已载入。请手动标记六个部位，再计算推荐。");
       }
@@ -1194,7 +1260,12 @@ overlay.addEventListener("pointerup", event => {
     status("请点击可见的面部表面或照片范围内。", true);
     return;
   }
-  points[marks[selected][0]] = point;
+  const key = marks[selected][0];
+  points[key] = point;
+  autoForeheadSides.delete(key);
+  if (points.forehead_top && ["forehead_top", "cheek_l", "cheek_r", "bridge"].includes(key)) {
+    updateForeheadSides(points.forehead_top);
+  }
   const next = marks.findIndex(([key]) => !points[key]);
   if (next !== -1 && (next < baseCount || byId("extra-marks").open)) selected = next;
   invalidateResult();
@@ -1340,6 +1411,7 @@ byId("zoom-out").addEventListener("click", () => zoomBy(0.8));
 byId("pan-toggle").addEventListener("click", () => setPanMode(!panMode));
 byId("clear-marks").addEventListener("click", () => {
   points = {};
+  autoForeheadSides.clear();
   selected = 0;
   invalidateResult();
   updateMarks();

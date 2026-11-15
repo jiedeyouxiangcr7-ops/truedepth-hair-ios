@@ -215,6 +215,41 @@ const OfflineCore = (() => {
     return output;
   }
 
+  function measureUpperForehead(vertices, triangles, points, hairlineCenter) {
+    const {bridge, cheek_l: leftCheek, cheek_r: rightCheek} = points;
+    const cheekWidth = leftCheek[0] - rightCheek[0];
+    const foreheadHeight = hairlineCenter[1] - bridge[1];
+    if (cheekWidth <= 0 || foreheadHeight < 0.025 || foreheadHeight > 0.12 ||
+        Math.abs(hairlineCenter[0] - bridge[0]) > cheekWidth * 0.15) return null;
+
+    // Stay below both outer ends of the forehead rim. The reconstructed top strip can
+    // end before it reaches the temples and shouldn't define the width at its cut edge.
+    const rimLeft = vertices[765 * 3 + 1];
+    const rimRight = vertices[330 * 3 + 1];
+    const height = Math.min(hairlineCenter[1] - 0.30 * foreheadHeight,
+      Math.min(rimLeft, rimRight) - 0.002);
+    if (height <= bridge[1] + 0.015) return null;
+
+    let left, right;
+    for (let i = 0; i < 2304 * 3; i += 3) {
+      for (let side = 0; side < 3; side += 1) {
+        const a = triangles[i + side] * 3;
+        const b = triangles[i + (side + 1) % 3] * 3;
+        const y0 = vertices[a + 1], y1 = vertices[b + 1];
+        if ((y0 <= height) === (y1 <= height)) continue;
+        const t = (height - y0) / (y1 - y0);
+        const x = vertices[a] + t * (vertices[b] - vertices[a]);
+        const z = vertices[a + 2] + t * (vertices[b + 2] - vertices[a + 2]);
+        if (!left || x > left[0]) left = [x, height, z];
+        if (!right || x < right[0]) right = [x, height, z];
+      }
+    }
+    if (!left || !right || left[0] <= bridge[0] || right[0] >= bridge[0]) return null;
+    const fraction = (left[0] - right[0]) / cheekWidth;
+    if (fraction < 0.64 || fraction > 1.18) return null;
+    return {forehead_l: left, forehead_r: right};
+  }
+
   function prepareFaceScan({vertices, triangles, baseVertexCount, baseTriangleCount}) {
     if (!Array.isArray(vertices) || vertices.length < 9 || vertices.length > 30000 ||
         vertices.length % 3 || !vertices.every(value => Number.isFinite(value) && Math.abs(value) < 1) ||
@@ -242,7 +277,9 @@ const OfflineCore = (() => {
           bridge[1] > Math.max(cheek_l[1], cheek_r[1]) &&
           Math.min(cheek_l[1], cheek_r[1]) > Math.max(jaw_l[1], jaw_r[1]) &&
           Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer, baseFaces};
-    return {buffer, baseFaces, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
+    const points = {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin};
+    return {buffer, baseFaces, points,
+      measureForehead: (center, referencePoints) => measureUpperForehead(vertices, triangles, referencePoints, center)};
   }
 
   function parsePLY(buffer) {
