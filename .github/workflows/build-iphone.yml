@@ -39,7 +39,7 @@ jobs:
           test -s "$app/Offline.html"
           cmp ios/App/Offline.html "$app/Offline.html"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
-          xcrun lipo -verify_arch arm64 "$app/$executable"
+          xcrun lipo "$app/$executable" -verify_arch arm64
 
           staging="$RUNNER_TEMP/ipa-staging"
           mkdir -p "$staging/Payload" artifacts
