@@ -42,6 +42,9 @@ struct FaceCaptureView: View {
                         .tint(.teal)
                         .accessibilityLabel("扫描进度")
                     Text(capture.heading).font(.title3.bold())
+                    Text(capture.angleFeedback)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 Text(capture.instruction)
                     .font(.subheadline)
@@ -109,24 +112,17 @@ private struct FaceCameraPreview: UIViewRepresentable {
 private enum ScanPose: CaseIterable {
     case front, left, right, up, down
 
-    var prompt: String {
-        switch self {
-        case .front: return "正视镜头"
-        case .left: return "向自己的左边慢慢转头"
-        case .right: return "向自己的右边慢慢转头"
-        case .up: return "转回正面，微微抬头"
-        case .down: return "微微低头"
-        }
-    }
-
-    func accepts(_ angle: SIMD2<Float>) -> Bool {
+    func accepts(_ angle: SIMD2<Float>, holding: Bool) -> Bool {
         let (yaw, pitch) = (angle.x, angle.y)
+        let tolerance: Float = holding ? 3 : 0
+        let sideMin: Float = 13 - tolerance
+        let tiltMin: Float = 9 - tolerance
         switch self {
-        case .front: return abs(yaw) <= 10 && abs(pitch) <= 12
-        case .left: return (-38 ... -19).contains(yaw) && abs(pitch) <= 18
-        case .right: return (19 ... 38).contains(yaw) && abs(pitch) <= 18
-        case .up: return abs(yaw) <= 14 && (-30 ... -12).contains(pitch)
-        case .down: return abs(yaw) <= 14 && (12 ... 30).contains(pitch)
+        case .front: return abs(yaw) <= 12 + tolerance && abs(pitch) <= 14 + tolerance
+        case .left: return yaw <= -sideMin && yaw >= -39 && abs(pitch) <= 20 + tolerance
+        case .right: return yaw >= sideMin && yaw <= 39 && abs(pitch) <= 20 + tolerance
+        case .up: return pitch <= -tiltMin && pitch >= -29 && abs(yaw) <= 17 + tolerance
+        case .down: return pitch >= tiltMin && pitch <= 29 && abs(yaw) <= 17 + tolerance
         }
     }
 
@@ -148,8 +144,12 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     @Published private(set) var instruction = "手持手机不动，露出脸颊、额头和下颌。"
     @Published private(set) var completed = 0
     @Published private(set) var result: FaceScan?
+    @Published private(set) var angleFeedback = "等待识别面部"
 
+    private var poses: [ScanPose] = []
     private var meshes: [[SIMD3<Float>]] = []
+    private var samplingPose: ScanPose?
+    private var poseDepth: (frame: ARFrame, face: ARFaceAnchor)?
     private var triangles: [Int] = []
     private var depthViews = 0
     private var frameSum: [SIMD3<Float>] = []
@@ -162,8 +162,24 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var frontDistance: Float?
 
     var heading: String {
-        guard completed < ScanPose.allCases.count else { return "五个角度已采集" }
-        return "\(completed + 1)/\(ScanPose.allCases.count)  \(ScanPose.allCases[completed].prompt)"
+        switch completed {
+        case 0: return "1/5  正视镜头"
+        case 1: return "2/5  向任意一侧慢慢转头"
+        case 2: return "3/5  转向刚才的另一侧"
+        case 3: return "4/5  转回正面，微微抬头"
+        case 4: return "5/5  微微低头"
+        default: return "五个角度已采集"
+        }
+    }
+
+    private var nextPoses: [ScanPose] {
+        switch completed {
+        case 0: return [.front]
+        case 1: return [.left, .right]
+        case 2: return poses[1] == .left ? [.right] : [.left]
+        case 3: return [.up]
+        default: return [.down]
+        }
     }
 
     func start(_ session: ARSession) {
@@ -188,18 +204,13 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard result == nil else { return }
-        let depthTimestamp = frame.capturedDepthDataTimestamp
-        let hasDepth = frame.capturedDepthData != nil && depthTimestamp > 0 &&
-            abs(frame.timestamp - depthTimestamp) < 0.085
+        let hasDepth = frame.capturedDepthData != nil
+        let depthOffset = abs(frame.timestamp - frame.capturedDepthDataTimestamp)
         if hasDepth { lastDepth = frame.timestamp }
-        guard let lastDepth, frame.timestamp - lastDepth <= 0.40 else {
-            clearSamples()
-            setStatus("正在等待 TrueDepth 深度。请让手机对准面部。")
-            return
-        }
         guard let face = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first(where: \.isTracked) else {
-            clearSamples()
-            setStatus("跟踪暂时中断，请把脸移回画面中央。")
+            if let lastSample, frame.timestamp - lastSample > 0.20 { clearSamples() }
+            if angleFeedback != "未检测到脸" { angleFeedback = "未检测到脸" }
+            setStatus("请把脸移回画面中央，转头时留一部分正脸朝向镜头。")
             return
         }
         if let anchorID, anchorID != face.identifier {
@@ -216,20 +227,46 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             setStatus("请保持正常自拍距离。手机保持不动，只轻轻转头。")
             return
         }
-        let yaw = atan2(localCamera.x, localCamera.z) * 180 / .pi
-        let pitch = atan2(localCamera.y, hypot(localCamera.x, localCamera.z)) * 180 / .pi
+        let yaw = atan2(localCamera.x, localCamera.z) * (180 / Float.pi)
+        let pitch = atan2(localCamera.y, hypot(localCamera.x, localCamera.z)) * (180 / Float.pi)
         let angle = SIMD2(yaw, pitch)
-        let pose = ScanPose.allCases[completed]
-        guard pose.accepts(angle - frontAngle), (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.22 else {
+        let relative = angle - frontAngle
+        guard relative.x.isFinite, relative.y.isFinite else { return }
+        let side = Int((abs(relative.x) / 2).rounded()) * 2
+        let tilt = Int((abs(relative.y) / 2).rounded()) * 2
+        let feedback = "侧转 \(side)°   抬低头 \(tilt)°"
+        if angleFeedback != feedback { angleFeedback = feedback }
+
+        guard let pose = nextPoses.first(where: { $0.accepts(relative, holding: $0 == samplingPose) }) else {
             clearSamples()
-            setStatus("保持嘴巴放松，慢慢调整到上方提示的方向。")
+            if completed == 1 || completed == 2 {
+                if abs(relative.x) > 39 {
+                    setStatus("转得有点多，请往镜头方向回一点。")
+                } else if abs(relative.y) > 20 {
+                    setStatus("保持下巴水平，再慢慢侧转。")
+                } else if completed == 2 && abs(relative.x) >= 13 {
+                    setStatus("这侧已采到。先回正，再向另一侧转。")
+                } else {
+                    setStatus("再侧转一点，约 13° 到 39° 就可以。")
+                }
+            } else {
+                setStatus("按上方提示轻轻调整角度。")
+            }
             return
         }
+        guard (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
+            clearSamples()
+            setStatus("角度合适，请轻轻合上嘴并保持。")
+            return
+        }
+        if samplingPose != pose || (lastSample.map { frame.timestamp - $0 > 0.25 } ?? false) {
+            clearSamples()
+        }
+        samplingPose = pose
+        if hasDepth, depthOffset < 0.12 { poseDepth = (frame, face) }
 
-        setStatus("找到合适角度，保持片刻…")
-        guard hasDepth else { return }
-        if let lastSample, frame.timestamp - lastSample > 0.22 { clearSamples() }
         let vertices = face.geometry.vertices
+        guard !vertices.isEmpty else { return }
         if let first = meshes.first, first.count != vertices.count {
             resetCollection()
             return
@@ -238,31 +275,43 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         if let firstSample {
             for i in vertices.indices { frameSum[i] += vertices[i] }
             frameCount += 1
-            guard frameCount >= 4, frame.timestamp - firstSample >= 0.25 else { return }
+            guard frameCount >= 4, frame.timestamp - firstSample >= 0.18 else { return }
+            guard let poseDepth, frame.timestamp - poseDepth.frame.timestamp < 0.50 else {
+                setStatus("角度合适，正在等待这侧的红外深度，请多停一会儿。")
+                // Limit the averaging window while waiting for a new depth frame.
+                if frame.timestamp - firstSample > 0.70 { clearSamples() }
+                return
+            }
         } else {
             firstSample = frame.timestamp
             frameSum = vertices
             frameCount = 1
+            setStatus(lastDepth.map { frame.timestamp - $0 < 0.5 } == true
+                ? "角度合适，保持片刻…"
+                : "角度合适，正在等待 TrueDepth 深度。")
             return
         }
+        guard let poseDepth else { return }
         if pose == .front {
             triangles = face.geometry.triangleIndices.map(Int.init)
             frontAngle = angle
             frontDistance = distance
         }
         let average = frameSum.map { $0 / Float(frameCount) }
-        if let refined = refineWithDepth(average, face: face, frame: frame) {
+        if let refined = refineWithDepth(average, face: poseDepth.face, frame: poseDepth.frame) {
             meshes.append(refined)
             depthViews += 1
         } else {
             meshes.append(average)
         }
+        poses.append(pose)
         clearSamples()
         completed = meshes.count
         if completed == ScanPose.allCases.count {
             result = mergeScans()
             meshes.removeAll()
-            setStatus("已合并五个角度的面部网格，\\(depthViews) 个角度通过红外深度校验。")
+            angleFeedback = ""
+            setStatus("已合并五个角度的面部网格，\(depthViews) 个角度通过红外深度校验。")
         } else {
             setStatus("刚才的角度已记录，请继续下一个方向。")
         }
@@ -334,7 +383,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let vertices = front.indices.flatMap { index -> [Float] in
             var sum = SIMD3<Float>.zero
             var total: Float = 0
-            for (pose, mesh) in zip(ScanPose.allCases, meshes) {
+            for (pose, mesh) in zip(poses, meshes) {
                 let weight = pose.weight(at: front[index], relativeTo: center, size: size)
                 sum += mesh[index] * weight
                 total += weight
@@ -346,6 +395,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private func clearSamples() {
+        samplingPose = nil
+        poseDepth = nil
         firstSample = nil
         lastSample = nil
         frameCount = 0
@@ -355,6 +406,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private func resetCollection() {
         clearSamples()
         meshes.removeAll()
+        poses.removeAll()
         completed = 0
         frontAngle = .zero
         frontDistance = nil
