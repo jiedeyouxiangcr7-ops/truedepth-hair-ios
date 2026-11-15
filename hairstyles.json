@@ -1,0 +1,429 @@
+[
+  {
+    "id": "side_part",
+    "name": "侧分短层次",
+    "description": "分线自然，保留眉边走向，轮廓清爽。",
+    "face_shapes": [
+      "round",
+      "oval",
+      "square"
+    ],
+    "length": "short",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "family": "part",
+    "traits": {
+      "top": 0.43,
+      "forehead": 0.33,
+      "jaw": 0.28
+    },
+    "fringe": "partial",
+    "sides": "soft",
+    "brief": {
+      "front": "顺发流做偏分，先试自然六四分；前侧留到能拨向一边，露出一部分额头。",
+      "top": "头顶剪轻层次，保留一点根部支撑。",
+      "sides": "剪刀顺接耳边和鬓角，鬓角留自然的过渡。",
+      "back": "后颈低位收整，让两侧与后部连续。",
+      "styling": "吹风顺着分线带过，发尾用少量哑光发泥定向。"
+    }
+  },
+  {
+    "id": "soft_french",
+    "name": "法式短碎刘海",
+    "description": "短刘海横向收住轮廓，日常容易整理。",
+    "face_shapes": [
+      "oblong",
+      "oval",
+      "heart"
+    ],
+    "length": "short",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "crop",
+    "traits": {
+      "top": 0.18,
+      "forehead": 0.77,
+      "jaw": 0.2
+    },
+    "fringe": "covered",
+    "sides": "short",
+    "brief": {
+      "front": "前发向前梳，剪到眉上，末端剪成轻碎弧线。",
+      "top": "顶部留够剪出松散纹理的长度，整体贴近头型。",
+      "sides": "鬓角从低位渐短，耳上保留柔和过渡。",
+      "back": "后颈短收，后脑保留圆弧。",
+      "styling": "吹至半干后向前拨，用少量哑光造型膏抓开发束。"
+    }
+  },
+  {
+    "id": "low_crew",
+    "name": "低渐变板寸",
+    "description": "前端留一点方向感，耳边轮廓更干净。",
+    "face_shapes": [
+      "round",
+      "square",
+      "oval"
+    ],
+    "length": "short",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy",
+      "curly",
+      "coily"
+    ],
+    "densities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "family": "crew",
+    "traits": {
+      "top": 0.67,
+      "forehead": 0.12,
+      "jaw": 0.13
+    },
+    "fringe": "open",
+    "sides": "short",
+    "brief": {
+      "front": "露额，前缘保留自然发际线，前端留一点长度向上或向侧。",
+      "top": "顶部短剪并顺着头型逐步缩短，前端略长。",
+      "sides": "鬓角和耳周做低位渐短，过渡保持柔和。",
+      "back": "后颈收短，顺着自然生长线清理。",
+      "styling": "吹干时用手顺定前端，需要更整齐时用少量定型品。"
+    }
+  },
+  {
+    "id": "soft_bob",
+    "name": "齐下巴轻层次波波头",
+    "description": "轮廓的重量保留在下半部。",
+    "face_shapes": [
+      "heart",
+      "oblong",
+      "diamond"
+    ],
+    "length": "short",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "low",
+      "medium"
+    ],
+    "family": "bob",
+    "traits": {
+      "top": 0.23,
+      "forehead": 0.36,
+      "jaw": 0.92
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "做自然轻偏分，前片落在下巴附近，留一点侧扫方向。",
+      "top": "只做低层次，顶部保持自然贴合。",
+      "sides": "耳侧保留完整长度和厚度，前片轻微包脸。",
+      "back": "后部从后颈顺接到下巴线，底线保持柔和。",
+      "styling": "吹干后只整理发尾的方向，发量偏少时保留实体底线。"
+    }
+  },
+  {
+    "id": "medium_curtain",
+    "name": "眉尾八字刘海与中长层次",
+    "description": "保留刘海弧度，脸侧线条更柔和。",
+    "face_shapes": [
+      "oblong",
+      "heart",
+      "oval"
+    ],
+    "length": "medium",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "curtain",
+    "traits": {
+      "top": 0.32,
+      "forehead": 0.73,
+      "jaw": 0.48
+    },
+    "fringe": "covered",
+    "sides": "keep",
+    "brief": {
+      "front": "刘海中间略短，左右分开后从眉尾自然接到颧部。",
+      "top": "顶部保留轻层次，让发根自然分开。",
+      "sides": "脸侧层次从颧部下方往后渐长，耳侧保留一定体积。",
+      "back": "后颈以中长度自然衔接，发尾保持连贯。",
+      "styling": "先把发根朝两侧吹开，再用圆梳整理刘海弧度。"
+    }
+  },
+  {
+    "id": "collarbone",
+    "name": "锁骨发与脸侧层次",
+    "description": "脸侧从下巴附近渐长，底线落锁骨。",
+    "face_shapes": [
+      "oval",
+      "diamond",
+      "square"
+    ],
+    "length": "medium",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "low",
+      "medium"
+    ],
+    "family": "layers",
+    "traits": {
+      "top": 0.2,
+      "forehead": 0.35,
+      "jaw": 0.72
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "轻偏分，最短的脸侧层次从下巴附近起。",
+      "top": "顶部维持自然体积，主层次放到中段以下。",
+      "sides": "耳侧保留长度，前侧往后过渡。",
+      "back": "整体底线落锁骨附近，后部保留发尾厚度。",
+      "styling": "吹干时重点理顺脸侧，发量偏少时可把发尾留厚。"
+    }
+  },
+  {
+    "id": "medium_brush",
+    "name": "露额中短后梳",
+    "description": "把线条向后梳，重点露出额头。",
+    "face_shapes": [
+      "round",
+      "square",
+      "oval"
+    ],
+    "length": "medium",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "brush",
+    "traits": {
+      "top": 0.76,
+      "forehead": 0.09,
+      "jaw": 0.18
+    },
+    "fringe": "open",
+    "sides": "soft",
+    "brief": {
+      "front": "发际线露出，前额向斜后方吹梳。",
+      "top": "顶部留到可顺着发流往后走，剪轻表层纹理。",
+      "sides": "耳边用剪刀压住横向蓬度，保留渐长的过渡。",
+      "back": "后颈修整得利落，后脑弧度留自然。",
+      "styling": "用吹风先定方向，再用少量轻质造型品固定。"
+    }
+  },
+  {
+    "id": "medium_wave",
+    "name": "中长自然波纹",
+    "description": "中段留波纹，轮廓更柔和。",
+    "face_shapes": [
+      "oblong",
+      "square",
+      "diamond"
+    ],
+    "length": "medium",
+    "maintenance": "medium",
+    "textures": [
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "waves",
+    "traits": {
+      "top": 0.22,
+      "forehead": 0.41,
+      "jaw": 0.78
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "前片向两边分开，从眉尾或颧部附近开始转向。",
+      "top": "剪中低层次，把波纹体积留在发中。",
+      "sides": "耳侧和下巴附近保留能带出自然波纹的长度。",
+      "back": "后部留柔和弧线，结合干发时的位置修剪。",
+      "styling": "湿发用手托出波纹，用低风速吹干；卷发先确认干发长度。"
+    }
+  },
+  {
+    "id": "long_part",
+    "name": "长发侧分层次",
+    "description": "轻侧分，长发保留纵向线条。",
+    "face_shapes": [
+      "round",
+      "oval",
+      "heart"
+    ],
+    "length": "long",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "part",
+    "traits": {
+      "top": 0.52,
+      "forehead": 0.31,
+      "jaw": 0.39
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "按自然发流侧分，前片最短到下巴以下。",
+      "top": "顶部只做轻层次，保留顺滑走向。",
+      "sides": "两侧层次从下巴过渡到胸前长度。",
+      "back": "后部留柔和弧形底线，连接两侧。",
+      "styling": "日常顺分线吹干，脸边用手或圆梳带过。"
+    }
+  },
+  {
+    "id": "long_curl",
+    "name": "长卷发与下巴层次",
+    "description": "把卷度的体积留在脸部下方。",
+    "face_shapes": [
+      "diamond",
+      "heart",
+      "oblong"
+    ],
+    "length": "long",
+    "maintenance": "medium",
+    "textures": [
+      "curly",
+      "coily",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "waves",
+    "traits": {
+      "top": 0.27,
+      "forehead": 0.33,
+      "jaw": 0.85
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "前片自然斜开，最短卷束在干发时落到下巴附近。",
+      "top": "由中段开始做长层次，顶部保留自然支撑。",
+      "sides": "耳侧保留长度，让主要卷度在下巴附近展开。",
+      "back": "后部按干发卷度修出圆弧，留足自然回缩空间。",
+      "styling": "湿发用手托卷，低风速吹干或自然干。"
+    }
+  },
+  {
+    "id": "long_straight",
+    "name": "长直发柔和面部层次",
+    "description": "保持发尾厚度，前侧轻微变化。",
+    "face_shapes": [
+      "oval",
+      "square",
+      "round"
+    ],
+    "length": "long",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "low",
+      "medium"
+    ],
+    "family": "layers",
+    "traits": {
+      "top": 0.25,
+      "forehead": 0.15,
+      "jaw": 0.54
+    },
+    "fringe": "open",
+    "sides": "keep",
+    "brief": {
+      "front": "额前保持开阔，从下颌附近开始设计侧边层次。",
+      "top": "表层保持一定长度，层次集中在发尾附近。",
+      "sides": "耳侧留长，自然衔接到锁骨以下。",
+      "back": "后面保留完整的弧形底线，发尾看起来更实。",
+      "styling": "日常按发流吹干，主要整理前侧和发尾。"
+    }
+  },
+  {
+    "id": "long_fringe",
+    "name": "长发轻薄侧扫刘海",
+    "description": "轻薄刘海和长发尾形成连贯线条。",
+    "face_shapes": [
+      "oblong",
+      "heart",
+      "oval"
+    ],
+    "length": "long",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "fringe",
+    "traits": {
+      "top": 0.2,
+      "forehead": 0.84,
+      "jaw": 0.62
+    },
+    "fringe": "covered",
+    "sides": "keep",
+    "brief": {
+      "front": "保留可侧扫的轻薄刘海，短处在眉附近，外缘渐长。",
+      "top": "顶部只做轻层次，主要重量留在中段和发尾。",
+      "sides": "鬓边留长，刘海外缘过渡到下巴附近。",
+      "back": "后部保留长底线和自然弧度。",
+      "styling": "先顺刘海的方向吹干，再处理发尾。"
+    }
+  }
+]

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrueDepth 发型原型</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container header-grid">
+      <div><h1>TrueDepth 发型原型</h1><p>测量三维面部轮廓，对照普通自拍。</p></div>
+      <span class="local"><i aria-hidden="true"></i> 本机处理</span>
+    </div>
+  </header>
+  <main class="container">
+    <div class="workspace">
+      <section class="panel" aria-labelledby="source-title">
+        <div class="source">
+          <div><h2 id="source-title">采集数据</h2><p id="source-info">等待导入</p></div>
+          <div class="buttons">
+            <label class="button primary">打开 PLY<input type="file" id="mesh-file" accept=".ply"></label>
+            <label class="button">打开照片<input type="file" id="photo-file" accept="image/*,.heic,.heif"></label>
+            <button id="load-demo" type="button">合成示例</button>
+            <label class="button" id="import-landmarks" hidden>导入标点报告<input type="file" id="report-file" accept=".json,application/json"></label>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <canvas id="mesh-canvas" aria-hidden="true"></canvas>
+          <canvas id="overlay" aria-label="面部模型或照片标注区"></canvas>
+          <div class="empty" id="empty">
+            <div class="empty-mark" aria-hidden="true">＋</div>
+            <strong>打开一份面部扫描</strong>
+            <p>导入 iPhone 导出的 PLY，或打开一张自拍做二维对照。</p>
+          </div>
+          <div class="view-label" id="view-label" hidden>三维网格</div>
+        </div>
+        <div class="toolbar" id="mesh-tools" hidden>
+          <label>PLY 导出单位
+            <select id="unit"><option value="m">米（m）</option><option value="cm">厘米（cm）</option><option value="mm">毫米（mm）</option></select>
+          </label>
+          <div class="buttons">
+            <button id="roll" type="button" title="沿屏幕旋转 90 度">转正 90°</button>
+            <button id="flip" type="button" title="绕竖直轴转向模型另一面">转到背面</button>
+            <button id="zoom-out" type="button" aria-label="缩小">−</button>
+            <button id="zoom-in" type="button" aria-label="放大">＋</button>
+            <button id="pan-toggle" type="button" aria-pressed="false">平移</button>
+            <button id="reset-view" type="button">重置视角</button>
+          </div>
+        </div>
+        <p class="hint" id="viewer-hint">首次扫描请露出脸颊和下颌，导出时记下单位。</p>
+      </section>
+      <section class="panel marks" aria-labelledby="marks-title">
+        <h2 id="marks-title">面部标记</h2>
+        <p class="muted">以被扫者左右为准。正视模型时，被扫者左侧在画面右边。</p>
+        <ol id="landmarks"></ol>
+        <details id="extra-marks">
+          <summary>补充额头标记，加入完整面部比例</summary>
+          <p class="muted">取左右上额外缘及额头上缘中点。额头被遮住或扫描缺失时，可直接手动选择脸型。</p>
+          <ol id="forehead-landmarks" start="7"></ol>
+        </details>
+        <div class="mark-actions">
+          <button id="clear-marks" type="button" disabled>清除全部</button>
+          <button id="calculate" class="primary" type="button" disabled>计算尺寸与推荐</button>
+        </div>
+        <p id="status" role="status">导入模型或照片后即可标点。</p>
+      </section>
+    </div>
+    <section class="panel results" aria-labelledby="results-title">
+      <div class="results-head">
+        <div><h2 id="results-title">测量与推荐</h2><p class="muted">三个尺寸取标记点之间的直线距离。照片尺寸以像素显示，跨样本比较使用比例。</p></div>
+        <button id="add-compare" type="button" disabled>加入对照</button>
+      </div>
+      <div class="metrics" id="metrics"></div>
+      <div class="recommendation">
+        <div class="preferences">
+          <h3>头发与偏好</h3>
+          <p class="muted preference-hint">发质和发量按实际情况填写。留空的偏好不参与评分。</p>
+          <div class="preferences-grid">
+            <label>长度<select id="length"><option value="any">不限</option><option value="short">短发</option><option value="medium">中长发</option><option value="long">长发</option></select></label>
+            <label>发质<select id="hair-type"><option value="any">未填写</option><option value="straight">直发</option><option value="wavy">微卷</option><option value="curly">卷发</option><option value="coily">紧密卷</option></select></label>
+            <label>发量<select id="density"><option value="any">未填写</option><option value="low">偏少</option><option value="medium">适中</option><option value="high">偏多</option></select></label>
+            <label>打理时间<select id="care"><option value="any">未填写</option><option value="low">较少</option><option value="flexible">灵活</option></select></label>
+            <label>刘海<select id="fringe"><option value="any">不限</option><option value="open">露额</option><option value="partial">半露额</option><option value="covered">刘海遮额</option></select></label>
+            <label>两侧<select id="sides"><option value="any">不限</option><option value="short">耳周渐短</option><option value="soft">剪刀自然过渡</option><option value="keep">保留耳侧长度</option></select></label>
+            <label>脸型<select id="shape-override"><option value="auto">自动判断</option><option value="oval">鹅蛋脸</option><option value="round">圆脸</option><option value="square">方脸</option><option value="oblong">长脸</option><option value="heart">心形脸</option><option value="diamond">菱形脸</option></select></label>
+          </div>
+        </div>
+        <div class="suggestions">
+          <h3>发型候选</h3>
+          <p class="muted" id="shape-status">补齐额头三点可自动判断脸型，也可以手动指定。</p>
+          <p class="muted" id="front-ratios" hidden></p>
+          <p class="muted" id="style-margin" hidden></p>
+          <ol id="recommendations"></ol><ul id="tips"></ul>
+        </div>
+      </div>
+    </section>
+    <section class="panel comparison" aria-labelledby="compare-title">
+      <div class="results-head">
+        <div><h2 id="compare-title">样本对照</h2><p class="muted">每次测量后加入对照。建议分别记录三次扫描和不同距离、角度的自拍。</p></div>
+        <div class="buttons"><button id="clear-compare" type="button" disabled>清空</button><button id="export-report" class="primary" type="button" disabled>导出 JSON</button></div>
+      </div>
+      <div class="table-wrap" id="table-wrap" hidden>
+        <table><thead><tr><th scope="col">样本</th><th scope="col">颧宽</th><th scope="col">下颌宽</th><th scope="col">鼻根至下巴</th><th scope="col">长度 / 颧宽</th><th scope="col">下颌宽 / 颧宽</th><th scope="col" title="全脸长、额宽、下颌宽各除以颧宽">TrimSync 比例<br>脸长 / 额宽 / 下颌</th><th scope="col">脸型</th><th scope="col">首选候选</th></tr></thead><tbody id="compare-rows"></tbody></table>
+      </div>
+      <p id="spread" class="muted" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

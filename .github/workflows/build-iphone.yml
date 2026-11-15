@@ -1,0 +1,57 @@
+name: Build iPhone IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build offline web resources
+        run: python3 ios/build_offline.py
+
+      - name: Compile iPhone app and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          derived_data="$RUNNER_TEMP/truedepth-build"
+          xcodebuild \
+            -project ios/TrueDepthHair.xcodeproj \
+            -scheme TrueDepthHair \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$derived_data" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+          app="$derived_data/Build/Products/Release-iphoneos/TrueDepthHair.app"
+          test -s "$app/Offline.html"
+          cmp ios/App/Offline.html "$app/Offline.html"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo -verify_arch arm64 "$app/$executable"
+
+          staging="$RUNNER_TEMP/ipa-staging"
+          mkdir -p "$staging/Payload" artifacts
+          ditto "$app" "$staging/Payload/TrueDepthHair.app"
+          ditto -c -k --norsrc --keepParent \
+            "$staging/Payload" "$GITHUB_WORKSPACE/artifacts/TrueDepthHair-unsigned.ipa"
+          unzip -t artifacts/TrueDepthHair-unsigned.ipa
+
+      - name: Publish IPA as workflow artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: TrueDepthHair-iPhone
+          path: artifacts/TrueDepthHair-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

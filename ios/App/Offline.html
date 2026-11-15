@@ -1,0 +1,1296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrueDepth 发型原型</title>
+  <style>
+@font-face{font-family:Interface;src:local("Microsoft YaHei UI"),local("PingFang SC")}
+:root{color-scheme:light;--ink:#172b29;--muted:#516362;--line:#d9e3db;--paper:#f3f6f0;--surface:#fff;--teal:#0c6051;--soft:#e7f2eb;--orange:#c77145;font-family:Inter,Interface,system-ui,sans-serif;color:var(--ink);background:var(--paper);font-size:14px}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+.container{width:min(1180px,calc(100% - 48px));margin-inline:auto}
+.masthead{background:#fbfcf9;border-bottom:1px solid var(--line)}
+.header-grid{min-height:110px;display:flex;justify-content:space-between;align-items:center;gap:18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-.035em}
+h2{font-size:19px;letter-spacing:-.02em}
+h3{font-size:15px}
+.masthead p,.muted,.hint,#source-info{color:var(--muted);line-height:1.55}
+.masthead p{margin-top:6px}
+.local{display:flex;gap:8px;align-items:center;color:var(--teal);font-size:13px;white-space:nowrap}
+.local i{width:8px;height:8px;border-radius:50%;background:#31836f}
+main{padding:22px 0 38px}
+.workspace{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(298px,1fr);gap:16px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0}
+.source,.results-head{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px 18px}
+#source-info{margin-top:3px;max-width:280px;overflow-wrap:anywhere;font-size:12px}
+.buttons,.mark-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+button,.button,select{font:inherit;color:var(--ink);background:white;border:1px solid #cbd9d0;border-radius:8px;padding:8px 11px;min-height:35px}
+button,.button{cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled),.button:hover{background:var(--soft)}
+button:disabled{opacity:.42;cursor:default}
+.primary{background:var(--teal);color:white;border-color:var(--teal)}
+.primary:hover:not(:disabled){background:#084e43}
+button:focus-visible,select:focus-visible,.button:focus-within{outline:2px solid #b45e35;outline-offset:2px}
+.button{position:relative;display:inline-flex;align-items:center}
+.button input{width:1px;height:1px;opacity:0;position:absolute}
+.stage{position:relative;isolation:isolate;height:clamp(330px,44vw,500px);overflow:hidden;background-color:#132825;background-image:linear-gradient(#95b9a715 1px,transparent 1px),linear-gradient(90deg,#95b9a715 1px,transparent 1px),radial-gradient(ellipse at 50% 42%,#284741,transparent 75%);background-size:24px 24px,24px 24px,100% 100%}
+.stage canvas,.empty{position:absolute;inset:0;width:100%;height:100%}
+#overlay{touch-action:none;cursor:crosshair}
+.empty{display:grid;place-content:center;text-align:center;justify-items:center;padding:20px;pointer-events:none;color:#eff7ee}
+.empty p{color:#c2d9ce;font-size:13px;line-height:1.6}
+.empty strong{font-size:20px;margin:10px 0 6px}
+.empty-mark{display:grid;place-content:center;width:54px;height:54px;border-radius:14px;border:1px solid #9ebcaf69;color:#c8e1d3;font-size:29px}
+.view-label{position:absolute;top:13px;left:13px;background:#102522e8;border:1px solid #6d9588;border-radius:6px;padding:5px 8px;color:#f0f8f4;font-size:12px;pointer-events:none}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:10px 15px 0;gap:7px}
+.toolbar label{display:flex;align-items:center;gap:7px;font-size:13px}
+.hint{padding:12px 16px;font-size:12px}
+.marks{padding:16px}
+.marks .muted{margin:5px 0 13px;font-size:12px}
+#landmarks,#forehead-landmarks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
+#extra-marks{margin:0 0 13px;border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--teal)}
+#extra-marks summary{cursor:pointer;font-size:13px}
+#extra-marks ol{margin-bottom:0}
+.landmark{display:grid;width:100%;grid-template-columns:25px 1fr auto;text-align:left;align-items:center;gap:8px;padding:6px 8px;min-height:42px}
+.landmark[aria-pressed=true]{border-color:#5b9986;background:var(--soft)}
+.landmark .number{border-radius:50%;background:#e8ede6;text-align:center;font-size:12px;line-height:24px}
+.landmark[aria-pressed=true] .number{background:var(--teal);color:white}
+.landmark small{color:var(--muted);font-size:11px}
+.mark-actions{justify-content:space-between}
+#status{min-height:30px;line-height:1.5;margin-top:10px;font-size:12px;color:var(--muted)}
+#status.error{color:#9a3624}
+.results,.comparison{margin-top:16px}
+.results-head .muted{margin-top:4px;font-size:13px}
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+.metric{padding:13px 14px;background:#f8faf6;min-width:0}
+.metric span{display:block;color:var(--muted);font-size:12px;margin-bottom:3px}
+.metric strong{font-size:20px;font-variant-numeric:tabular-nums}
+.recommendation{padding:16px 18px;display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2fr);gap:20px}
+.preferences-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.preferences-grid label{display:grid;gap:3px;color:var(--muted);font-size:12px}
+.suggestions .muted{font-size:12px;margin-top:4px}
+.suggestions ol,.suggestions ul{margin:8px 0 0;padding-left:20px;line-height:1.6}
+.suggestions li + li{margin-top:3px}
+.suggestions li span{color:var(--muted)}
+.table-wrap{overflow:auto;margin:0 18px 14px}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:9px 7px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:12px}
+#spread{padding:0 18px 14px;font-size:13px}
+.preference-hint{margin-top:4px;font-size:12px}
+#recommendations{padding-left:0;list-style:none;display:grid;gap:8px}
+#recommendations>li{margin:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.style-reason{margin:3px 0 6px;color:var(--muted);font-size:13px}
+.haircut-brief{font-size:13px}
+.haircut-brief summary{cursor:pointer;color:var(--teal)}
+.brief-grid{display:grid;grid-template-columns:max-content 1fr;gap:5px 10px;margin:8px 0}
+.brief-grid dt{font-weight:600}
+.brief-grid dd{margin:0;color:var(--muted)}
+.style-notes{font-size:12px;color:#8a4629}
+.haircut-brief button{margin-top:8px}
+.score-breakdown{margin-top:7px;color:var(--muted);font-size:11px}
+@media(max-width:900px){.source{align-items:flex-start;flex-direction:column}.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.container{width:calc(100% - 24px)}.workspace,.recommendation{grid-template-columns:1fr}.header-grid{min-height:93px}h1{font-size:24px}.stage{height:330px}.results-head{align-items:flex-start;flex-direction:column}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.mark-actions{gap:5px}.buttons{gap:4px}button,.button,select{padding-inline:7px}}
+</style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container header-grid">
+      <div><h1>TrueDepth 发型原型</h1><p>测量三维面部轮廓，对照普通自拍。</p></div>
+      <span class="local"><i aria-hidden="true"></i> 本机处理</span>
+    </div>
+  </header>
+  <main class="container">
+    <div class="workspace">
+      <section class="panel" aria-labelledby="source-title">
+        <div class="source">
+          <div><h2 id="source-title">采集数据</h2><p id="source-info">等待导入</p></div>
+          <div class="buttons">
+            <label class="button primary">打开 PLY<input type="file" id="mesh-file"></label>
+            <label class="button">打开照片<input type="file" id="photo-file" accept="image/*,.heic,.heif"></label>
+            <button id="load-demo" type="button">合成示例</button>
+            <label class="button" id="import-landmarks" hidden>导入标点报告<input type="file" id="report-file" accept=".json,application/json"></label>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <canvas id="mesh-canvas" aria-hidden="true"></canvas>
+          <canvas id="overlay" aria-label="面部模型或照片标注区"></canvas>
+          <div class="empty" id="empty">
+            <div class="empty-mark" aria-hidden="true">＋</div>
+            <strong>打开一份面部扫描</strong>
+            <p>导入 iPhone 导出的 PLY，或打开一张自拍做二维对照。</p>
+          </div>
+          <div class="view-label" id="view-label" hidden>三维网格</div>
+        </div>
+        <div class="toolbar" id="mesh-tools" hidden>
+          <label>PLY 导出单位
+            <select id="unit"><option value="m">米（m）</option><option value="cm">厘米（cm）</option><option value="mm">毫米（mm）</option></select>
+          </label>
+          <div class="buttons">
+            <button id="roll" type="button" title="沿屏幕旋转 90 度">转正 90°</button>
+            <button id="flip" type="button" title="绕竖直轴转向模型另一面">转到背面</button>
+            <button id="zoom-out" type="button" aria-label="缩小">−</button>
+            <button id="zoom-in" type="button" aria-label="放大">＋</button>
+            <button id="pan-toggle" type="button" aria-pressed="false">平移</button>
+            <button id="reset-view" type="button">重置视角</button>
+          </div>
+        </div>
+        <p class="hint" id="viewer-hint">首次扫描请露出脸颊和下颌，导出时记下单位。</p>
+      </section>
+      <section class="panel marks" aria-labelledby="marks-title">
+        <h2 id="marks-title">面部标记</h2>
+        <p class="muted">以被扫者左右为准。正视模型时，被扫者左侧在画面右边。</p>
+        <ol id="landmarks"></ol>
+        <details id="extra-marks">
+          <summary>补充额头标记，加入完整面部比例</summary>
+          <p class="muted">取左右上额外缘及额头上缘中点。额头被遮住或扫描缺失时，可直接手动选择脸型。</p>
+          <ol id="forehead-landmarks" start="7"></ol>
+        </details>
+        <div class="mark-actions">
+          <button id="clear-marks" type="button" disabled>清除全部</button>
+          <button id="calculate" class="primary" type="button" disabled>计算尺寸与推荐</button>
+        </div>
+        <p id="status" role="status">导入模型或照片后即可标点。</p>
+      </section>
+    </div>
+    <section class="panel results" aria-labelledby="results-title">
+      <div class="results-head">
+        <div><h2 id="results-title">测量与推荐</h2><p class="muted">三个尺寸取标记点之间的直线距离。照片尺寸以像素显示，跨样本比较使用比例。</p></div>
+        <button id="add-compare" type="button" disabled>加入对照</button>
+      </div>
+      <div class="metrics" id="metrics"></div>
+      <div class="recommendation">
+        <div class="preferences">
+          <h3>头发与偏好</h3>
+          <p class="muted preference-hint">发质和发量按实际情况填写。留空的偏好不参与评分。</p>
+          <div class="preferences-grid">
+            <label>长度<select id="length"><option value="any">不限</option><option value="short">短发</option><option value="medium">中长发</option><option value="long">长发</option></select></label>
+            <label>发质<select id="hair-type"><option value="any">未填写</option><option value="straight">直发</option><option value="wavy">微卷</option><option value="curly">卷发</option><option value="coily">紧密卷</option></select></label>
+            <label>发量<select id="density"><option value="any">未填写</option><option value="low">偏少</option><option value="medium">适中</option><option value="high">偏多</option></select></label>
+            <label>打理时间<select id="care"><option value="any">未填写</option><option value="low">较少</option><option value="flexible">灵活</option></select></label>
+            <label>刘海<select id="fringe"><option value="any">不限</option><option value="open">露额</option><option value="partial">半露额</option><option value="covered">刘海遮额</option></select></label>
+            <label>两侧<select id="sides"><option value="any">不限</option><option value="short">耳周渐短</option><option value="soft">剪刀自然过渡</option><option value="keep">保留耳侧长度</option></select></label>
+            <label>脸型<select id="shape-override"><option value="auto">自动判断</option><option value="oval">鹅蛋脸</option><option value="round">圆脸</option><option value="square">方脸</option><option value="oblong">长脸</option><option value="heart">心形脸</option><option value="diamond">菱形脸</option></select></label>
+          </div>
+        </div>
+        <div class="suggestions">
+          <h3>发型候选</h3>
+          <p class="muted" id="shape-status">补齐额头三点可自动判断脸型，也可以手动指定。</p>
+          <p class="muted" id="front-ratios" hidden></p>
+          <p class="muted" id="style-margin" hidden></p>
+          <ol id="recommendations"></ol><ul id="tips"></ul>
+        </div>
+      </div>
+    </section>
+    <section class="panel comparison" aria-labelledby="compare-title">
+      <div class="results-head">
+        <div><h2 id="compare-title">样本对照</h2><p class="muted">每次测量后加入对照。建议分别记录三次扫描和不同距离、角度的自拍。</p></div>
+        <div class="buttons"><button id="clear-compare" type="button" disabled>清空</button><button id="export-report" class="primary" type="button" disabled>导出 JSON</button></div>
+      </div>
+      <div class="table-wrap" id="table-wrap" hidden>
+        <table><thead><tr><th scope="col">样本</th><th scope="col">颧宽</th><th scope="col">下颌宽</th><th scope="col">鼻根至下巴</th><th scope="col">长度 / 颧宽</th><th scope="col">下颌宽 / 颧宽</th><th scope="col" title="全脸长、额宽、下颌宽各除以颧宽">TrimSync 比例<br>脸长 / 额宽 / 下颌</th><th scope="col">脸型</th><th scope="col">首选候选</th></tr></thead><tbody id="compare-rows"></tbody></table>
+      </div>
+      <p id="spread" class="muted" hidden></p>
+    </section>
+  </main>
+<!--
+MIT License
+
+Copyright (c) 2026 Haircut Vision Advisor contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<script>
+/* Portable version of the Windows face adapter and scoring rules.
+ * The TrimSync formulas derive from the MIT-licensed source in trim_sync/LICENSE.
+ */
+"use strict";
+
+const OfflineCore = (() => {
+  const baseKeys = ["cheek_l", "cheek_r", "jaw_l", "jaw_r", "bridge", "chin"];
+  const extraKeys = ["forehead_l", "forehead_r", "forehead_top"];
+  const shapes = {oval:"鹅蛋脸", round:"圆脸", square:"方脸", oblong:"长脸", heart:"心形脸", diamond:"菱形脸"};
+  const units = {m:1000, cm:10, mm:1, px:1};
+  const fringeNames = {open:"露额", partial:"半露额", covered:"刘海遮额"};
+  const sideNames = {short:"耳周渐短", soft:"剪刀自然过渡", keep:"保留耳侧长度"};
+  const careNames = {low:"较少", medium:"适中", high:"较多"};
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const near = (x, target, tolerance) => clamp(1 - Math.abs(x-target)/tolerance);
+  const round = (x, places=2) => Number(x.toFixed(places));
+  const dot = (a,b) => a.reduce((sum,x,i) => sum+x*b[i],0);
+  const diff = (a,b) => a.map((x,i) => x-b[i]);
+  const norm = x => Math.hypot(...x);
+
+  function classify({length_to_width:a, forehead_to_cheek:f, jaw_to_cheek:j}) {
+    const scores = {
+      round:.55*near(a,1.08,.30)+.25*near(j,.90,.20)+.20*near(f,.90,.22),
+      square:.45*near(a,1.18,.30)+.35*near(j,.96,.16)+.20*near(f,.91,.22),
+      oblong:.65*clamp((a-1.34)/.34)+.20*near(j,.86,.22)+.15*near(f,.90,.22),
+      heart:.45*clamp((f-j+.02)/.22)+.25*near(f,.96,.19)+.30*clamp((1-j)/.25),
+      diamond:.55*clamp((1-Math.max(f,j))/.25)+.25*near(a,1.35,.32)+.20*near(f,j,.16),
+      oval:.55*near(a,1.36,.30)+.25*near(j,.82,.19)+.20*near(f,.88,.20),
+    };
+    const [label,runnerUp] = Object.keys(scores).sort((x,y) => scores[y]-scores[x]);
+    return {label, name:shapes[label], runnerUp, runnerUpName:shapes[runnerUp],
+      ambiguous:scores[label]-scores[runnerUp]<.1,
+      scores:Object.fromEntries(Object.entries(scores).map(([key,value]) => [key,round(value,3)]))};
+  }
+
+  function frontMeasurements(points, scale) {
+    const across = diff(points.cheek_l,points.cheek_r);
+    const cheek = norm(across);
+    const horizontal = across.map(x=>x/cheek);
+    const up = diff(points.forehead_top,points.chin);
+    const offset = dot(up,horizontal);
+    const corrected = up.map((x,i)=>x-offset*horizontal[i]);
+    const length = norm(corrected);
+    if (length*scale<=1e-6) throw new Error("额头上缘与下巴无法确定正面方向，请检查标记位置。");
+    const vertical = corrected.map(x=>x/length);
+    const distance = (left,right) => {
+      const delta = diff(points[left],points[right]);
+      return Math.hypot(dot(delta,horizontal),dot(delta,vertical))*scale;
+    };
+    const forehead = distance("forehead_l","forehead_r");
+    const jaw = distance("jaw_l","jaw_r");
+    if (Math.min(forehead,jaw)<=1e-6) throw new Error("额宽或下颌宽投影为零，请检查标记位置。");
+    return {forehead,cheek:cheek*scale,jaw,length:length*scale};
+  }
+
+  const pick = (data,field,choices) => choices.includes(data[field]) ? data[field] : "any";
+
+  function rank(catalog,shape,front,jaw,inputs) {
+    const length=pick(inputs,"length",["short","medium","long"]);
+    const texture=pick(inputs,"hairType",["straight","wavy","curly","coily"]);
+    const density=pick(inputs,"density",["low","medium","high"]);
+    const fringe=pick(inputs,"fringe",Object.keys(fringeNames));
+    const sides=pick(inputs,"sides",Object.keys(sideNames));
+    const care=inputs.care==="low";
+    const geometry={jaw:[clamp((.96-(front?.jaw_to_cheek ?? jaw))/.36),11]};
+    if (front) {
+      geometry.top=[clamp((1.66-front.length_to_width)/.46),15];
+      geometry.forehead=[clamp((front.forehead_to_cheek-.69)/.4),10];
+    }
+    const candidates=catalog.filter(s=>length==="any" || s.length===length).map(style=>{
+      const breakdown={};
+      for (const name of ["top","forehead","jaw"]) {
+        if (geometry[name]) {
+          const [target,weight]=geometry[name];
+          breakdown[name]=round(weight*(1-Math.abs(target-style.traits[name])));
+        }
+      }
+      const reasons=[], considerations=[];
+      if (geometry.top && Math.abs(geometry.top[0]-style.traits.top)<.30) reasons.push("顶部蓬度与脸长比例较匹配。");
+      if (Math.abs(geometry.jaw[0]-style.traits.jaw)<.20) reasons.push("下颌附近的发量分布与轮廓较匹配。");
+      if (shape) {
+        const primary=style.face_shapes.includes(shape.label);
+        const alternate=shape.automatic?.ambiguous && shape.source==="geometry" && style.face_shapes.includes(shape.automatic.runnerUp);
+        breakdown.face_shape=primary ? 10 : alternate ? 6 : 0;
+      }
+      if (length!=="any") breakdown.length=18;
+      if (texture!=="any") {
+        const match=style.textures.some(value=>value===texture || value==="all");
+        breakdown.texture=match ? 24 : 4;
+        if (match) reasons.push("目录适配所选发质。");
+        else considerations.push("这款对所选发质的兼容性较低，可先确认自然干发是否能成形。");
+      }
+      if (density!=="any") {
+        const match=style.densities.includes(density);
+        breakdown.density=match ? 12 : 2;
+        if (match) reasons.push("目录适配所选发量。");
+        else considerations.push("建议先请理发师确认实际发量能否撑起这个轮廓。");
+      }
+      if (care) {
+        breakdown.maintenance={low:12,medium:6.6,high:1.44}[style.maintenance];
+        if (style.maintenance==="low") reasons.push("平时打理较省时。");
+        else considerations.push("这款需要额外吹整时间。");
+      }
+      for (const [name,value,labels,weight] of [["fringe",fringe,fringeNames,15],["sides",sides,sideNames,12]]) {
+        if (value==="any") continue;
+        const matched=style[name]===value;
+        breakdown[name]=matched ? weight : 0;
+        if (matched) reasons.push("符合你的"+labels[value]+"偏好。");
+        else considerations.push("这款偏向"+labels[style[name]]+"。");
+      }
+      return {id:style.id,name:style.name,family:style.family,length:style.length,
+        reason:style.description+reasons.join(""),score:round(Object.values(breakdown).reduce((a,b)=>a+b,0)),
+        breakdown,maintenance:careNames[style.maintenance],brief:style.brief,considerations};
+    });
+    if (!candidates.length) throw new Error("发型目录没有所选长度的款式，请换一种长度。");
+    candidates.sort((a,b)=>b.score-a.score || (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
+    const families=new Set(), selected=[], reserve=[];
+    for (const style of candidates) {
+      const key=style.family+":"+style.length;
+      (families.has(key) ? reserve : selected).push(style);
+      families.add(key);
+    }
+    return [...selected,...reserve].slice(0,3);
+  }
+
+  function analyze(payload,catalog) {
+    const {mode,unit,points}=payload;
+    const mesh=mode==="mesh" && ["m","cm","mm"].includes(unit);
+    if (!mesh && (mode!=="photo" || unit!=="px")) throw new Error("数据来源或单位无效。");
+    const scale=units[unit],dimension=mesh ? 3 : 2;
+    const valid=point=>Array.isArray(point) && point.length===dimension &&
+      point.every(n=>Number.isFinite(n) && Math.abs(n)<=1e9);
+    if (!points || !baseKeys.every(key=>valid(points[key])) ||
+        !extraKeys.every(key=>!(key in points) || valid(points[key]))) {
+      throw new Error("坐标无效。请标记全部六个基础部位，再检查额头标记。");
+    }
+    const [cheek,jaw,height]=[["cheek_l","cheek_r"],["jaw_l","jaw_r"],["bridge","chin"]]
+      .map(([a,b])=>norm(diff(points[a],points[b]))*scale);
+    if (Math.min(cheek,jaw,height)<=1e-6) throw new Error("有一组标记重合，请重新选点。");
+    const ratios={height:height/cheek,jaw:jaw/cheek};
+    let frontDimensions=null,frontRatios=null,automatic=null;
+    if (extraKeys.every(key=>key in points)) {
+      frontDimensions=frontMeasurements(points,scale);
+      const front=frontDimensions;
+      frontRatios={length_to_width:front.length/front.cheek,
+        forehead_to_cheek:front.forehead/front.cheek,jaw_to_cheek:front.jaw/front.cheek};
+      automatic=classify(frontRatios);
+    }
+    const override=payload.shapeOverride ?? "auto";
+    if (override!=="auto" && !Object.hasOwn(shapes,override)) throw new Error("手动脸型无效。");
+    const label=override==="auto" ? automatic?.label : override;
+    const faceShape=label ? {label,name:shapes[label],source:override==="auto" ? "geometry" : "manual",automatic} : null;
+    const tips=[];
+    if (payload.hairType==="curly") tips.push("卷发剪短前可和发型师确认干发长度，预留回缩空间。");
+    if (payload.density==="low") tips.push("发量偏少时可保留发尾厚度，避免过度打薄。");
+    if (payload.care==="low") tips.push("打理时间有限时，可按自然发流选长度和层次。");
+    return {mode,inputUnit:unit,unit:mesh ? "mm" : "px",dimensions:{cheek,jaw,height},ratios,
+      engine:faceShape ? "trimsync" : "basic",recommendationVersion:1,frontDimensions,frontRatios,faceShape,
+      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload),tips};
+  }
+
+  const types = {
+    char:[1,"getInt8"], int8:[1,"getInt8"], uchar:[1,"getUint8"], uint8:[1,"getUint8"],
+    short:[2,"getInt16"], int16:[2,"getInt16"], ushort:[2,"getUint16"], uint16:[2,"getUint16"],
+    int:[4,"getInt32"], int32:[4,"getInt32"], uint:[4,"getUint32"], uint32:[4,"getUint32"],
+    float:[4,"getFloat32"], float32:[4,"getFloat32"], double:[8,"getFloat64"], float64:[8,"getFloat64"],
+  };
+  const decoder=new TextDecoder();
+  const maxBytes=120*1024*1024;
+  const invalidMesh=()=>new Error("PLY 数据不完整或格式无效。");
+
+  function parseHeader(view) {
+    let pointer=0,format="",element=null;
+    const elements=[];
+    const bytes=new Uint8Array(view.buffer,view.byteOffset,view.byteLength);
+    while (pointer<Math.min(65536,bytes.length)) {
+      const newline=bytes.indexOf(10,pointer);
+      if (newline<0 || newline>65535) break;
+      const line=decoder.decode(bytes.subarray(pointer,newline)).trim();
+      if (pointer===0 && line!=="ply") throw new Error("请选择真正的 PLY 文件。");
+      pointer=newline+1;
+      const [tag,...args]=line.split(/\s+/);
+      if (tag==="end_header") {
+        if (!["ascii","binary_little_endian","binary_big_endian"].includes(format)) throw invalidMesh();
+        return {pointer,format,elements};
+      }
+      if (tag==="format") format=args[1]==="1.0" ? args[0] : "";
+      if (tag==="element") {
+        const count=Number(args[1]);
+        if (!Number.isInteger(count) || count<0 || count>4e6 ||
+            elements.some(part=>part.name===args[0])) throw invalidMesh();
+        element={name:args[0],count,props:[]};
+        elements.push(element);
+      }
+      if (tag==="property") {
+        const list=args[0]==="list";
+        const type=list ? args[2] : args[0];
+        const countType=list ? args[1] : null;
+        const name=list ? args[3] : args[1];
+        if (!element || !types[type] || list && !types[countType] || !name ||
+            element.props.some(prop=>prop.name===name)) throw invalidMesh();
+        element.props.push({type,countType,name});
+      }
+    }
+    throw new Error("PLY 文件头缺失或过长。");
+  }
+
+  function meshBuffer(vertices,triangles) {
+    const output=new ArrayBuffer(8+vertices.length*4+triangles.length*4);
+    const header=new DataView(output);
+    header.setUint32(0,vertices.length/3,true);
+    header.setUint32(4,triangles.length/3,true);
+    new Float32Array(output,8,vertices.length).set(vertices);
+    new Uint32Array(output,8+vertices.length*4,triangles.length).set(triangles);
+    return output;
+  }
+
+  function parsePLY(buffer) {
+    if (!(buffer instanceof ArrayBuffer) || buffer.byteLength>maxBytes) throw new Error("PLY 最大支持 120 MiB。");
+    const view=new DataView(buffer);
+    const {pointer:body,format,elements}=parseHeader(view);
+    const vertex=elements.find(e=>e.name==="vertex"), face=elements.find(e=>e.name==="face");
+    if (!vertex || vertex.count<3 || !face || !face.count) throw new Error("需要带有网格面的 PLY。");
+    if (!["x","y","z"].every(k=>vertex.props.some(p=>p.name===k && !p.countType))) throw invalidMesh();
+    const indexProp=face.props.find(p=>["vertex_indices","vertex_index"].includes(p.name) && p.countType);
+    if (!indexProp) throw invalidMesh();
+
+    let read;
+    if (format==="ascii") {
+      const ascii=decoder.decode(new Uint8Array(buffer,body));
+      const token=/\s*(\S+)/y;
+      read=()=>{
+        const match=token.exec(ascii);
+        if (!match) throw invalidMesh();
+        const value=Number(match[1]);
+        if (!Number.isFinite(value)) throw invalidMesh();
+        return value;
+      };
+    } else {
+      let pointer=body;
+      const little=format==="binary_little_endian";
+      const minimum=elements.reduce((sum,e)=>sum+e.count*e.props.reduce(
+        (width,p)=>width+types[p.countType ?? p.type][0],0),0);
+      if (minimum>buffer.byteLength-body) throw invalidMesh();
+      read=type=>{
+        const [size,method]=types[type];
+        if (pointer+size>buffer.byteLength) throw invalidMesh();
+        const value=view[method](pointer,little);
+        pointer+=size;
+        return value;
+      };
+    }
+    const vertices=new Float32Array(vertex.count*3);
+    const triangles=new Uint32Array(face.count*6);
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    let triangleOffset=0;
+    for (const e of elements) {
+      const isVertex=e===vertex;
+      const props=e.props.map(p=>({...p,axis:isVertex ? ["x","y","z"].indexOf(p.name) : -1, indices:p===indexProp}));
+      for (let i=0;i<e.count;i++) {
+        for (const p of props) {
+          if (!p.countType) {
+            const value=read(p.type);
+            if (p.axis<0) continue;
+            if (!Number.isFinite(value) || Math.abs(value)>1e9) throw invalidMesh();
+            const axis=p.axis;
+            min[axis]=Math.min(min[axis],value);
+            max[axis]=Math.max(max[axis],value);
+            vertices[3*i+axis]=value;
+            continue;
+          }
+          const count=read(p.countType);
+          if (!Number.isInteger(count) || count<0 || count>maxBytes) throw invalidMesh();
+          if (!p.indices) {
+            for (let k=0;k<count;k++) read(p.type);
+            continue;
+          }
+          if (count!==3 && count!==4) throw new Error("只支持三角面和四边面 PLY。");
+          const row=[];
+          for (let k=0;k<count;k++) {
+            const index=read(p.type);
+            if (!Number.isInteger(index) || index<0 || index>=vertex.count) throw invalidMesh();
+            row.push(index);
+          }
+          triangles.set([row[0],row[1],row[2]],triangleOffset);
+          triangleOffset+=3;
+          if (count===4) {
+            triangles.set([row[0],row[2],row[3]],triangleOffset);
+            triangleOffset+=3;
+          }
+        }
+      }
+    }
+    if (!max.some((value,i)=>value>min[i])) throw invalidMesh();
+    return meshBuffer(vertices,triangles.subarray(0,triangleOffset));
+  }
+
+  function demoMesh() {
+    const vertices=[],triangles=[];
+    const rings=55,segments=100;
+    for (let r=0;r<=rings;r++) {
+      const radius=r/rings;
+      for (let i=0;i<segments;i++) {
+        const theta=2*Math.PI*i/segments, u=radius*Math.cos(theta), v=radius*Math.sin(theta);
+        const x=.077*u*(1+.09*v-.13*Math.max(-v,0)), y=.104*v;
+        const z=.038*(1-radius**2)**.62+
+          .032*Math.exp(-((x/.015)**2)-((y+.007)/.032)**2)-
+          .010*Math.exp(-(((Math.abs(x)-.032)/.018)**2)-((y-.024)/.014)**2)+
+          .009*Math.exp(-((x/.031)**2)-((y+.05)/.016)**2)+
+          .010*Math.exp(-((x/.038)**2)-((y+.079)/.015)**2);
+        vertices.push(x,y,z);
+        if (r>0) {
+          const a=(r-1)*segments+i,b=(r-1)*segments+(i+1)%segments;
+          triangles.push(a,a+segments,b+segments,a,b+segments,b);
+        }
+      }
+    }
+    return meshBuffer(vertices,triangles);
+  }
+
+  return {analyze, parsePLY, demoMesh};
+})();
+
+if (typeof module!=="undefined" && module.exports) module.exports=OfflineCore;
+
+
+const bundledStyles = [{"id":"side_part","name":"侧分短层次","description":"分线自然，保留眉边走向，轮廓清爽。","face_shapes":["round","oval","square"],"length":"short","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"part","traits":{"top":0.43,"forehead":0.33,"jaw":0.28},"fringe":"partial","sides":"soft","brief":{"front":"顺发流做偏分，先试自然六四分；前侧留到能拨向一边，露出一部分额头。","top":"头顶剪轻层次，保留一点根部支撑。","sides":"剪刀顺接耳边和鬓角，鬓角留自然的过渡。","back":"后颈低位收整，让两侧与后部连续。","styling":"吹风顺着分线带过，发尾用少量哑光发泥定向。"}},{"id":"soft_french","name":"法式短碎刘海","description":"短刘海横向收住轮廓，日常容易整理。","face_shapes":["oblong","oval","heart"],"length":"short","maintenance":"low","textures":["straight","wavy","curly"],"densities":["medium","high"],"family":"crop","traits":{"top":0.18,"forehead":0.77,"jaw":0.2},"fringe":"covered","sides":"short","brief":{"front":"前发向前梳，剪到眉上，末端剪成轻碎弧线。","top":"顶部留够剪出松散纹理的长度，整体贴近头型。","sides":"鬓角从低位渐短，耳上保留柔和过渡。","back":"后颈短收，后脑保留圆弧。","styling":"吹至半干后向前拨，用少量哑光造型膏抓开发束。"}},{"id":"low_crew","name":"低渐变板寸","description":"前端留一点方向感，耳边轮廓更干净。","face_shapes":["round","square","oval"],"length":"short","maintenance":"low","textures":["straight","wavy","curly","coily"],"densities":["low","medium","high"],"family":"crew","traits":{"top":0.67,"forehead":0.12,"jaw":0.13},"fringe":"open","sides":"short","brief":{"front":"露额，前缘保留自然发际线，前端留一点长度向上或向侧。","top":"顶部短剪并顺着头型逐步缩短，前端略长。","sides":"鬓角和耳周做低位渐短，过渡保持柔和。","back":"后颈收短，顺着自然生长线清理。","styling":"吹干时用手顺定前端，需要更整齐时用少量定型品。"}},{"id":"soft_bob","name":"齐下巴轻层次波波头","description":"轮廓的重量保留在下半部。","face_shapes":["heart","oblong","diamond"],"length":"short","maintenance":"medium","textures":["straight","wavy"],"densities":["low","medium"],"family":"bob","traits":{"top":0.23,"forehead":0.36,"jaw":0.92},"fringe":"partial","sides":"keep","brief":{"front":"做自然轻偏分，前片落在下巴附近，留一点侧扫方向。","top":"只做低层次，顶部保持自然贴合。","sides":"耳侧保留完整长度和厚度，前片轻微包脸。","back":"后部从后颈顺接到下巴线，底线保持柔和。","styling":"吹干后只整理发尾的方向，发量偏少时保留实体底线。"}},{"id":"medium_curtain","name":"眉尾八字刘海与中长层次","description":"保留刘海弧度，脸侧线条更柔和。","face_shapes":["oblong","heart","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"curtain","traits":{"top":0.32,"forehead":0.73,"jaw":0.48},"fringe":"covered","sides":"keep","brief":{"front":"刘海中间略短，左右分开后从眉尾自然接到颧部。","top":"顶部保留轻层次，让发根自然分开。","sides":"脸侧层次从颧部下方往后渐长，耳侧保留一定体积。","back":"后颈以中长度自然衔接，发尾保持连贯。","styling":"先把发根朝两侧吹开，再用圆梳整理刘海弧度。"}},{"id":"collarbone","name":"锁骨发与脸侧层次","description":"脸侧从下巴附近渐长，底线落锁骨。","face_shapes":["oval","diamond","square"],"length":"medium","maintenance":"medium","textures":["straight","wavy","curly"],"densities":["low","medium"],"family":"layers","traits":{"top":0.2,"forehead":0.35,"jaw":0.72},"fringe":"partial","sides":"keep","brief":{"front":"轻偏分，最短的脸侧层次从下巴附近起。","top":"顶部维持自然体积，主层次放到中段以下。","sides":"耳侧保留长度，前侧往后过渡。","back":"整体底线落锁骨附近，后部保留发尾厚度。","styling":"吹干时重点理顺脸侧，发量偏少时可把发尾留厚。"}},{"id":"medium_brush","name":"露额中短后梳","description":"把线条向后梳，重点露出额头。","face_shapes":["round","square","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"brush","traits":{"top":0.76,"forehead":0.09,"jaw":0.18},"fringe":"open","sides":"soft","brief":{"front":"发际线露出，前额向斜后方吹梳。","top":"顶部留到可顺着发流往后走，剪轻表层纹理。","sides":"耳边用剪刀压住横向蓬度，保留渐长的过渡。","back":"后颈修整得利落，后脑弧度留自然。","styling":"用吹风先定方向，再用少量轻质造型品固定。"}},{"id":"medium_wave","name":"中长自然波纹","description":"中段留波纹，轮廓更柔和。","face_shapes":["oblong","square","diamond"],"length":"medium","maintenance":"medium","textures":["wavy","curly"],"densities":["medium","high"],"family":"waves","traits":{"top":0.22,"forehead":0.41,"jaw":0.78},"fringe":"partial","sides":"keep","brief":{"front":"前片向两边分开，从眉尾或颧部附近开始转向。","top":"剪中低层次，把波纹体积留在发中。","sides":"耳侧和下巴附近保留能带出自然波纹的长度。","back":"后部留柔和弧线，结合干发时的位置修剪。","styling":"湿发用手托出波纹，用低风速吹干；卷发先确认干发长度。"}},{"id":"long_part","name":"长发侧分层次","description":"轻侧分，长发保留纵向线条。","face_shapes":["round","oval","heart"],"length":"long","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"part","traits":{"top":0.52,"forehead":0.31,"jaw":0.39},"fringe":"partial","sides":"keep","brief":{"front":"按自然发流侧分，前片最短到下巴以下。","top":"顶部只做轻层次，保留顺滑走向。","sides":"两侧层次从下巴过渡到胸前长度。","back":"后部留柔和弧形底线，连接两侧。","styling":"日常顺分线吹干，脸边用手或圆梳带过。"}},{"id":"long_curl","name":"长卷发与下巴层次","description":"把卷度的体积留在脸部下方。","face_shapes":["diamond","heart","oblong"],"length":"long","maintenance":"medium","textures":["curly","coily","wavy"],"densities":["medium","high"],"family":"waves","traits":{"top":0.27,"forehead":0.33,"jaw":0.85},"fringe":"partial","sides":"keep","brief":{"front":"前片自然斜开，最短卷束在干发时落到下巴附近。","top":"由中段开始做长层次，顶部保留自然支撑。","sides":"耳侧保留长度，让主要卷度在下巴附近展开。","back":"后部按干发卷度修出圆弧，留足自然回缩空间。","styling":"湿发用手托卷，低风速吹干或自然干。"}},{"id":"long_straight","name":"长直发柔和面部层次","description":"保持发尾厚度，前侧轻微变化。","face_shapes":["oval","square","round"],"length":"long","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium"],"family":"layers","traits":{"top":0.25,"forehead":0.15,"jaw":0.54},"fringe":"open","sides":"keep","brief":{"front":"额前保持开阔，从下颌附近开始设计侧边层次。","top":"表层保持一定长度，层次集中在发尾附近。","sides":"耳侧留长，自然衔接到锁骨以下。","back":"后面保留完整的弧形底线，发尾看起来更实。","styling":"日常按发流吹干，主要整理前侧和发尾。"}},{"id":"long_fringe","name":"长发轻薄侧扫刘海","description":"轻薄刘海和长发尾形成连贯线条。","face_shapes":["oblong","heart","oval"],"length":"long","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"fringe","traits":{"top":0.2,"forehead":0.84,"jaw":0.62},"fringe":"covered","sides":"keep","brief":{"front":"保留可侧扫的轻薄刘海，短处在眉附近，外缘渐长。","top":"顶部只做轻层次，主要重量留在中段和发尾。","sides":"鬓边留长，刘海外缘过渡到下巴附近。","back":"后部保留长底线和自然弧度。","styling":"先顺刘海的方向吹干，再处理发尾。"}}];
+globalThis.TrueDepthOffline = {
+  analyze: payload => OfflineCore.analyze(payload, bundledStyles),
+  parsePLY: OfflineCore.parsePLY,
+  demoMesh: OfflineCore.demoMesh,
+};
+
+const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const DEPTH_SCALE = 0.55;
+const PICK_RANGE = 16777215;
+
+function shader(gl, kind, source) {
+  const handle = gl.createShader(kind);
+  gl.shaderSource(handle, source);
+  gl.compileShader(handle);
+  if (!gl.getShaderParameter(handle, gl.COMPILE_STATUS)) {
+    throw new Error(gl.getShaderInfoLog(handle));
+  }
+  return handle;
+}
+
+function program(gl) {
+  const handle = gl.createProgram();
+  const vertex = shader(gl, gl.VERTEX_SHADER, `#version 300 es
+    layout(location=0) in vec3 position;
+    uniform mat3 rotation;
+    uniform vec2 screenScale, pan;
+    uniform float depthScale;
+    out vec3 positionInView;
+    void main() {
+      positionInView = rotation * position;
+      gl_Position = vec4(positionInView.xy * screenScale + pan,
+                         -positionInView.z * depthScale, 1.0);
+    }`);
+  const fragment = shader(gl, gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    precision highp int;
+    uniform bool picking;
+    in vec3 positionInView;
+    out vec4 color;
+    void main() {
+      if (picking) {
+        uint n = uint(round(gl_FragCoord.z * 16777215.0));
+        color = vec4(float(n & 255u), float((n >> 8) & 255u),
+                     float((n >> 16) & 255u), 255.0) / 255.0;
+      } else {
+        vec3 normal = normalize(cross(dFdx(positionInView), dFdy(positionInView)));
+        vec3 light = normalize(vec3(-0.38, 0.65, 0.67));
+        float brightness = 0.36 + 0.64 * max(0.0, dot(normal, light));
+        color = vec4(vec3(0.71, 0.85, 0.76) * brightness, 1.0);
+      }
+    }`);
+  gl.attachShader(handle, vertex);
+  gl.attachShader(handle, fragment);
+  gl.linkProgram(handle);
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(handle));
+  }
+  return handle;
+}
+
+function turn(rotation, axis, angle) {
+  const next = [...rotation];
+  const a = (axis + 1) % 3;
+  const b = (axis + 2) % 3;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  for (let column = 0; column < 9; column += 3) {
+    next[column + a] = cos * rotation[column + a] - sin * rotation[column + b];
+    next[column + b] = sin * rotation[column + a] + cos * rotation[column + b];
+  }
+  return next;
+}
+
+class MeshView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.reset();
+    this.count = 0;
+  }
+
+  prepare() {
+    if (this.gl) return;
+    const gl = this.canvas.getContext("webgl2", {antialias: false, alpha: true});
+    if (!gl) throw new Error("当前浏览器无法启用 WebGL 2，无法预览三维网格。");
+    const handle = program(gl);
+    this.gl = gl;
+    this.uniforms = Object.fromEntries(
+      ["rotation", "screenScale", "pan", "depthScale", "picking"]
+        .map(name => [name, gl.getUniformLocation(handle, name)])
+    );
+    this.vertices = gl.createBuffer();
+    this.faces = gl.createBuffer();
+    gl.useProgram(handle);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.DITHER);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faces);
+  }
+
+  load(buffer) {
+    this.prepare();
+    const header = new DataView(buffer);
+    const vertices = header.getUint32(0, true);
+    const faces = header.getUint32(4, true);
+    if (buffer.byteLength !== 8 + (vertices + faces) * 12) {
+      throw new Error("无法读取网格预览数据。");
+    }
+    const coords = new Float32Array(buffer, 8, vertices * 3);
+    const triangles = new Uint32Array(buffer, 8 + vertices * 12, faces * 3);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < coords.length; i += 1) {
+      const axis = i % 3;
+      min[axis] = Math.min(min[axis], coords[i]);
+      max[axis] = Math.max(max[axis], coords[i]);
+    }
+    this.center = min.map((low, axis) => (low + max[axis]) / 2);
+    this.span = Math.max(...max.map((high, axis) => high - min[axis]));
+    if (!(this.span > 0)) throw new Error("网格尺寸无效。");
+    for (let i = 0; i < coords.length; i += 1) {
+      coords[i] = (coords[i] - this.center[i % 3]) * 2 / this.span;
+    }
+    const gl = this.gl;
+    gl.bufferData(gl.ARRAY_BUFFER, coords, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
+    this.count = triangles.length;
+    this.reset();
+    return {vertices, faces};
+  }
+
+  reset() {
+    this.matrix = [...IDENTITY];
+    this.zoom = 1;
+    this.pan = [0, 0];
+  }
+
+  rotate(axis, angle) {
+    this.matrix = turn(this.matrix, axis, angle);
+  }
+
+  drag(dx, dy, pan) {
+    if (pan) {
+      this.pan[0] += 2 * dx / this.canvas.clientWidth;
+      this.pan[1] -= 2 * dy / this.canvas.clientHeight;
+    } else {
+      this.rotate(1, dx * 0.009);
+      this.rotate(0, dy * 0.009);
+    }
+  }
+
+  scale() {
+    const {width, height} = this.canvas;
+    const base = 0.86 * this.zoom * Math.min(width, height);
+    return [base / width, base / height];
+  }
+
+  draw({picking = false, visible = true} = {}) {
+    const gl = this.gl;
+    if (!gl) return;
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!visible || !this.count) return;
+    const u = this.uniforms;
+    gl.uniformMatrix3fv(u.rotation, false, this.matrix);
+    gl.uniform2fv(u.screenScale, this.scale());
+    gl.uniform2fv(u.pan, this.pan);
+    gl.uniform1f(u.depthScale, DEPTH_SCALE);
+    gl.uniform1i(u.picking, Number(picking));
+    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
+  }
+
+  project(point) {
+    const v = point.map((x, i) => (x - this.center[i]) * 2 / this.span);
+    const m = this.matrix;
+    const [sx, sy] = this.scale();
+    const x = (v[0] * m[0] + v[1] * m[3] + v[2] * m[6]) * sx + this.pan[0];
+    const y = (v[0] * m[1] + v[1] * m[4] + v[2] * m[7]) * sy + this.pan[1];
+    return [(x + 1) / 2 * this.canvas.width, (1 - y) / 2 * this.canvas.height];
+  }
+
+  pick(x, y) {
+    const {width, height} = this.canvas;
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
+    this.draw({picking: true});
+    const pixel = new Uint8Array(4);
+    this.gl.readPixels(Math.floor(x), height - 1 - Math.floor(y), 1, 1,
+      this.gl.RGBA, this.gl.UNSIGNED_BYTE, pixel);
+    this.draw();
+    if (!pixel[3]) return null;
+    const depth = (pixel[0] + 256 * pixel[1] + 65536 * pixel[2]) / PICK_RANGE;
+    const [sx, sy] = this.scale();
+    const vx = ((Math.floor(x) + 0.5) / width * 2 - 1 - this.pan[0]) / sx;
+    const vy = (1 - (Math.floor(y) + 0.5) / height * 2 - this.pan[1]) / sy;
+    const vz = (1 - 2 * depth) / DEPTH_SCALE;
+    const m = this.matrix;
+    return this.center.map((center, i) =>
+      center + (m[3 * i] * vx + m[3 * i + 1] * vy + m[3 * i + 2] * vz) * this.span / 2
+    );
+  }
+}
+
+
+const byId = id => document.getElementById(id);
+const offline = globalThis.TrueDepthOffline;
+const native = globalThis.webkit?.messageHandlers?.documentActions;
+const overlay = byId("overlay");
+const context = overlay.getContext("2d");
+const viewer = new MeshView(byId("mesh-canvas"));
+const marks = [
+  ["cheek_l", "左颧部", "颧骨外侧"],
+  ["cheek_r", "右颧部", "颧骨外侧"],
+  ["jaw_l", "左下颌角", "下颌轮廓转折"],
+  ["jaw_r", "右下颌角", "下颌轮廓转折"],
+  ["bridge", "鼻根", "两眼之间"],
+  ["chin", "下巴尖", "下巴中线最低点"],
+  ["forehead_l", "左上额", "上额轮廓外缘"],
+  ["forehead_r", "右上额", "上额轮廓外缘"],
+  ["forehead_top", "额头上缘中点", "额头中线靠发际处"],
+];
+const baseCount = 6;
+const baseMarksReady = () => marks.slice(0, baseCount).every(([key]) => key in points);
+const metrics = [
+  ["颧宽", "dimensions", "cheek"],
+  ["下颌宽", "dimensions", "jaw"],
+  ["鼻根至下巴", "dimensions", "height"],
+  ["长度 / 颧宽", "ratios", "height"],
+  ["下颌宽 / 颧宽", "ratios", "jaw"],
+];
+const preferences = {
+  length: "length", hairType: "hair-type", density: "density", care: "care",
+  shapeOverride: "shape-override", fringe: "fringe", sides: "sides",
+};
+let mode = null;
+let sourceName = "";
+let demo = false;
+let photo = null;
+let points = {};
+let selected = 0;
+let pointer = null;
+let panMode = false;
+let current = null;
+let samples = [];
+let sourceRequest = 0;
+let analysisRequest = 0;
+
+function status(message, error = false) {
+  byId("status").textContent = message;
+  byId("status").classList.toggle("error", error);
+}
+
+function node(tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+
+const markButtons = marks.map(([, name, hint], i) => {
+  const item = node("li", "");
+  const button = node("button", "");
+  button.className = "landmark";
+  button.type = "button";
+  const number = node("span", i + 1);
+  number.className = "number";
+  button.append(number, node("span", name), node("small", hint));
+  button.addEventListener("click", () => {
+    selected = i;
+    updateMarks();
+    status("在画布中点击" + name + "。");
+  });
+  item.append(button);
+  byId(i < baseCount ? "landmarks" : "forehead-landmarks").append(item);
+  return button;
+});
+
+function updateMarks() {
+  markButtons.forEach((button, i) => {
+    const set = Boolean(points[marks[i][0]]);
+    button.disabled = !mode;
+    button.setAttribute("aria-pressed", String(Boolean(mode) && i === selected));
+    button.lastChild.textContent = set ? "已标记 · 可重选" : marks[i][2];
+  });
+  byId("clear-marks").disabled = !Object.keys(points).length;
+  byId("calculate").disabled = !baseMarksReady();
+}
+
+function photoBounds() {
+  const scale = Math.min(overlay.width / photo.width, overlay.height / photo.height);
+  return {
+    scale,
+    left: (overlay.width - photo.width * scale) / 2,
+    top: (overlay.height - photo.height * scale) / 2,
+  };
+}
+
+function draw() {
+  viewer.draw({visible: mode === "mesh"});
+  context.clearRect(0, 0, overlay.width, overlay.height);
+  const photoView = mode === "photo" ? photoBounds() : null;
+  if (photoView) {
+    const {left, top, scale} = photoView;
+    context.drawImage(photo, left, top, photo.width * scale, photo.height * scale);
+  }
+  const dpr = overlay.width / overlay.clientWidth;
+  for (let i = 0; i < marks.length; i += 1) {
+    const point = points[marks[i][0]];
+    if (!point) continue;
+    const [x, y] = photoView
+      ? [photoView.left + point[0] * photoView.scale, photoView.top + point[1] * photoView.scale]
+      : viewer.project(point);
+    context.beginPath();
+    context.arc(x, y, 8.5 * dpr, 0, 2 * Math.PI);
+    context.fillStyle = "#f7ae77";
+    context.fill();
+    context.strokeStyle = "#172b29";
+    context.lineWidth = 1.5 * dpr;
+    context.stroke();
+    context.font = "bold " + 11 * dpr + "px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#172b29";
+    context.fillText(String(i + 1), x, y + 0.5 * dpr);
+  }
+}
+
+function format(value, unit) {
+  return value.toFixed(unit ? 1 : 3) + (unit ? " " + unit : "");
+}
+
+const briefLabels = {
+  front: "前额和刘海", top: "顶部", sides: "耳周和鬓角", back: "后颈", styling: "日常打理",
+};
+const factorLabels = {
+  top: "脸长与顶部", forehead: "额宽与前额覆盖", jaw: "下颌附近体积", face_shape: "脸型",
+  length: "长度", texture: "发质", density: "发量", maintenance: "打理", fringe: "刘海", sides: "两侧",
+};
+
+function renderBrief(style, expanded) {
+  const details = node("details", "");
+  details.className = "haircut-brief";
+  details.open = expanded;
+  details.append(node("summary", "理发师沟通单 · 打理" + style.maintenance));
+  const grid = node("dl", "");
+  grid.className = "brief-grid";
+  const lines = [style.name];
+  for (const [key, label] of Object.entries(briefLabels)) {
+    grid.append(node("dt", label), node("dd", style.brief[key]));
+    lines.push(label + "：" + style.brief[key]);
+  }
+  details.append(grid);
+  if (style.considerations.length) {
+    const notes = node("p", style.considerations.join(" "));
+    notes.className = "style-notes";
+    details.append(notes);
+    lines.push(...style.considerations);
+  }
+  const factors = Object.entries(style.breakdown)
+    .map(([key, value]) => factorLabels[key] + " " + value.toFixed(1));
+  const breakdown = node("p", "排序分拆　" + factors.join(" · "));
+  breakdown.className = "score-breakdown";
+  details.append(breakdown);
+  const copy = node("button", "复制给理发师");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      const text = lines.join("\n");
+      if (native) native.postMessage({action: "copy", text});
+      else await navigator.clipboard.writeText(text);
+      copy.textContent = "已复制";
+    } catch {
+      copy.textContent = "请选中文字复制";
+    }
+  });
+  details.append(copy);
+  return details;
+}
+
+function updateResults() {
+  byId("metrics").replaceChildren(...metrics.map(([label, group, key]) => {
+    const card = node("div", "");
+    card.className = "metric";
+    const value = current ? format(current[group][key], group === "dimensions" ? current.unit : "") : "—";
+    card.append(node("span", label), node("strong", value));
+    return card;
+  }));
+  const shape = current?.faceShape;
+  const automatic = shape?.automatic;
+  let shapeStatus = "补齐额头三点可自动判断脸型，也可以手动指定。";
+  if (current?.engine === "basic") shapeStatus = "已按基础轮廓和填写的偏好推荐。补齐额头三点可以加入全脸长、额宽和脸型。";
+  if (shape) {
+    shapeStatus = "脸型参考 · " + shape.name + (shape.source === "manual" ? "（手动指定）" : "（几何估计）");
+    if (automatic?.ambiguous) shapeStatus += " · 自动候选接近：" + automatic.name + "、" + automatic.runnerUpName;
+    else if (shape.source === "manual" && automatic) shapeStatus += " · 自动候选 " + automatic.name;
+  }
+  byId("shape-status").textContent = shapeStatus;
+  const ratios = current?.frontRatios;
+  byId("front-ratios").hidden = !ratios;
+  byId("front-ratios").textContent = ratios
+    ? "正面比例 · 全脸长 / 颧宽 " + format(ratios.length_to_width) +
+      " · 额宽 / 颧宽 " + format(ratios.forehead_to_cheek) +
+      " · 下颌宽 / 颧宽 " + format(ratios.jaw_to_cheek)
+    : "";
+  const options = current?.recommendations ?? [];
+  const close = options.length >= 2 && options[0].score - options[1].score <= 2;
+  byId("style-margin").textContent = close ? "前两款的排序分接近，可以先按想留的长度或刘海方向选。" : "";
+  byId("style-margin").hidden = !close;
+  const rows = options.map((style, i) => {
+    const item = node("li", "");
+    const reason = node("p", style.reason);
+    reason.className = "style-reason";
+    item.append(node("strong", (i + 1) + ". " + style.name), reason);
+    if (style.brief) item.append(renderBrief(style, i === 0));
+    return item;
+  });
+  byId("recommendations").replaceChildren(...rows);
+  byId("tips").replaceChildren(...(current?.tips ?? []).map(tip => node("li", tip)));
+  byId("add-compare").disabled = !current;
+  byId("export-report").disabled = !current && !samples.length;
+}
+
+function invalidateResult() {
+  analysisRequest += 1;
+  current = null;
+  updateResults();
+}
+
+function setSource(newMode, name, detail, isDemo = false) {
+  mode = newMode;
+  sourceName = name;
+  demo = isDemo;
+  points = {};
+  selected = 0;
+  if (newMode === "mesh") photo = null;
+  byId("source-info").textContent = name + " · " + detail;
+  byId("empty").hidden = true;
+  byId("view-label").hidden = false;
+  byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
+  byId("mesh-tools").hidden = newMode !== "mesh";
+  byId("import-landmarks").hidden = !offline || isDemo;
+  setPanMode(false);
+  byId("unit").value = "m";
+  byId("unit").disabled = isDemo;
+  byId("viewer-hint").textContent = newMode === "mesh"
+    ? "拖动旋转，使用 ＋／− 缩放。开启「平移」后拖动可移动模型。请核对导出单位。"
+    : "点击照片标记六个部位。请尽量使用同一人的原图，并保持标记定义一致。";
+  invalidateResult();
+  updateMarks();
+  status("请在画布中点击左颧部。");
+  draw();
+}
+
+async function check(response) {
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.error || "请求失败，请重试。");
+  }
+  return response;
+}
+
+async function loadMesh(file) {
+  const requestId = ++sourceRequest;
+  status(file ? "正在读取 PLY…" : "正在载入合成网格…");
+  try {
+    if (file && file.size > 120 * 1024 * 1024) throw new Error("PLY 最大支持 120 MiB。");
+    let buffer;
+    if (offline) {
+      const bytes = file ? await file.arrayBuffer() : null;
+      if (requestId !== sourceRequest) return;
+      buffer = bytes ? offline.parsePLY(bytes) : offline.demoMesh();
+    } else {
+      const response = await check(file ? await fetch("/api/mesh", {
+        method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: file,
+      }) : await fetch("/api/demo"));
+      buffer = await response.arrayBuffer();
+    }
+    if (requestId !== sourceRequest) return;
+    const stats = viewer.load(buffer);
+    setSource("mesh", file?.name ?? "合成示例", stats.vertices.toLocaleString() + " 顶点 · " +
+      stats.faces.toLocaleString() + " 三角面", !file);
+  } catch (error) {
+    if (requestId === sourceRequest) status(error.message, true);
+  }
+}
+
+async function loadPhoto(file) {
+  const requestId = ++sourceRequest;
+  const url = URL.createObjectURL(file);
+  status("正在打开照片…");
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (requestId !== sourceRequest) return;
+    photo = image;
+    setSource("photo", file.name, photo.width + " × " + photo.height + " px");
+  } catch {
+    if (requestId === sourceRequest) status("无法打开这张照片。若为 HEIC，请转换成 JPEG 或 PNG。", true);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function pick(event) {
+  const bounds = overlay.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * overlay.width / bounds.width;
+  const y = (event.clientY - bounds.top) * overlay.height / bounds.height;
+  if (mode === "mesh") return viewer.pick(x, y);
+  const {scale, left, top} = photoBounds();
+  const point = [(x - left) / scale, (y - top) / scale];
+  return point[0] >= 0 && point[0] < photo.width && point[1] >= 0 && point[1] < photo.height
+    ? point : null;
+}
+
+overlay.addEventListener("pointerdown", event => {
+  if (!mode || event.button !== 0 || pointer) return;
+  overlay.setPointerCapture(event.pointerId);
+  pointer = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false};
+});
+overlay.addEventListener("pointermove", event => {
+  if (pointer?.id !== event.pointerId) return;
+  const dx = event.clientX - pointer.x;
+  const dy = event.clientY - pointer.y;
+  if (!pointer.moved && Math.hypot(dx, dy) < 4) return;
+  pointer = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: true};
+  if (mode === "mesh") {
+    viewer.drag(dx, dy, event.shiftKey || panMode);
+    draw();
+  }
+});
+overlay.addEventListener("lostpointercapture", () => { pointer = null; });
+overlay.addEventListener("pointerup", event => {
+  if (pointer?.id !== event.pointerId) return;
+  const {moved} = pointer;
+  pointer = null;
+  if (moved || !mode) return;
+  const point = pick(event);
+  if (!point) {
+    status("请点击可见的面部表面或照片范围内。", true);
+    return;
+  }
+  points[marks[selected][0]] = point;
+  const next = marks.findIndex(([key]) => !points[key]);
+  if (next !== -1 && (next < baseCount || byId("extra-marks").open)) selected = next;
+  invalidateResult();
+  updateMarks();
+  draw();
+  if (next === -1) status("九个部位已标记，可以计算脸型与推荐。");
+  else if (next >= baseCount && !byId("extra-marks").open) status("已完成基础标记，可以计算，或展开额头标记以判断脸型。");
+  else status("下一点为" + marks[next][1] + "。");
+});
+overlay.addEventListener("wheel", event => {
+  if (mode !== "mesh") return;
+  event.preventDefault();
+  zoomBy(Math.exp(-event.deltaY * 0.001));
+}, {passive: false});
+
+function zoomBy(factor) {
+  viewer.zoom = Math.min(8, Math.max(0.25, viewer.zoom * factor));
+  draw();
+}
+
+function setPanMode(active) {
+  panMode = active;
+  byId("pan-toggle").setAttribute("aria-pressed", String(active));
+  byId("pan-toggle").textContent = active ? "结束平移" : "平移";
+}
+
+async function importLandmarks(file) {
+  if (!mode || demo) return;
+  const requestId = sourceRequest;
+  try {
+    if (file.size > 8 * 1024 * 1024) throw new Error("请选择 8 MiB 以内的标点 JSON。");
+    const report = JSON.parse(await file.text());
+    if (requestId !== sourceRequest) return;
+    const samples = [report.current, ...(Array.isArray(report.samples) ? report.samples : [])];
+    const sample = samples.find(item => item?.source?.name === sourceName && item.mode === mode);
+    if (!sample) throw new Error("报告没有当前文件的标点。请先打开同名的原始扫描或照片。");
+    const unit = sample.inputUnit;
+    const prefs = Object.fromEntries(Object.entries(preferences).map(([key, id]) => {
+      const value = sample.preferences?.[key];
+      const options = byId(id).options;
+      return [key, [...options].some(option => option.value === value) ? value : options[0].value];
+    }));
+    const analysis = offline.analyze({mode, unit, points: sample.points, ...prefs});
+    points = Object.fromEntries(marks.filter(([key]) => key in sample.points)
+      .map(([key]) => [key, sample.points[key]]));
+    if (mode === "mesh") byId("unit").value = unit;
+    for (const [key, id] of Object.entries(preferences)) byId(id).value = prefs[key];
+    selected = 0;
+    byId("extra-marks").open = marks.slice(baseCount).some(([key]) => key in points);
+    invalidateResult();
+    updateMarks();
+    draw();
+    current = {...analysis, source: {name: sourceName, synthetic: false}, points: {...points}, preferences: prefs};
+    updateResults();
+    status("已恢复标点并在本机重新计算。");
+  } catch (error) {
+    if (requestId === sourceRequest) status(error.message, true);
+  }
+}
+
+async function calculate() {
+  if (!baseMarksReady()) return;
+  const requestId = ++analysisRequest;
+  const prefs = Object.fromEntries(Object.entries(preferences).map(([key, id]) => [key, byId(id).value]));
+  const data = {mode, unit: mode === "mesh" ? byId("unit").value : "px", points, ...prefs};
+  const source = {name: sourceName, synthetic: demo};
+  try {
+    const analysis = offline ? offline.analyze(data) : await (await check(await fetch("/api/analyze", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
+    }))).json();
+    if (requestId !== analysisRequest) return;
+    current = {...analysis, source, points: {...points}, preferences: prefs};
+    updateResults();
+    status("测量完成，可将结果加入对照。");
+  } catch (error) {
+    if (requestId === analysisRequest) status(error.message, true);
+  }
+}
+
+function updateComparison() {
+  byId("table-wrap").hidden = !samples.length;
+  byId("clear-compare").disabled = !samples.length;
+  byId("compare-rows").replaceChildren(...samples.map((sample, i) => {
+    const row = node("tr", "");
+    const type = sample.source.synthetic ? "合成" : sample.mode === "mesh" ? "3D" : "2D";
+    const title = (i + 1) + ". " + sample.source.name + "（" + type + "）";
+    const values = metrics.map(([, group, key]) => format(sample[group][key],
+      group === "dimensions" ? sample.unit : ""));
+    const faceShape = sample.faceShape?.name ?? "—";
+    const front = sample.frontRatios;
+    const frontValues = front ? [
+      front.length_to_width, front.forehead_to_cheek, front.jaw_to_cheek,
+    ].map(value => format(value)).join(" / ") : "—";
+    row.append(...[title, ...values, frontValues, faceShape, sample.recommendations[0].name]
+      .map(value => node("td", value)));
+    return row;
+  }));
+  const scans = samples.filter(s => !s.source.synthetic && s.mode === "mesh");
+  const photos = samples.filter(s => s.mode === "photo");
+  const summaries = [];
+  for (const [label, group] of [["3D 扫描", scans], ["2D 照片", photos]]) {
+    if (group.length < 2) continue;
+    const span = key => {
+      const ratios = group.map(sample => sample.ratios[key]);
+      return (Math.max(...ratios) - Math.min(...ratios)).toFixed(3);
+    };
+    summaries.push(label + "组内极差（长度 / 颧宽 " + span("height") +
+      "，下颌宽 / 颧宽 " + span("jaw") + "）");
+  }
+  byId("spread").textContent = summaries.join("。");
+  byId("spread").hidden = !summaries.length;
+  updateResults();
+}
+
+function exportReport() {
+  const report = {version: 3, savedAt: new Date().toISOString(), current, samples};
+  const text = JSON.stringify(report, null, 2);
+  if (native) {
+    native.postMessage({action: "share", text});
+    return;
+  }
+  const blob = new Blob([text], {type: "application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "truedepth-report-" + new Date().toISOString().slice(0, 10) + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+for (const [id, open] of [["mesh-file", loadMesh], ["photo-file", loadPhoto], ["report-file", importLandmarks]]) {
+  byId(id).addEventListener("change", event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) open(file);
+  });
+}
+byId("load-demo").addEventListener("click", () => loadMesh());
+byId("roll").addEventListener("click", () => { viewer.rotate(2, Math.PI / 2); draw(); });
+byId("flip").addEventListener("click", () => { viewer.rotate(1, Math.PI); draw(); });
+byId("reset-view").addEventListener("click", () => { viewer.reset(); setPanMode(false); draw(); });
+byId("zoom-in").addEventListener("click", () => zoomBy(1.25));
+byId("zoom-out").addEventListener("click", () => zoomBy(0.8));
+byId("pan-toggle").addEventListener("click", () => setPanMode(!panMode));
+byId("clear-marks").addEventListener("click", () => {
+  points = {};
+  selected = 0;
+  invalidateResult();
+  updateMarks();
+  draw();
+  status("已清除标记。");
+});
+byId("extra-marks").addEventListener("toggle", event => {
+  if (!mode || !baseMarksReady()) return;
+  if (!event.target.open) {
+    if (selected >= baseCount) selected = baseCount - 1;
+    updateMarks();
+    return;
+  }
+  const missing = marks.findIndex(([key], index) => index >= baseCount && !points[key]);
+  if (missing !== -1) {
+    selected = missing;
+    updateMarks();
+    status("请在画布中点击" + marks[missing][1] + "。");
+  }
+});
+byId("calculate").addEventListener("click", calculate);
+for (const id of [...Object.values(preferences), "unit"]) {
+  byId(id).addEventListener("change", () => {
+    invalidateResult();
+    calculate();
+  });
+}
+byId("add-compare").addEventListener("click", () => {
+  if (!current || samples.includes(current)) {
+    status("这次测量已加入对照。");
+    return;
+  }
+  samples.push(current);
+  updateComparison();
+  status("已加入对照，目前有 " + samples.length + " 个样本。");
+});
+byId("clear-compare").addEventListener("click", () => { samples = []; updateComparison(); });
+byId("export-report").addEventListener("click", exportReport);
+
+new ResizeObserver(() => {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.max(1, Math.round(dpr * overlay.clientWidth));
+  const height = Math.max(1, Math.round(dpr * overlay.clientHeight));
+  for (const canvas of [overlay, viewer.canvas]) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  draw();
+}).observe(byId("stage"));
+
+updateMarks();
+updateResults();
+
+</script>
+</body>
+</html>
