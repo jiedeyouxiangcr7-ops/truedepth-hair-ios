@@ -8,13 +8,15 @@ function createHairFlow(startScan) {
   const results = byId("hair-results");
   const resultButton = byId("hair-show-results");
   const retryButton = byId("hair-scan-again");
+  const preferencesPanel = legacy.querySelector(".preferences");
+  const originalPreferencesContainer = preferencesPanel.parentElement;
+  const report = byId("hair-report");
   legacy.prepend(reviewHeading);
   legacy.querySelector(".workspace").after(reviewActions);
   legacy.before(nav);
   body.classList.add("hair-x");
 
   let screen;
-  let returnFromTools = "home";
   let reviewReady = false;
 
   function show(next) {
@@ -26,29 +28,30 @@ function createHairFlow(startScan) {
     reviewHeading.hidden = screen !== "review";
     reviewActions.hidden = screen !== "review";
     results.hidden = screen !== "results";
-    byId("hair-back-title").textContent = screen === "results" || (screen === "tools" && returnFromTools === "results")
-      ? (screen === "results" ? "扫描" : "测量结果") : "返回";
+    if (screen === "results") byId("hair-preferences").append(preferencesPanel);
+    else originalPreferencesContainer.prepend(preferencesPanel);
+    byId("hair-back-title").textContent = screen === "results" ? "扫描" : "返回";
     window.scrollTo(0, 0);
-  }
-
-  function openTools() {
-    returnFromTools = screen;
-    show("tools");
   }
 
   byId("hair-start").addEventListener("click", startScan);
   retryButton.addEventListener("click", startScan);
-  byId("hair-open-tools").addEventListener("click", openTools);
-  byId("hair-result-tools").addEventListener("click", openTools);
+  byId("hair-open-tools").addEventListener("click", () => show("tools"));
   byId("hair-back").addEventListener("click", () => {
-    show(screen === "results" ? "review" :
-      screen === "tools" && (returnFromTools !== "results" || reviewReady) ? returnFromTools : "home");
+    show(screen === "results" ? "review" : "home");
   });
   resultButton.addEventListener("click", () => {
     if (reviewReady) show("results");
   });
 
+  function hideReport() {
+    report.hidden = true;
+    byId("hair-report-error").hidden = true;
+    byId("hair-styles").replaceChildren();
+  }
+
   function render(result) {
+    hideReport();
     const front = result?.frontDimensions;
     reviewReady = Boolean(front && marksReady() && nativeScan);
     resultButton.hidden = !reviewReady;
@@ -62,7 +65,6 @@ function createHairFlow(startScan) {
       return;
     }
     byId("hair-shape").textContent = result.faceShape?.name ?? "待判断";
-    byId("hair-ratio").textContent = result.frontRatios.length_to_width.toFixed(2);
     byId("hair-metrics").replaceChildren(...[
       ["脸长", "length"], ["颧宽", "cheek"], ["额宽", "forehead"], ["下颌宽", "jaw"],
     ].map(([label, key]) => {
@@ -71,6 +73,25 @@ function createHairFlow(startScan) {
       card.append(node("span", label), node("strong", front[key].toFixed(1)), node("small", result.unit));
       return card;
     }));
+    byId("hair-ratio-values").replaceChildren(...[
+      ["脸长 ÷ 颧宽", "length_to_width"], ["额宽 ÷ 颧宽", "forehead_to_cheek"],
+      ["下颌宽 ÷ 颧宽", "jaw_to_cheek"],
+    ].map(([label, key]) => {
+      const card = node("div", "");
+      card.append(node("strong", result.frontRatios[key].toFixed(2)), node("small", label));
+      return card;
+    }));
+  }
+
+  byId("hair-generate").addEventListener("click", async () => {
+    if (!reviewReady) return;
+    const result = await calculate();
+    if (screen !== "results" || !reviewReady) return;
+    if (!result) {
+      byId("hair-report-error").hidden = false;
+      return;
+    }
+    byId("hair-report-error").hidden = true;
     byId("hair-styles").replaceChildren(...result.recommendations.slice(0, 3).map(style => {
       const card = node("li", "");
       const reason = node("p", style.reason);
@@ -79,6 +100,16 @@ function createHairFlow(startScan) {
       if (style.brief) card.append(renderBrief(style, false));
       return card;
     }));
+    report.hidden = false;
+    byId("hair-styles-title").focus({preventScroll: true});
+    report.scrollIntoView({block: "start"});
+  });
+  byId("hair-export").addEventListener("click", exportReport);
+
+  function preferenceChanged() {
+    if (screen !== "results") return false;
+    hideReport();
+    return true;
   }
 
   show("home");
@@ -98,5 +129,5 @@ function createHairFlow(startScan) {
   } catch {
     canvas.parentElement.hidden = true;
   }
-  return {render, showReview: () => show("review")};
+  return {render, preferenceChanged, showScan: () => show(reviewReady ? "results" : "review")};
 }

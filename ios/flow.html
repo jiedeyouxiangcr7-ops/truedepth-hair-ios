@@ -27,12 +27,21 @@
     <p class="hair-subtitle">本次测量</p>
     <section class="hair-summary" aria-label="脸型参考">
       <div><small>脸型参考</small><strong id="hair-shape"></strong></div>
-      <div><strong id="hair-ratio"></strong><small>脸长 ÷ 颧宽</small></div>
     </section>
     <div id="hair-metrics" class="hair-metrics"></div>
-    <section class="hair-recommendations" aria-labelledby="hair-styles-title">
-      <h2 id="hair-styles-title">适合你的发型</h2>
-      <ol id="hair-styles"></ol>
+    <section class="hair-ratios" aria-labelledby="hair-ratios-title">
+      <h2 id="hair-ratios-title">面部比例</h2>
+      <div id="hair-ratio-values" class="hair-ratio-values"></div>
     </section>
-    <button id="hair-result-tools" class="hair-link" type="button">偏好与报告</button>
+    <section id="hair-preferences" class="hair-preferences" aria-labelledby="hair-preferences-title">
+      <h2 id="hair-preferences-title">你的发质与发型偏好</h2>
+      <p class="hair-subtitle">可选。可以填发质、想留的长度，也可以直接生成。</p>
+    </section>
+    <button id="hair-generate" class="primary hair-primary" type="button">生成发型报告 <span aria-hidden="true">›</span></button>
+    <p id="hair-report-error" class="hair-subtitle" role="status" hidden>暂时无法生成发型报告，请重试。</p>
+    <section id="hair-report" class="hair-recommendations" aria-labelledby="hair-styles-title" hidden>
+      <h2 id="hair-styles-title" tabindex="-1">发型报告</h2>
+      <ol id="hair-styles"></ol>
+      <button id="hair-export" class="hair-link" type="button">导出报告</button>
+    </section>
   </section>

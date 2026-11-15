@@ -44,10 +44,20 @@ html:has(.hair-x){background:#fafbfa}
 .hair-results .hair-subtitle{font-size:13px}
 .hair-summary{margin:17px 0 10px;padding:14px 15px;border-radius:19px;background:#e9f2ee;display:flex;justify-content:space-between;align-items:center;gap:14px}
 .hair-summary > div{display:grid;gap:3px}
-.hair-summary > div:last-child{text-align:right}
 .hair-summary small{font-size:12px;color:#3f6157;font-weight:650}
 .hair-summary strong{font-size:22px;font-weight:720;line-height:1.15}
-#hair-ratio{font-size:29px;color:var(--hair-accent);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.hair-ratios,.hair-preferences{margin:18px 0 14px}
+.hair-ratios h2,.hair-preferences h2{font-size:19px;font-weight:720}
+.hair-ratio-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+.hair-ratio-values > div{display:grid;gap:2px;border-radius:12px;background:#e9f2ee;padding:9px;text-align:center}
+.hair-ratio-values strong{color:var(--hair-accent);font-size:19px;font-variant-numeric:tabular-nums}
+.hair-ratio-values small{color:#3f6157;font-size:11px}
+.hair-preferences .preferences{margin-top:10px}
+.hair-preferences .preferences h3,.hair-preferences .preference-hint,
+.hair-preferences label:has(#shape-override){display:none}
+.hair-preferences .preferences-grid{gap:10px}
+.hair-preferences select{width:100%;min-height:42px}
+#hair-report{scroll-margin-top:16px}
 .hair-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .hair-metrics .metric{background:white;border:1px solid #1b35260c;border-radius:17px;padding:12px 13px}
 .hair-metrics .metric strong{font-size:clamp(22px,7.2vw,30px);line-height:1.15;letter-spacing:-.035em}
@@ -59,5 +69,5 @@ html:has(.hair-x){background:#fafbfa}
 .hair-recommendations li>strong{font-size:16px}
 .hair-recommendations .style-reason{line-height:1.5}
 .hair-recommendations .score-breakdown{display:none}
-.hair-results > .hair-link{margin-top:8px;margin-left:-8px}
+.hair-recommendations > .hair-link{margin-top:8px;margin-left:-8px}
 .hair-x[data-hair-screen="tools"] main.container{width:min(100% - 24px,620px)}

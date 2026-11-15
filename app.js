@@ -355,7 +355,7 @@ if (native && offline) {
         updateResults();
       }
       hairFlow?.render(current);
-      hairFlow?.showReview();
+      hairFlow?.showScan();
       return true;
     } catch (error) {
       status(error.message, true);
@@ -501,6 +501,7 @@ async function calculate() {
     current = {...analysis, source, points: {...points}, preferences: prefs};
     updateResults();
     status("测量完成，可将结果加入对照。");
+    return current;
   } catch (error) {
     if (requestId === analysisRequest) status(error.message, true);
   }
@@ -597,6 +598,7 @@ byId("extra-marks").addEventListener("toggle", event => {
 byId("calculate").addEventListener("click", calculate);
 for (const id of [...Object.values(preferences), "unit"]) {
   byId(id).addEventListener("change", () => {
+    if (hairFlow?.preferenceChanged()) return;
     invalidateResult();
     calculate();
   });

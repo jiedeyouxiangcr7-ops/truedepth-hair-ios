@@ -145,10 +145,20 @@ html:has(.hair-x){background:#fafbfa}
 .hair-results .hair-subtitle{font-size:13px}
 .hair-summary{margin:17px 0 10px;padding:14px 15px;border-radius:19px;background:#e9f2ee;display:flex;justify-content:space-between;align-items:center;gap:14px}
 .hair-summary > div{display:grid;gap:3px}
-.hair-summary > div:last-child{text-align:right}
 .hair-summary small{font-size:12px;color:#3f6157;font-weight:650}
 .hair-summary strong{font-size:22px;font-weight:720;line-height:1.15}
-#hair-ratio{font-size:29px;color:var(--hair-accent);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.hair-ratios,.hair-preferences{margin:18px 0 14px}
+.hair-ratios h2,.hair-preferences h2{font-size:19px;font-weight:720}
+.hair-ratio-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+.hair-ratio-values > div{display:grid;gap:2px;border-radius:12px;background:#e9f2ee;padding:9px;text-align:center}
+.hair-ratio-values strong{color:var(--hair-accent);font-size:19px;font-variant-numeric:tabular-nums}
+.hair-ratio-values small{color:#3f6157;font-size:11px}
+.hair-preferences .preferences{margin-top:10px}
+.hair-preferences .preferences h3,.hair-preferences .preference-hint,
+.hair-preferences label:has(#shape-override){display:none}
+.hair-preferences .preferences-grid{gap:10px}
+.hair-preferences select{width:100%;min-height:42px}
+#hair-report{scroll-margin-top:16px}
 .hair-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .hair-metrics .metric{background:white;border:1px solid #1b35260c;border-radius:17px;padding:12px 13px}
 .hair-metrics .metric strong{font-size:clamp(22px,7.2vw,30px);line-height:1.15;letter-spacing:-.035em}
@@ -160,7 +170,7 @@ html:has(.hair-x){background:#fafbfa}
 .hair-recommendations li>strong{font-size:16px}
 .hair-recommendations .style-reason{line-height:1.5}
 .hair-recommendations .score-breakdown{display:none}
-.hair-results > .hair-link{margin-top:8px;margin-left:-8px}
+.hair-recommendations > .hair-link{margin-top:8px;margin-left:-8px}
 .hair-x[data-hair-screen="tools"] main.container{width:min(100% - 24px,620px)}
 </style>
 </head>
@@ -298,14 +308,23 @@ html:has(.hair-x){background:#fafbfa}
     <p class="hair-subtitle">本次测量</p>
     <section class="hair-summary" aria-label="脸型参考">
       <div><small>脸型参考</small><strong id="hair-shape"></strong></div>
-      <div><strong id="hair-ratio"></strong><small>脸长 ÷ 颧宽</small></div>
     </section>
     <div id="hair-metrics" class="hair-metrics"></div>
-    <section class="hair-recommendations" aria-labelledby="hair-styles-title">
-      <h2 id="hair-styles-title">适合你的发型</h2>
-      <ol id="hair-styles"></ol>
+    <section class="hair-ratios" aria-labelledby="hair-ratios-title">
+      <h2 id="hair-ratios-title">面部比例</h2>
+      <div id="hair-ratio-values" class="hair-ratio-values"></div>
     </section>
-    <button id="hair-result-tools" class="hair-link" type="button">偏好与报告</button>
+    <section id="hair-preferences" class="hair-preferences" aria-labelledby="hair-preferences-title">
+      <h2 id="hair-preferences-title">你的发质与发型偏好</h2>
+      <p class="hair-subtitle">可选。可以填发质、想留的长度，也可以直接生成。</p>
+    </section>
+    <button id="hair-generate" class="primary hair-primary" type="button">生成发型报告 <span aria-hidden="true">›</span></button>
+    <p id="hair-report-error" class="hair-subtitle" role="status" hidden>暂时无法生成发型报告，请重试。</p>
+    <section id="hair-report" class="hair-recommendations" aria-labelledby="hair-styles-title" hidden>
+      <h2 id="hair-styles-title" tabindex="-1">发型报告</h2>
+      <ol id="hair-styles"></ol>
+      <button id="hair-export" class="hair-link" type="button">导出报告</button>
+    </section>
   </section>
 
 <!--
@@ -942,13 +961,15 @@ function createHairFlow(startScan) {
   const results = byId("hair-results");
   const resultButton = byId("hair-show-results");
   const retryButton = byId("hair-scan-again");
+  const preferencesPanel = legacy.querySelector(".preferences");
+  const originalPreferencesContainer = preferencesPanel.parentElement;
+  const report = byId("hair-report");
   legacy.prepend(reviewHeading);
   legacy.querySelector(".workspace").after(reviewActions);
   legacy.before(nav);
   body.classList.add("hair-x");
 
   let screen;
-  let returnFromTools = "home";
   let reviewReady = false;
 
   function show(next) {
@@ -960,29 +981,30 @@ function createHairFlow(startScan) {
     reviewHeading.hidden = screen !== "review";
     reviewActions.hidden = screen !== "review";
     results.hidden = screen !== "results";
-    byId("hair-back-title").textContent = screen === "results" || (screen === "tools" && returnFromTools === "results")
-      ? (screen === "results" ? "扫描" : "测量结果") : "返回";
+    if (screen === "results") byId("hair-preferences").append(preferencesPanel);
+    else originalPreferencesContainer.prepend(preferencesPanel);
+    byId("hair-back-title").textContent = screen === "results" ? "扫描" : "返回";
     window.scrollTo(0, 0);
-  }
-
-  function openTools() {
-    returnFromTools = screen;
-    show("tools");
   }
 
   byId("hair-start").addEventListener("click", startScan);
   retryButton.addEventListener("click", startScan);
-  byId("hair-open-tools").addEventListener("click", openTools);
-  byId("hair-result-tools").addEventListener("click", openTools);
+  byId("hair-open-tools").addEventListener("click", () => show("tools"));
   byId("hair-back").addEventListener("click", () => {
-    show(screen === "results" ? "review" :
-      screen === "tools" && (returnFromTools !== "results" || reviewReady) ? returnFromTools : "home");
+    show(screen === "results" ? "review" : "home");
   });
   resultButton.addEventListener("click", () => {
     if (reviewReady) show("results");
   });
 
+  function hideReport() {
+    report.hidden = true;
+    byId("hair-report-error").hidden = true;
+    byId("hair-styles").replaceChildren();
+  }
+
   function render(result) {
+    hideReport();
     const front = result?.frontDimensions;
     reviewReady = Boolean(front && marksReady() && nativeScan);
     resultButton.hidden = !reviewReady;
@@ -996,7 +1018,6 @@ function createHairFlow(startScan) {
       return;
     }
     byId("hair-shape").textContent = result.faceShape?.name ?? "待判断";
-    byId("hair-ratio").textContent = result.frontRatios.length_to_width.toFixed(2);
     byId("hair-metrics").replaceChildren(...[
       ["脸长", "length"], ["颧宽", "cheek"], ["额宽", "forehead"], ["下颌宽", "jaw"],
     ].map(([label, key]) => {
@@ -1005,6 +1026,25 @@ function createHairFlow(startScan) {
       card.append(node("span", label), node("strong", front[key].toFixed(1)), node("small", result.unit));
       return card;
     }));
+    byId("hair-ratio-values").replaceChildren(...[
+      ["脸长 ÷ 颧宽", "length_to_width"], ["额宽 ÷ 颧宽", "forehead_to_cheek"],
+      ["下颌宽 ÷ 颧宽", "jaw_to_cheek"],
+    ].map(([label, key]) => {
+      const card = node("div", "");
+      card.append(node("strong", result.frontRatios[key].toFixed(2)), node("small", label));
+      return card;
+    }));
+  }
+
+  byId("hair-generate").addEventListener("click", async () => {
+    if (!reviewReady) return;
+    const result = await calculate();
+    if (screen !== "results" || !reviewReady) return;
+    if (!result) {
+      byId("hair-report-error").hidden = false;
+      return;
+    }
+    byId("hair-report-error").hidden = true;
     byId("hair-styles").replaceChildren(...result.recommendations.slice(0, 3).map(style => {
       const card = node("li", "");
       const reason = node("p", style.reason);
@@ -1013,6 +1053,16 @@ function createHairFlow(startScan) {
       if (style.brief) card.append(renderBrief(style, false));
       return card;
     }));
+    report.hidden = false;
+    byId("hair-styles-title").focus({preventScroll: true});
+    report.scrollIntoView({block: "start"});
+  });
+  byId("hair-export").addEventListener("click", exportReport);
+
+  function preferenceChanged() {
+    if (screen !== "results") return false;
+    hideReport();
+    return true;
   }
 
   show("home");
@@ -1032,7 +1082,7 @@ function createHairFlow(startScan) {
   } catch {
     canvas.parentElement.hidden = true;
   }
-  return {render, showReview: () => show("review")};
+  return {render, preferenceChanged, showScan: () => show(reviewReady ? "results" : "review")};
 }
 
 
@@ -1391,7 +1441,7 @@ if (native && offline) {
         updateResults();
       }
       hairFlow?.render(current);
-      hairFlow?.showReview();
+      hairFlow?.showScan();
       return true;
     } catch (error) {
       status(error.message, true);
@@ -1537,6 +1587,7 @@ async function calculate() {
     current = {...analysis, source, points: {...points}, preferences: prefs};
     updateResults();
     status("测量完成，可将结果加入对照。");
+    return current;
   } catch (error) {
     if (requestId === analysisRequest) status(error.message, true);
   }
@@ -1633,6 +1684,7 @@ byId("extra-marks").addEventListener("toggle", event => {
 byId("calculate").addEventListener("click", calculate);
 for (const id of [...Object.values(preferences), "unit"]) {
   byId(id).addEventListener("change", () => {
+    if (hairFlow?.preferenceChanged()) return;
     invalidateResult();
     calculate();
   });
