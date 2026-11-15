@@ -9,9 +9,17 @@ struct FaceScan: Identifiable {
     let vertices: [Float]
     let triangles: [Int]
     let depthViews: Int
+    let baseVertexCount: Int
+    let baseTriangleCount: Int
+    let foreheadPhoto: String?
 
     var payload: [String: Any] {
-        ["vertices": vertices, "triangles": triangles, "depthViews": depthViews]
+        var data: [String: Any] = [
+            "vertices": vertices, "triangles": triangles, "depthViews": depthViews,
+            "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount
+        ]
+        if let foreheadPhoto { data["foreheadPhoto"] = foreheadPhoto }
+        return data
     }
 }
 
@@ -141,11 +149,12 @@ private enum ScanPose: CaseIterable {
 }
 
 private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
-    @Published private(set) var instruction = "手持手机不动，露出脸颊、额头和下颌。"
+    @Published private(set) var instruction = "拨开头发，让发际线、额头和下颌都进入画面。"
     @Published private(set) var completed = 0
     @Published private(set) var result: FaceScan?
     @Published private(set) var angleFeedback = "等待识别面部"
 
+    private var forehead: ForeheadCapture?
     private var poses: [ScanPose] = []
     private var meshes: [[SIMD3<Float>]] = []
     private var samplingPose: ScanPose?
@@ -309,12 +318,23 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         } else {
             meshes.append(average)
         }
+        if pose == .front || pose == .down {
+            let pairedDepth = poseDepth.flatMap { frame.timestamp - $0.frame.timestamp < 0.50 ? $0 : nil }
+            let view = ForeheadCapture(
+                frame: pairedDepth?.frame ?? frame, face: pairedDepth?.face ?? face,
+                includeDepth: pairedDepth != nil
+            )
+            if let view, forehead == nil || view.coverage > (forehead?.coverage ?? 0) {
+                forehead = view
+            }
+        }
         poses.append(pose)
         clearSamples()
         completed = meshes.count
         if completed == ScanPose.allCases.count {
             result = mergeScans()
             meshes.removeAll()
+            forehead = nil
             angleFeedback = ""
             setStatus("已合并五个角度的面部网格，\(depthViews) 个角度通过红外深度校验。")
         } else {
@@ -385,7 +405,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let maximum = front.dropFirst().reduce(front[0]) { simd_max($0, $1) }
         let center = (minimum + maximum) / 2
         let size = simd_max(maximum - minimum, SIMD3(repeating: 0.001))
-        let vertices = front.indices.flatMap { index -> [Float] in
+        var vertices = front.indices.flatMap { index -> [Float] in
             var sum = SIMD3<Float>.zero
             var total: Float = 0
             for (pose, mesh) in zip(poses, meshes) {
@@ -396,7 +416,14 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             let point = sum / total
             return [point.x, point.y, point.z]
         }
-        return FaceScan(vertices: vertices, triangles: triangles, depthViews: depthViews)
+        let baseVertexCount = vertices.count / 3
+        var combinedTriangles = triangles
+        forehead?.append(to: &vertices, triangles: &combinedTriangles)
+        return FaceScan(
+            vertices: vertices, triangles: combinedTriangles, depthViews: depthViews,
+            baseVertexCount: baseVertexCount, baseTriangleCount: triangles.count / 3,
+            foreheadPhoto: forehead?.reference
+        )
     }
 
     private func clearSamples() {
@@ -412,6 +439,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         clearSamples()
         meshes.removeAll()
         poses.removeAll()
+        forehead = nil
         completed = 0
         frontAngle = .zero
         frontDistance = nil

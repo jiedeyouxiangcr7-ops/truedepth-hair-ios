@@ -235,6 +235,10 @@ function setSource(newMode, name, detail, isDemo = false) {
   byId("view-label").hidden = false;
   byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
+  byId("forehead-review").hidden = true;
+  byId("forehead-review").open = false;
+  byId("forehead-photo-wrap").hidden = true;
+  byId("forehead-photo").removeAttribute("src");
   byId("import-landmarks").hidden = !offline || isDemo;
   setPanMode(false);
   byId("unit").value = "m";
@@ -287,8 +291,8 @@ if (native && offline) {
   scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
   globalThis.receiveNativeScan = async scan => {
     try {
-      const {buffer, points: suggested} = offline.prepareFaceScan(scan);
-      const stats = viewer.load(buffer);
+      const {buffer, baseFaces, points: suggested} = offline.prepareFaceScan(scan);
+      const stats = viewer.load(buffer, baseFaces);
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
         ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
@@ -297,6 +301,15 @@ if (native && offline) {
       byId("unit").disabled = true;
       byId("import-landmarks").hidden = true;
       byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点对应标记可重新定位。";
+      byId("forehead-review").hidden = false;
+      byId("forehead-coverage").textContent = baseFaces
+        ? "网格中青色是通过深度校验的补扫区域。它的上边缘表示这次扫到哪里。"
+        : "本次没有通过校验的上额补扫区域。可参考彩色画面，或拨开头发、退远一点重扫。";
+      if (typeof scan.foreheadPhoto === "string" && scan.foreheadPhoto.length <= 200000 &&
+          /^[A-Za-z0-9+/]+=*$/.test(scan.foreheadPhoto)) {
+        byId("forehead-photo").src = "data:image/jpeg;base64," + scan.foreheadPhoto;
+        byId("forehead-photo-wrap").hidden = false;
+      }
       points = suggested ?? {};
       updateMarks();
       draw();

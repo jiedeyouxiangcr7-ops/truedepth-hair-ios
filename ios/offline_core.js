@@ -215,7 +215,7 @@ const OfflineCore = (() => {
     return output;
   }
 
-  function prepareFaceScan({vertices, triangles}) {
+  function prepareFaceScan({vertices, triangles, baseVertexCount, baseTriangleCount}) {
     if (!Array.isArray(vertices) || vertices.length < 9 || vertices.length > 30000 ||
         vertices.length % 3 || !vertices.every(value => Number.isFinite(value) && Math.abs(value) < 1) ||
         !Array.isArray(triangles) || triangles.length < 3 || triangles.length > 90000 ||
@@ -224,7 +224,13 @@ const OfflineCore = (() => {
     }
 
     const buffer = meshBuffer(vertices, triangles);
-    if (vertices.length !== 1220 * 3 || triangles.length !== 2304 * 3) return {buffer};
+    const exact = vertices.length === 1220 * 3 && triangles.length === 2304 * 3;
+    const extended = baseVertexCount === 1220 && baseTriangleCount === 2304 &&
+      vertices.length > 1220 * 3 && triangles.length > 2304 * 3 &&
+      triangles.slice(0, 2304 * 3).every(i => i < 1220) &&
+      triangles.slice(2304 * 3).some(i => i >= 1220);
+    if (!exact && !extended) return {buffer};
+    const baseFaces = extended ? baseTriangleCount : undefined;
     const at = index => vertices.slice(index * 3, index * 3 + 3);
     // ARKit 1220-vertex topology. Checked against the indexed ARKit OBJ sample
     // at https://gist.github.com/yosun/03dc47a5f8cba094960192cce1dac872.
@@ -235,8 +241,8 @@ const OfflineCore = (() => {
           bridge[0] < jaw_l[0] && jaw_l[0] < cheek_l[0] &&
           bridge[1] > Math.max(cheek_l[1], cheek_r[1]) &&
           Math.min(cheek_l[1], cheek_r[1]) > Math.max(jaw_l[1], jaw_r[1]) &&
-          Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer};
-    return {buffer, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
+          Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer, baseFaces};
+    return {buffer, baseFaces, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
   }
 
   function parsePLY(buffer) {

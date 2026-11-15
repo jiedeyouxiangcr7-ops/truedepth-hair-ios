@@ -53,6 +53,12 @@ button:focus-visible,select:focus-visible,.button:focus-within{outline:2px solid
 #landmarks,#forehead-landmarks{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
 #extra-marks{margin:0 0 13px;border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--teal)}
 #extra-marks summary{cursor:pointer;font-size:13px}
+.forehead-review{border-top:1px solid var(--line);padding:12px 16px;color:var(--teal)}
+.forehead-review summary{font-weight:600;cursor:pointer}
+.forehead-review .hint{padding:8px 0 0}
+.forehead-review figure{margin:10px 0 0}
+.forehead-review img{display:block;width:min(100%,320px);border-radius:8px}
+.forehead-review figcaption{margin-top:6px;font-size:12px;color:var(--muted)}
 #extra-marks ol{margin-bottom:0}
 .landmark{display:grid;width:100%;grid-template-columns:25px 1fr auto;text-align:left;align-items:center;gap:8px;padding:6px 8px;min-height:42px}
 .landmark[aria-pressed=true]{border-color:#5b9986;background:var(--soft)}
@@ -141,6 +147,14 @@ th{color:var(--muted);font-size:12px}
           </div>
         </div>
         <p class="hint" id="viewer-hint">首次扫描请露出脸颊和下颌，导出时记下单位。</p>
+        <details class="forehead-review" id="forehead-review" hidden>
+          <summary>查看额头扫描对照</summary>
+          <p class="hint" id="forehead-coverage"></p>
+          <figure id="forehead-photo-wrap" hidden>
+            <img id="forehead-photo" alt="本次扫描的彩色画面，黄线标出原面部网格上缘">
+            <figcaption>黄线是原面部网格上缘。请和画面里可见的真实发际线对照。</figcaption>
+          </figure>
+        </details>
       </section>
       <section class="panel marks" aria-labelledby="marks-title">
         <h2 id="marks-title">面部标记</h2>
@@ -439,7 +453,7 @@ const OfflineCore = (() => {
     return output;
   }
 
-  function prepareFaceScan({vertices, triangles}) {
+  function prepareFaceScan({vertices, triangles, baseVertexCount, baseTriangleCount}) {
     if (!Array.isArray(vertices) || vertices.length < 9 || vertices.length > 30000 ||
         vertices.length % 3 || !vertices.every(value => Number.isFinite(value) && Math.abs(value) < 1) ||
         !Array.isArray(triangles) || triangles.length < 3 || triangles.length > 90000 ||
@@ -448,7 +462,13 @@ const OfflineCore = (() => {
     }
 
     const buffer = meshBuffer(vertices, triangles);
-    if (vertices.length !== 1220 * 3 || triangles.length !== 2304 * 3) return {buffer};
+    const exact = vertices.length === 1220 * 3 && triangles.length === 2304 * 3;
+    const extended = baseVertexCount === 1220 && baseTriangleCount === 2304 &&
+      vertices.length > 1220 * 3 && triangles.length > 2304 * 3 &&
+      triangles.slice(0, 2304 * 3).every(i => i < 1220) &&
+      triangles.slice(2304 * 3).some(i => i >= 1220);
+    if (!exact && !extended) return {buffer};
+    const baseFaces = extended ? baseTriangleCount : undefined;
     const at = index => vertices.slice(index * 3, index * 3 + 3);
     // ARKit 1220-vertex topology. Checked against the indexed ARKit OBJ sample
     // at https://gist.github.com/yosun/03dc47a5f8cba094960192cce1dac872.
@@ -459,8 +479,8 @@ const OfflineCore = (() => {
           bridge[0] < jaw_l[0] && jaw_l[0] < cheek_l[0] &&
           bridge[1] > Math.max(cheek_l[1], cheek_r[1]) &&
           Math.min(cheek_l[1], cheek_r[1]) > Math.max(jaw_l[1], jaw_r[1]) &&
-          Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer};
-    return {buffer, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
+          Math.min(jaw_l[1], jaw_r[1]) > chin[1])) return {buffer, baseFaces};
+    return {buffer, baseFaces, points: {cheek_l, cheek_r, jaw_l, jaw_r, bridge, chin}};
   }
 
   function parsePLY(buffer) {
@@ -611,6 +631,7 @@ function program(gl) {
     precision highp float;
     precision highp int;
     uniform bool picking;
+    uniform vec3 surfaceColor;
     in vec3 positionInView;
     out vec4 color;
     void main() {
@@ -622,7 +643,7 @@ function program(gl) {
         vec3 normal = normalize(cross(dFdx(positionInView), dFdy(positionInView)));
         vec3 light = normalize(vec3(-0.38, 0.65, 0.67));
         float brightness = 0.36 + 0.64 * max(0.0, dot(normal, light));
-        color = vec4(vec3(0.71, 0.85, 0.76) * brightness, 1.0);
+        color = vec4(surfaceColor * brightness, 1.0);
       }
     }`);
   gl.attachShader(handle, vertex);
@@ -663,7 +684,7 @@ class MeshView {
     const handle = program(gl);
     this.gl = gl;
     this.uniforms = Object.fromEntries(
-      ["rotation", "screenScale", "pan", "depthScale", "picking"]
+      ["rotation", "screenScale", "pan", "depthScale", "picking", "surfaceColor"]
         .map(name => [name, gl.getUniformLocation(handle, name)])
     );
     this.vertices = gl.createBuffer();
@@ -677,7 +698,7 @@ class MeshView {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faces);
   }
 
-  load(buffer) {
+  load(buffer, baseFaces) {
     this.prepare();
     const header = new DataView(buffer);
     const vertices = header.getUint32(0, true);
@@ -704,6 +725,7 @@ class MeshView {
     gl.bufferData(gl.ARRAY_BUFFER, coords, gl.STATIC_DRAW);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
     this.count = triangles.length;
+    this.baseCount = baseFaces === undefined ? this.count : baseFaces * 3;
     this.reset();
     return {vertices, faces};
   }
@@ -747,7 +769,12 @@ class MeshView {
     gl.uniform2fv(u.pan, this.pan);
     gl.uniform1f(u.depthScale, DEPTH_SCALE);
     gl.uniform1i(u.picking, Number(picking));
-    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
+    gl.uniform3f(u.surfaceColor, 0.71, 0.85, 0.76);
+    gl.drawElements(gl.TRIANGLES, picking ? this.count : this.baseCount, gl.UNSIGNED_INT, 0);
+    if (!picking && this.baseCount < this.count) {
+      gl.uniform3f(u.surfaceColor, 0.25, 0.89, 0.89);
+      gl.drawElements(gl.TRIANGLES, this.count - this.baseCount, gl.UNSIGNED_INT, this.baseCount * 4);
+    }
   }
 
   project(point) {
@@ -1016,6 +1043,10 @@ function setSource(newMode, name, detail, isDemo = false) {
   byId("view-label").hidden = false;
   byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
+  byId("forehead-review").hidden = true;
+  byId("forehead-review").open = false;
+  byId("forehead-photo-wrap").hidden = true;
+  byId("forehead-photo").removeAttribute("src");
   byId("import-landmarks").hidden = !offline || isDemo;
   setPanMode(false);
   byId("unit").value = "m";
@@ -1068,8 +1099,8 @@ if (native && offline) {
   scanButton.addEventListener("click", () => native.postMessage({action: "scan"}));
   globalThis.receiveNativeScan = async scan => {
     try {
-      const {buffer, points: suggested} = offline.prepareFaceScan(scan);
-      const stats = viewer.load(buffer);
+      const {buffer, baseFaces, points: suggested} = offline.prepareFaceScan(scan);
+      const stats = viewer.load(buffer, baseFaces);
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
         ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
@@ -1078,6 +1109,15 @@ if (native && offline) {
       byId("unit").disabled = true;
       byId("import-landmarks").hidden = true;
       byId("viewer-hint").textContent = "单位为米。拖动可旋转网格，点对应标记可重新定位。";
+      byId("forehead-review").hidden = false;
+      byId("forehead-coverage").textContent = baseFaces
+        ? "网格中青色是通过深度校验的补扫区域。它的上边缘表示这次扫到哪里。"
+        : "本次没有通过校验的上额补扫区域。可参考彩色画面，或拨开头发、退远一点重扫。";
+      if (typeof scan.foreheadPhoto === "string" && scan.foreheadPhoto.length <= 200000 &&
+          /^[A-Za-z0-9+/]+=*$/.test(scan.foreheadPhoto)) {
+        byId("forehead-photo").src = "data:image/jpeg;base64," + scan.foreheadPhoto;
+        byId("forehead-photo-wrap").hidden = false;
+      }
       points = suggested ?? {};
       updateMarks();
       draw();

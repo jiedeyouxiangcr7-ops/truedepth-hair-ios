@@ -4,6 +4,8 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+		A4100000000000000000001D /* ForeheadCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4100000000000000000001E; };
+		A4100000000000000000001E /* ForeheadCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForeheadCapture.swift; sourceTree = "<group>"; };
 		A41000000000000000000017 /* FaceCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41000000000000000000018; };
 		A41000000000000000000018 /* FaceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceCapture.swift; sourceTree = "<group>"; };
 		A4100000000000000000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -14,7 +16,7 @@
 		A41000000000000000000003 /* TrueDepthHairApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrueDepthHairApp.swift; sourceTree = "<group>"; };
 		A41000000000000000000004 /* Offline.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Offline.html; sourceTree = "<group>"; };
 		A41000000000000000000005 /* TrueDepthHair.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TrueDepthHair.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A41000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A41000000000000000000001, A41000000000000000000017,); runOnlyForDeploymentPostprocessing = 0; };
+		A41000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A41000000000000000000001, A41000000000000000000017, A4100000000000000000001D,); runOnlyForDeploymentPostprocessing = 0; };
 		A41000000000000000000007 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A41000000000000000000002, A4100000000000000000001B,); runOnlyForDeploymentPostprocessing = 0; };
 		A41000000000000000000008 /* TrueDepthHair */ = {
 			isa = PBXNativeTarget;
@@ -32,7 +34,7 @@
 			children = (A4100000000000000000000A, A4100000000000000000000B, A41000000000000000000016,);
 			sourceTree = "<group>";
 		};
-		A4100000000000000000000A /* App */ = {isa = PBXGroup; children = (A41000000000000000000003, A41000000000000000000018, A41000000000000000000004, A4100000000000000000001A, A4100000000000000000001C,); path = App; sourceTree = "<group>"; };
+		A4100000000000000000000A /* App */ = {isa = PBXGroup; children = (A41000000000000000000003, A41000000000000000000018, A4100000000000000000001E, A41000000000000000000004, A4100000000000000000001A, A4100000000000000000001C,); path = App; sourceTree = "<group>"; };
 		A4100000000000000000000B /* Products */ = {isa = PBXGroup; children = (A41000000000000000000005,); name = Products; sourceTree = "<group>"; };
 		A4100000000000000000000C /* Project object */ = {
 			isa = PBXProject;
