@@ -251,7 +251,8 @@ function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) 
   byId("source-info").textContent = name + " · " + detail;
   byId("empty").hidden = true;
   byId("view-label").hidden = false;
-  byId("view-label").textContent = demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
+  byId("view-label").textContent = nativeScan ? "3D 脸模" :
+    demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
   byId("mesh-tools").hidden = newMode !== "mesh";
   measureNativeForehead = null;
   autoForeheadSides.clear();
@@ -259,7 +260,7 @@ function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) 
   setPanMode(false);
   byId("unit").value = "m";
   byId("unit").disabled = isDemo || nativeScan;
-  byId("viewer-hint").textContent = nativeScan ? "拖动旋转模型，使用 ＋／− 缩放。" :
+  byId("viewer-hint").textContent = nativeScan ? "拖动查看不同角度。" :
     newMode === "mesh"
       ? "拖动旋转，使用 ＋／− 缩放。开启「平移」后拖动可移动模型。请核对导出单位。"
       : "点击照片标记六个部位。请尽量使用同一人的原图，并保持标记定义一致。";
