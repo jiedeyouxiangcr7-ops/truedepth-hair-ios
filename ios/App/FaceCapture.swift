@@ -276,11 +276,16 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             for i in vertices.indices { frameSum[i] += vertices[i] }
             frameCount += 1
             guard frameCount >= 4, frame.timestamp - firstSample >= 0.18 else { return }
-            guard let poseDepth, frame.timestamp - poseDepth.frame.timestamp < 0.50 else {
-                setStatus("角度合适，正在等待这侧的红外深度，请多停一会儿。")
-                // Limit the averaging window while waiting for a new depth frame.
-                if frame.timestamp - firstSample > 0.70 { clearSamples() }
-                return
+            let hasPairedDepth = poseDepth.map { frame.timestamp - $0.frame.timestamp < 0.50 } ?? false
+            if !hasPairedDepth {
+                let depthActive = lastDepth.map { frame.timestamp - $0 < 0.75 } ?? false
+                // Verify the sensor during the front scan. At other angles, the tracked
+                // mesh can still contribute when the raw depth map is unavailable.
+                if (pose == .front && !depthActive) || frame.timestamp - firstSample < 0.65 {
+                    setStatus("角度合适，正在采集，请保持片刻。")
+                    if frame.timestamp - firstSample > 0.80 { clearSamples() }
+                    return
+                }
             }
         } else {
             firstSample = frame.timestamp
@@ -291,14 +296,14 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                 : "角度合适，正在等待 TrueDepth 深度。")
             return
         }
-        guard let poseDepth else { return }
         if pose == .front {
             triangles = face.geometry.triangleIndices.map(Int.init)
             frontAngle = angle
             frontDistance = distance
         }
         let average = frameSum.map { $0 / Float(frameCount) }
-        if let refined = refineWithDepth(average, face: poseDepth.face, frame: poseDepth.frame) {
+        if let poseDepth, frame.timestamp - poseDepth.frame.timestamp < 0.50,
+           let refined = refineWithDepth(average, face: poseDepth.face, frame: poseDepth.frame) {
             meshes.append(refined)
             depthViews += 1
         } else {
