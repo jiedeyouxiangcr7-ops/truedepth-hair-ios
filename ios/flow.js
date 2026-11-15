@@ -55,7 +55,8 @@ function createHairFlow(startScan) {
     retryButton.hidden = rescanRequired();
     byId("hair-review-note").textContent = reviewReady
       ? "面部轮廓与额头已采集齐全。"
-      : rescanRequired() ? "需要再扫描一次，才能完成测量。" : "请重新扫描，获取完整测量结果。";
+      : canRescanForehead() ? "脸模已保留，请补扫额头完成测量。"
+        : "请重新扫描，获取完整测量结果。";
     if (!reviewReady) {
       if (screen === "results") show("review");
       return;

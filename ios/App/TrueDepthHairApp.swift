@@ -20,6 +20,7 @@ struct OfflineAppView: View {
     @State private var export: ExportFile?
     @State private var exportError = false
     @State private var showingCapture = false
+    @State private var foreheadReference: FaceScan?
     @State private var latestScan: FaceScan?
     @State private var scanError = false
 
@@ -29,11 +30,11 @@ struct OfflineAppView: View {
                 page: page,
                 scan: latestScan,
                 onExport: exportReport,
-                onCapture: { showingCapture = true },
+                onCapture: startCapture,
                 onScanError: { scanError = true }
             )
                 .fullScreenCover(isPresented: $showingCapture) {
-                    FaceCaptureView { latestScan = $0 }
+                    FaceCaptureView(reference: foreheadReference) { latestScan = $0 }
                 }
                 .sheet(item: $export) { report in
                     ShareReport(url: report.url)
@@ -50,6 +51,11 @@ struct OfflineAppView: View {
         } else {
             ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
         }
+    }
+
+    private func startCapture(foreheadOnly: Bool) {
+        foreheadReference = foreheadOnly && latestScan?.supportsForeheadRescan == true ? latestScan : nil
+        showingCapture = true
     }
 
     private func exportReport(_ text: String) {
@@ -89,7 +95,7 @@ struct OfflineWebView: UIViewRepresentable {
     let page: URL
     let scan: FaceScan?
     let onExport: (String) -> Void
-    let onCapture: () -> Void
+    let onCapture: (Bool) -> Void
     let onScanError: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -170,8 +176,8 @@ struct OfflineWebView: UIViewRepresentable {
                   message.name == "documentActions",
                   let value = message.body as? [String: String]
             else { return }
-            if value["action"] == "scan" {
-                parent.onCapture()
+            if value["action"] == "scan" || value["action"] == "forehead" {
+                parent.onCapture(value["action"] == "forehead")
                 return
             }
             guard let text = value["text"], text.utf8.count <= 8 * 1024 * 1024 else { return }

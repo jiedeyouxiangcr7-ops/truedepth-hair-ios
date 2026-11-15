@@ -73,7 +73,7 @@ struct ForeheadCapture {
         boundaries = scan.boundaries
     }
 
-    func append(to vertices: inout [Float], triangles: inout [Int]) {
+    func append(to vertices: inout [Float], triangles: inout [Int], offset: SIMD3<Float> = .zero) {
         let cells = patchCells
         guard !cells.isEmpty else { return }
         var indices: [Int: Int] = [:]
@@ -84,7 +84,8 @@ struct ForeheadCapture {
             if let index = indices[key] { return index }
             let index = vertices.count / 3
             if let point = rows[row][column] {
-                vertices.append(contentsOf: [point.x, point.y, point.z])
+                let aligned = point + offset
+                vertices.append(contentsOf: [aligned.x, aligned.y, aligned.z])
             }
             indices[key] = index
             return index

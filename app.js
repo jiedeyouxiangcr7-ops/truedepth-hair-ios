@@ -21,6 +21,8 @@ const baseCount = 6;
 const marksReady = () => marks.slice(0, nativeScan ? marks.length : baseCount)
   .every(([key]) => key in points);
 const rescanRequired = () => nativeScan && !marksReady();
+const canRescanForehead = () => rescanRequired() && Boolean(measureNativeForehead) &&
+  marks.slice(0, baseCount).every(([key]) => key in points);
 const metrics = [
   ["颧宽", "dimensions", "cheek"],
   ["下颌宽", "dimensions", "jaw"],
@@ -91,8 +93,11 @@ function updateMarks() {
   byId("scan-retry").hidden = !retry;
   if (retry) {
     const missing = marks.flatMap(([key], i) => (key in points ? [] : [i + 1]));
+    const foreheadOnly = canRescanForehead();
+    byId("rescan-face").textContent = foreheadOnly ? "补扫额头" : "重新扫描";
     byId("scan-retry-message").textContent = "本次扫描缺少第 " + missing.join("、") +
-      " 点。请拨开刘海、移开手，让发际线完整露出后重新扫描。";
+      (foreheadOnly ? " 点。已保留脸模。请拨开刘海，让头发和额头的交界完整露出，再补扫额头。"
+        : " 点。请拨开刘海，让头发和额头的交界完整露出，再重新扫描。");
   }
 }
 
@@ -199,7 +204,7 @@ function updateResults() {
   const shape = current?.faceShape;
   const automatic = shape?.automatic;
   let shapeStatus = rescanRequired()
-    ? "本次扫描的标记不齐，请重新扫描。"
+    ? (canRescanForehead() ? "请补扫额头，完成本次测量。" : "本次扫描的标记不齐，请重新扫描。")
     : "补齐额头三点可自动判断脸型，也可以手动指定。";
   if (current?.engine === "basic") shapeStatus = "已按基础轮廓和填写的偏好推荐。补齐额头三点可以加入全脸长、额宽和脸型。";
   if (shape) {
@@ -323,7 +328,9 @@ if (native && offline) {
   scanButton.hidden = false;
   const startScan = () => native.postMessage({action: "scan"});
   scanButton.addEventListener("click", startScan);
-  byId("rescan-face").addEventListener("click", startScan);
+  byId("rescan-face").addEventListener("click", () => {
+    native.postMessage({action: canRescanForehead() ? "forehead" : "scan"});
+  });
   globalThis.receiveNativeScan = async scan => {
     try {
       const {buffer, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
@@ -343,7 +350,10 @@ if (native && offline) {
       }
       updateMarks();
       if (marksReady()) await calculate();
-      else status("面部标记不齐，请重新扫描。", true);
+      else {
+        status(canRescanForehead() ? "额头标记不齐，请补扫额头。" : "面部标记不齐，请重新扫描。", true);
+        updateResults();
+      }
       hairFlow?.render(current);
       hairFlow?.showReview();
       return true;

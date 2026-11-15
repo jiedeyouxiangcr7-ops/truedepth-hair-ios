@@ -13,6 +13,36 @@ struct FaceScan: Identifiable {
     let baseTriangleCount: Int
     let hairlineCenter: SIMD3<Float>?
 
+    var supportsForeheadRescan: Bool {
+        baseVertexCount == 1220 && baseTriangleCount == 2304 &&
+            vertices.count >= baseVertexCount * 3 && triangles.count >= baseTriangleCount * 3
+    }
+
+    func supplementForehead(from view: ForeheadCapture, matching mesh: [SIMD3<Float>]) -> FaceScan? {
+        guard supportsForeheadRescan, mesh.count == baseVertexCount, let center = view.center else { return nil }
+        // ARKit gives both scans the same face-local axes. Check shared upper-face
+        // vertices and translate the new patch to the original scan's surface.
+        let offsets = [36, 131, 352, 20, 783, 580].map { index in
+            let i = index * 3
+            return SIMD3(vertices[i], vertices[i + 1], vertices[i + 2]) - mesh[index]
+        }
+        let offset = offsets.reduce(.zero, +) / Float(offsets.count)
+        guard simd_length(offset) < 0.018,
+              offsets.allSatisfy({ simd_distance($0, offset) < 0.009 }) else { return nil }
+        var newVertices = Array(vertices.prefix(baseVertexCount * 3))
+        var newTriangles = Array(triangles.prefix(baseTriangleCount * 3))
+        view.append(to: &newVertices, triangles: &newTriangles, offset: offset)
+        if newVertices.count == baseVertexCount * 3 {
+            newVertices = vertices
+            newTriangles = triangles
+        }
+        return FaceScan(
+            vertices: newVertices, triangles: newTriangles, depthViews: depthViews,
+            baseVertexCount: baseVertexCount, baseTriangleCount: baseTriangleCount,
+            hairlineCenter: center + offset
+        )
+    }
+
     var payload: [String: Any] {
         var data: [String: Any] = [
             "vertices": vertices, "triangles": triangles, "depthViews": depthViews,
@@ -29,8 +59,13 @@ struct FaceCaptureView: View {
     let onScan: (FaceScan) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var capture = FaceCapture()
+    @StateObject private var capture: FaceCapture
     @State private var cameraAllowed = false
+
+    init(reference: FaceScan? = nil, onScan: @escaping (FaceScan) -> Void) {
+        self.onScan = onScan
+        _capture = StateObject(wrappedValue: FaceCapture(reference: reference))
+    }
 
     var body: some View {
         NavigationStack {
@@ -48,10 +83,12 @@ struct FaceCaptureView: View {
                 }
 
                 if cameraAllowed {
-                    ProgressView(value: Double(capture.completed), total: Double(ScanPose.allCases.count))
-                        .tint(.teal)
-                        .accessibilityLabel("扫描进度")
-                    Text("拨开刘海，手移开，别挡住头发和额头交界的地方。")
+                    if !capture.foreheadOnly {
+                        ProgressView(value: Double(capture.completed), total: Double(ScanPose.allCases.count))
+                            .tint(.teal)
+                            .accessibilityLabel("扫描进度")
+                    }
+                    Text("拨开刘海，让头发和额头的交界完整露出。")
                         .font(.footnote)
                     Text(capture.heading).font(.title3.bold())
                     Text(capture.angleFeedback)
@@ -62,7 +99,7 @@ struct FaceCaptureView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("scan-status")
-                Button("使用这次扫描") {
+                Button(capture.foreheadOnly ? "使用补扫结果" : "使用这次扫描") {
                     if let scan = capture.result {
                         onScan(scan)
                         dismiss()
@@ -75,7 +112,7 @@ struct FaceCaptureView: View {
             .multilineTextAlignment(.center)
             .padding()
             .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-            .navigationTitle("TrueDepth 多角度扫脸")
+            .navigationTitle(capture.foreheadOnly ? "补扫额头" : "TrueDepth 多角度扫脸")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -158,6 +195,16 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     @Published private(set) var result: FaceScan?
     @Published private(set) var angleFeedback = "等待识别面部"
 
+    private let reference: FaceScan?
+    var foreheadOnly: Bool { reference != nil }
+    private var lastForeheadAttempt: TimeInterval?
+    private var foreheadCaptureBegan: TimeInterval?
+
+    init(reference: FaceScan?) {
+        self.reference = reference
+        super.init()
+    }
+
     private var forehead: ForeheadCapture?
     private var poses: [ScanPose] = []
     private var meshes: [[SIMD3<Float>]] = []
@@ -175,6 +222,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var frontDistance: Float?
 
     var heading: String {
+        if foreheadOnly { return result == nil ? "正视镜头，或微微低头" : "额头补扫完成" }
         switch completed {
         case 0: return "1/5  正视镜头"
         case 1: return "2/5  向任意一侧慢慢转头"
@@ -243,8 +291,12 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let yaw = atan2(localCamera.x, localCamera.z) * (180 / Float.pi)
         let pitch = atan2(localCamera.y, hypot(localCamera.x, localCamera.z)) * (180 / Float.pi)
         let angle = SIMD2(yaw, pitch)
+        guard yaw.isFinite, pitch.isFinite else { return }
+        if let reference {
+            collectForehead(frame: frame, face: face, angle: angle, reference: reference)
+            return
+        }
         let relative = angle - frontAngle
-        guard relative.x.isFinite, relative.y.isFinite else { return }
         let side = Int((abs(relative.x) / 2).rounded()) * 2
         let tilt = Int((abs(relative.y) / 2).rounded()) * 2
         let feedback = "侧转 \(side)°   抬低头 \(tilt)°"
@@ -339,6 +391,39 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             setStatus("已合并五个角度的面部网格，\(depthViews) 个角度通过红外深度校验。")
         } else {
             setStatus("刚才的角度已记录，请继续下一个方向。")
+        }
+    }
+
+    private func collectForehead(frame: ARFrame, face: ARFaceAnchor, angle: SIMD2<Float>, reference: FaceScan) {
+        guard abs(angle.x) <= 18, angle.y >= -14, angle.y <= 31,
+              (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
+            if angleFeedback != "" { angleFeedback = "" }
+            setStatus("保持脸朝向镜头，让整个额头留在画面内。")
+            return
+        }
+        if angleFeedback != "" { angleFeedback = "" }
+        let began = foreheadCaptureBegan ?? frame.timestamp
+        foreheadCaptureBegan = began
+        guard frame.capturedDepthData != nil,
+              abs(frame.timestamp - frame.capturedDepthDataTimestamp) < 0.12 else {
+            if lastDepth.map({ frame.timestamp - $0 > 0.45 }) ?? true {
+                setStatus("正在等额头的深度数据，请保持片刻。")
+            }
+            return
+        }
+        if let lastForeheadAttempt, frame.timestamp - lastForeheadAttempt < 0.30 { return }
+        lastForeheadAttempt = frame.timestamp
+        if let view = ForeheadCapture(frame: frame, face: face), view.center != nil {
+            if let combined = reference.supplementForehead(from: view, matching: face.geometry.vertices) {
+                result = combined
+                setStatus("额头已补扫，可查看合并后的测量结果。")
+            } else {
+                setStatus("请回到接近第一次扫描的位置，放松面部后保持片刻。")
+            }
+        } else if frame.timestamp - began > 2 {
+            setStatus("还没识别到发际线。试着微微低头，让额头在均匀光线下完整入镜。")
+        } else {
+            setStatus("正在识别发际线，请保持片刻。")
         }
     }
 
@@ -445,13 +530,15 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         frontDistance = nil
         depthViews = 0
         anchorID = nil
+        lastForeheadAttempt = nil
+        foreheadCaptureBegan = nil
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
         if result == nil {
             resetCollection()
             lastDepth = nil
-            setStatus("相机会话已中断，将从正面重新采集。")
+            setStatus(foreheadOnly ? "相机会话已中断，将继续补扫额头。" : "相机会话已中断，将从正面重新采集。")
         }
     }
 
