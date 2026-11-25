@@ -171,6 +171,27 @@ html:has(.hair-x){background:#fafbfa}
 .hair-recommendations .style-reason{line-height:1.5}
 .hair-recommendations .score-breakdown{display:none}
 .hair-recommendations > .hair-link{margin-top:8px;margin-left:-8px}
+.hair-shape-note{font-size:12px;color:#3f6157;margin-top:2px}
+.hair-depth{margin:16px 0 14px}
+.hair-depth h2{font-size:19px;font-weight:720}
+.hair-depth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.hair-depth-card{background:white;border:1px solid #1b35260c;border-radius:14px;padding:10px 12px;display:grid;gap:2px}
+.hair-depth-card span{font-size:12px;color:var(--hair-secondary)}
+.hair-depth-card strong{font-size:16px;font-weight:700;color:var(--hair-ink)}
+.hair-depth-card small{font-size:11px;color:var(--hair-accent);font-weight:600}
+.style-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.style-sketch{width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#eef5f2;padding:4px}
+.style-head strong{font-size:16px;line-height:1.25}
+.hair-tips{margin:12px 0 4px;padding:12px 14px 12px 28px;border-radius:14px;background:#eaf2ee;color:#2e4841;font-size:13px;line-height:1.55;display:grid;gap:4px}
+.hair-history{margin-top:22px;padding-top:16px;border-top:1px solid #1b352612}
+.hair-history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hair-history-head h2{font-size:16px;font-weight:700;color:#29403a}
+.hair-history ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hair-history li{display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;border:1px solid #1b352610;border-radius:14px;padding:10px 12px}
+.hair-history-open{flex:1;text-align:left;background:none;border:0;padding:0;display:grid;gap:2px;color:inherit;cursor:pointer}
+.hair-history-open strong{font-size:14px;font-weight:680}
+.hair-history-open small{font-size:12px;color:var(--hair-secondary)}
+.hair-history-del{background:none;border:0;color:#8a9490;font-size:13px;padding:6px 8px;border-radius:8px}
 .hair-x[data-hair-screen="tools"] main.container{width:min(100% - 24px,620px)}
 </style>
 </head>
@@ -289,8 +310,15 @@ html:has(.hair-x){background:#fafbfa}
     <div class="hair-model hair-home-model"><canvas id="hair-hero" aria-hidden="true"></canvas></div>
     <div class="hair-actions">
       <button id="hair-start" class="primary hair-primary" type="button">开始测量 <span aria-hidden="true">›</span></button>
-      <p class="hair-caption">面部数据在 iPhone 上处理</p>
+      <p class="hair-caption">面部数据在 iPhone 本机处理 · 男士发型推荐</p>
     </div>
+    <section id="hair-history-section" class="hair-history" aria-labelledby="hair-history-title" hidden>
+      <div class="hair-history-head">
+        <h2 id="hair-history-title">历史记录</h2>
+        <button id="hair-clear-history" class="hair-link" type="button">清空</button>
+      </div>
+      <ul id="hair-history-list"></ul>
+    </section>
   </section>
   <nav id="hair-nav" class="hair-container hair-nav" aria-label="页面导航" hidden>
     <button id="hair-back" class="hair-link" type="button"><span aria-hidden="true">‹</span> <span id="hair-back-title">返回</span></button>
@@ -307,22 +335,28 @@ html:has(.hair-x){background:#fafbfa}
     <h1 id="hair-results-title">测量结果</h1>
     <p class="hair-subtitle">本次测量</p>
     <section class="hair-summary" aria-label="脸型参考">
-      <div><small>脸型参考</small><strong id="hair-shape"></strong></div>
+      <div><small>脸型参考</small><strong id="hair-shape"></strong><span id="hair-shape-note" class="hair-shape-note" hidden></span></div>
     </section>
     <div id="hair-metrics" class="hair-metrics"></div>
     <section class="hair-ratios" aria-labelledby="hair-ratios-title">
       <h2 id="hair-ratios-title">面部比例</h2>
       <div id="hair-ratio-values" class="hair-ratio-values"></div>
     </section>
+    <section id="hair-depth-section" class="hair-depth" aria-labelledby="hair-depth-title" hidden>
+      <h2 id="hair-depth-title">三维立体特征</h2>
+      <div id="hair-depth-values" class="hair-depth-grid"></div>
+    </section>
     <section id="hair-preferences" class="hair-preferences" aria-labelledby="hair-preferences-title">
       <h2 id="hair-preferences-title">你的发质与发型偏好</h2>
-      <p class="hair-subtitle">可选。可以填发质、想留的长度，也可以直接生成。</p>
+      <p class="hair-subtitle">可选。可以填发质、想留的长度和两侧渐变偏好，也可以直接生成。</p>
     </section>
     <button id="hair-generate" class="primary hair-primary" type="button">生成发型报告 <span aria-hidden="true">›</span></button>
     <p id="hair-report-error" class="hair-subtitle" role="status" hidden>暂时无法生成发型报告，请重试。</p>
     <section id="hair-report" class="hair-recommendations" aria-labelledby="hair-styles-title" hidden>
-      <h2 id="hair-styles-title" tabindex="-1">发型报告</h2>
+      <h2 id="hair-styles-title" tabindex="-1">男士发型推荐</h2>
+      <p id="hair-style-margin" class="hair-subtitle" hidden></p>
       <ol id="hair-styles"></ol>
+      <ul id="hair-tips" class="hair-tips" hidden></ul>
       <button id="hair-export" class="hair-link" type="button">导出报告</button>
     </section>
   </section>
@@ -366,12 +400,105 @@ const OfflineCore = (() => {
   const careNames = {low:"较少", medium:"适中", high:"较多"};
   const clamp = x => Math.max(0, Math.min(1, x));
   const near = (x, target, tolerance) => clamp(1 - Math.abs(x-target)/tolerance);
-  const round = (x, places=2) => Number(x.toFixed(places));
+  const round = (x, places=2) => {
+    const sign = x < 0 ? -1 : 1;
+    const factor = 10 ** places;
+    const scaled = Math.abs(x) * factor;
+    const floored = Math.floor(scaled);
+    const frac = scaled - floored;
+    const rounded = Math.abs(frac - 0.5) < 1e-12
+      ? (floored % 2 === 0 ? floored : floored + 1)
+      : Math.round(scaled);
+    return sign * rounded / factor;
+  };
   const dot = (a,b) => a.reduce((sum,x,i) => sum+x*b[i],0);
   const diff = (a,b) => a.map((x,i) => x-b[i]);
   const norm = x => Math.hypot(...x);
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 
-  function classify({length_to_width:a, forehead_to_cheek:f, jaw_to_cheek:j}) {
+  function extractDepthFeatures(points) {
+    if (!baseKeys.every(key => Array.isArray(points[key]) && points[key].length === 3)) return null;
+    const across = diff(points.cheek_l, points.cheek_r);
+    const cheekWidth = norm(across);
+    if (cheekWidth <= 1e-12) return null;
+    const horizontal = across.map(x => x / cheekWidth);
+
+    const hasForeheadTop = Array.isArray(points.forehead_top) && points.forehead_top.length === 3;
+    const upRaw = diff(hasForeheadTop ? points.forehead_top : points.bridge, points.chin);
+    const offset = dot(upRaw, horizontal);
+    const verticalRaw = upRaw.map((x, i) => x - offset * horizontal[i]);
+    const verticalLen = norm(verticalRaw);
+    if (verticalLen <= 1e-12) return null;
+    const vertical = verticalRaw.map(x => x / verticalLen);
+
+    let forward = cross(horizontal, vertical);
+    const forwardLen = norm(forward);
+    if (forwardLen <= 1e-12) return null;
+    forward = forward.map(x => x / forwardLen);
+
+    const cheekMid = points.cheek_l.map((x, i) => 0.5 * (x + points.cheek_r[i]));
+    if (dot(diff(points.bridge, cheekMid), forward) < 0) {
+      forward = forward.map(x => -x);
+    }
+
+    const toLocal = name => {
+      const delta = diff(points[name], cheekMid);
+      return [
+        dot(delta, horizontal) / cheekWidth,
+        dot(delta, vertical) / cheekWidth,
+        dot(delta, forward) / cheekWidth,
+      ];
+    };
+
+    const turnDegrees = (cheekKey, jawKey) => {
+      const v1 = diff(points[jawKey], points[cheekKey]);
+      const v2 = diff(points.chin, points[jawKey]);
+      const n1 = norm(v1), n2 = norm(v2);
+      if (n1 <= 1e-12 || n2 <= 1e-12) return 0;
+      const cosTheta = Math.max(-1, Math.min(1, dot(v1, v2) / (n1 * n2)));
+      return Math.acos(cosTheta) * (180 / Math.PI);
+    };
+
+    const jawL = toLocal("jaw_l");
+    const jawR = toLocal("jaw_r");
+    const bridge = toLocal("bridge");
+    const chin = toLocal("chin");
+
+    const avgTurn = 0.5 * (turnDegrees("cheek_l", "jaw_l") + turnDegrees("cheek_r", "jaw_r"));
+    const angleScore = clamp((avgTurn - 20) / 55);
+    const jawZ = 0.5 * (jawL[2] + jawR[2]);
+    const jawSetback = clamp((0.05 - jawZ) / 0.25);
+    const jawSharpness = clamp(0.75 * angleScore + 0.25 * jawSetback);
+
+    const jawXRatio = Math.abs(jawL[0] - jawR[0]);
+    const lateralProm = clamp((1 - jawXRatio) / 0.30);
+    const bridgeChinZ = 0.5 * (bridge[2] + chin[2]);
+    const forwardProm = clamp((0.18 - bridgeChinZ - jawZ) / 0.30);
+    const cheekProminence = clamp(0.55 * lateralProm + 0.45 * forwardProm);
+
+    let foreheadSlope = null;
+    if (hasForeheadTop) {
+      const foreheadTop = toLocal("forehead_top");
+      const dy = foreheadTop[1] - bridge[1];
+      if (dy > 1e-6) {
+        const dz = bridge[2] - foreheadTop[2];
+        const slopeDeg = Math.atan2(dz, dy) * (180 / Math.PI);
+        foreheadSlope = round(clamp((slopeDeg + 5) / 50), 3);
+      }
+    }
+
+    const cheekJawZ = 0.5 * jawZ;
+    const faceDepthRatio = Math.max(0, bridge[2] - cheekJawZ);
+
+    return {
+      jaw_sharpness: round(jawSharpness, 3),
+      cheek_prominence: round(cheekProminence, 3),
+      forehead_slope: foreheadSlope,
+      face_depth_ratio: round(faceDepthRatio, 3),
+    };
+  }
+
+  function classify({length_to_width:a, forehead_to_cheek:f, jaw_to_cheek:j}, depthFeatures=null) {
     const scores = {
       round:.55*near(a,1.08,.30)+.25*near(j,.90,.20)+.20*near(f,.90,.22),
       square:.45*near(a,1.18,.30)+.35*near(j,.96,.16)+.20*near(f,.91,.22),
@@ -380,6 +507,18 @@ const OfflineCore = (() => {
       diamond:.55*clamp((1-Math.max(f,j))/.25)+.25*near(a,1.35,.32)+.20*near(f,j,.16),
       oval:.55*near(a,1.36,.30)+.25*near(j,.82,.19)+.20*near(f,.88,.20),
     };
+    if (depthFeatures) {
+      if (depthFeatures.jaw_sharpness != null) {
+        const jawDelta = (depthFeatures.jaw_sharpness - 0.5) * 0.16;
+        scores.square = clamp(scores.square + jawDelta);
+        scores.round = clamp(scores.round - 0.75 * jawDelta);
+        scores.oval = clamp(scores.oval - 0.50 * jawDelta);
+      }
+      if (depthFeatures.cheek_prominence != null) {
+        const cheekDelta = (depthFeatures.cheek_prominence - 0.5) * 0.12;
+        scores.diamond = clamp(scores.diamond + cheekDelta);
+      }
+    }
     const [label,runnerUp] = Object.keys(scores).sort((x,y) => scores[y]-scores[x]);
     return {label, name:shapes[label], runnerUp, runnerUpName:shapes[runnerUp],
       ambiguous:scores[label]-scores[runnerUp]<.1,
@@ -408,7 +547,61 @@ const OfflineCore = (() => {
 
   const pick = (data,field,choices) => choices.includes(data[field]) ? data[field] : "any";
 
-  function rank(catalog,shape,front,jaw,inputs) {
+  function depthBalanceScore(style, depthFeatures) {
+    const jawSharpness = depthFeatures.jaw_sharpness;
+    const cheekProminence = depthFeatures.cheek_prominence;
+    const foreheadSlope = depthFeatures.forehead_slope;
+
+    let jawFit;
+    if (jawSharpness >= 0.62) {
+      const sideFit = style.sides !== "short" ? 1.0 : 0.35;
+      const jawTraitFit = 1.0 - Math.abs(0.45 - style.traits.jaw);
+      jawFit = 0.6 * sideFit + 0.4 * jawTraitFit;
+    } else if (jawSharpness <= 0.38) {
+      const sideFit = style.sides === "short" ? 1.0 : (style.sides === "soft" ? 0.65 : 0.35);
+      const topFit = clamp(style.traits.top / 0.70);
+      jawFit = 0.6 * sideFit + 0.4 * topFit;
+    } else {
+      jawFit = 0.75 + 0.25 * (1.0 - Math.abs(0.50 - style.traits.jaw));
+    }
+
+    const cheekFit = cheekProminence >= 0.62
+      ? (style.sides === "soft" ? 1.0 : (style.sides === "keep" ? 0.8 : 0.45))
+      : 0.85;
+
+    let score;
+    if (foreheadSlope != null) {
+      let foreheadFit;
+      if (foreheadSlope >= 0.58) {
+        foreheadFit = style.fringe === "covered" ? 1.0 : (style.fringe === "partial" ? 0.85 : 0.35);
+      } else if (foreheadSlope <= 0.30) {
+        foreheadFit = (style.fringe === "open" || style.fringe === "partial") ? 1.0 : 0.65;
+      } else {
+        foreheadFit = 0.85;
+      }
+      score = 4.0 * jawFit + 2.0 * cheekFit + 2.0 * foreheadFit;
+    } else {
+      score = 5.0 * jawFit + 3.0 * cheekFit;
+    }
+
+    const reasons = [], considerations = [];
+    if (jawSharpness >= 0.62) {
+      if (style.sides !== "short") reasons.push("三维下颌折角较清晰，侧边适度过渡更能平衡轮廓。");
+      else considerations.push("三维下颌折角较清晰，耳周推得过短可能放大方硬感。");
+    } else if (jawSharpness <= 0.38 && style.sides === "short") {
+      reasons.push("三维下颌线条偏柔和，利落短侧边有助于增强立体感。");
+    }
+    if (cheekProminence >= 0.62 && style.sides !== "short") {
+      reasons.push("三维颧骨立体度较高，侧边留出自然衔接更协调。");
+    }
+    if (foreheadSlope != null && foreheadSlope >= 0.58) {
+      if (style.fringe !== "open") reasons.push("三维额头倾角偏大，前额保留纹理或碎刘海更修饰比例。");
+      else considerations.push("三维额头倾角偏大，全露额造型可先请理发师确认发际线衔接。");
+    }
+    return {score: round(score), reasons, considerations};
+  }
+
+  function rank(catalog,shape,front,jaw,inputs,depthFeatures=null) {
     const length=pick(inputs,"length",["short","medium","long"]);
     const texture=pick(inputs,"hairType",["straight","wavy","curly","coily"]);
     const density=pick(inputs,"density",["low","medium","high"]);
@@ -431,6 +624,12 @@ const OfflineCore = (() => {
       const reasons=[], considerations=[];
       if (geometry.top && Math.abs(geometry.top[0]-style.traits.top)<.30) reasons.push("顶部蓬度与脸长比例较匹配。");
       if (Math.abs(geometry.jaw[0]-style.traits.jaw)<.20) reasons.push("下颌附近的发量分布与轮廓较匹配。");
+      if (depthFeatures) {
+        const depth = depthBalanceScore(style, depthFeatures);
+        breakdown.depth_balance = depth.score;
+        reasons.push(...depth.reasons);
+        considerations.push(...depth.considerations);
+      }
       if (shape) {
         const primary=style.face_shapes.includes(shape.label);
         const alternate=shape.automatic?.ambiguous && shape.source==="geometry" && style.face_shapes.includes(shape.automatic.runnerUp);
@@ -461,7 +660,7 @@ const OfflineCore = (() => {
         if (matched) reasons.push("符合你的"+labels[value]+"偏好。");
         else considerations.push("这款偏向"+labels[style[name]]+"。");
       }
-      return {id:style.id,name:style.name,family:style.family,length:style.length,
+      return {id:style.id,name:style.name,family:style.family,sketch:style.sketch || style.family,length:style.length,
         reason:style.description+reasons.join(""),score:round(Object.values(breakdown).reduce((a,b)=>a+b,0)),
         breakdown,maintenance:careNames[style.maintenance],brief:style.brief,considerations};
     });
@@ -491,13 +690,14 @@ const OfflineCore = (() => {
       .map(([a,b])=>norm(diff(points[a],points[b]))*scale);
     if (Math.min(cheek,jaw,height)<=1e-6) throw new Error("有一组标记重合，请重新选点。");
     const ratios={height:height/cheek,jaw:jaw/cheek};
+    const depthFeatures=mesh ? extractDepthFeatures(points) : null;
     let frontDimensions=null,frontRatios=null,automatic=null;
     if (extraKeys.every(key=>key in points)) {
       frontDimensions=frontMeasurements(points,scale);
       const front=frontDimensions;
       frontRatios={length_to_width:front.length/front.cheek,
         forehead_to_cheek:front.forehead/front.cheek,jaw_to_cheek:front.jaw/front.cheek};
-      automatic=classify(frontRatios);
+      automatic=classify(frontRatios,depthFeatures);
     }
     const override=payload.shapeOverride ?? "auto";
     if (override!=="auto" && !Object.hasOwn(shapes,override)) throw new Error("手动脸型无效。");
@@ -508,8 +708,8 @@ const OfflineCore = (() => {
     if (payload.density==="low") tips.push("发量偏少时可保留发尾厚度，避免过度打薄。");
     if (payload.care==="low") tips.push("打理时间有限时，可按自然发流选长度和层次。");
     return {mode,inputUnit:unit,unit:mesh ? "mm" : "px",dimensions:{cheek,jaw,height},ratios,
-      engine:faceShape ? "trimsync" : "basic",recommendationVersion:1,frontDimensions,frontRatios,faceShape,
-      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload),tips};
+      engine:faceShape ? "trimsync" : "basic",recommendationVersion:1,frontDimensions,frontRatios,depthFeatures,faceShape,
+      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload,depthFeatures),tips};
   }
 
   const types = {
@@ -743,7 +943,7 @@ const OfflineCore = (() => {
 if (typeof module!=="undefined" && module.exports) module.exports=OfflineCore;
 
 
-const bundledStyles = [{"id":"side_part","name":"侧分短层次","description":"分线自然，保留眉边走向，轮廓清爽。","face_shapes":["round","oval","square"],"length":"short","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"part","traits":{"top":0.43,"forehead":0.33,"jaw":0.28},"fringe":"partial","sides":"soft","brief":{"front":"顺发流做偏分，先试自然六四分；前侧留到能拨向一边，露出一部分额头。","top":"头顶剪轻层次，保留一点根部支撑。","sides":"剪刀顺接耳边和鬓角，鬓角留自然的过渡。","back":"后颈低位收整，让两侧与后部连续。","styling":"吹风顺着分线带过，发尾用少量哑光发泥定向。"}},{"id":"soft_french","name":"法式短碎刘海","description":"短刘海横向收住轮廓，日常容易整理。","face_shapes":["oblong","oval","heart"],"length":"short","maintenance":"low","textures":["straight","wavy","curly"],"densities":["medium","high"],"family":"crop","traits":{"top":0.18,"forehead":0.77,"jaw":0.2},"fringe":"covered","sides":"short","brief":{"front":"前发向前梳，剪到眉上，末端剪成轻碎弧线。","top":"顶部留够剪出松散纹理的长度，整体贴近头型。","sides":"鬓角从低位渐短，耳上保留柔和过渡。","back":"后颈短收，后脑保留圆弧。","styling":"吹至半干后向前拨，用少量哑光造型膏抓开发束。"}},{"id":"low_crew","name":"低渐变板寸","description":"前端留一点方向感，耳边轮廓更干净。","face_shapes":["round","square","oval"],"length":"short","maintenance":"low","textures":["straight","wavy","curly","coily"],"densities":["low","medium","high"],"family":"crew","traits":{"top":0.67,"forehead":0.12,"jaw":0.13},"fringe":"open","sides":"short","brief":{"front":"露额，前缘保留自然发际线，前端留一点长度向上或向侧。","top":"顶部短剪并顺着头型逐步缩短，前端略长。","sides":"鬓角和耳周做低位渐短，过渡保持柔和。","back":"后颈收短，顺着自然生长线清理。","styling":"吹干时用手顺定前端，需要更整齐时用少量定型品。"}},{"id":"soft_bob","name":"齐下巴轻层次波波头","description":"轮廓的重量保留在下半部。","face_shapes":["heart","oblong","diamond"],"length":"short","maintenance":"medium","textures":["straight","wavy"],"densities":["low","medium"],"family":"bob","traits":{"top":0.23,"forehead":0.36,"jaw":0.92},"fringe":"partial","sides":"keep","brief":{"front":"做自然轻偏分，前片落在下巴附近，留一点侧扫方向。","top":"只做低层次，顶部保持自然贴合。","sides":"耳侧保留完整长度和厚度，前片轻微包脸。","back":"后部从后颈顺接到下巴线，底线保持柔和。","styling":"吹干后只整理发尾的方向，发量偏少时保留实体底线。"}},{"id":"medium_curtain","name":"眉尾八字刘海与中长层次","description":"保留刘海弧度，脸侧线条更柔和。","face_shapes":["oblong","heart","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"curtain","traits":{"top":0.32,"forehead":0.73,"jaw":0.48},"fringe":"covered","sides":"keep","brief":{"front":"刘海中间略短，左右分开后从眉尾自然接到颧部。","top":"顶部保留轻层次，让发根自然分开。","sides":"脸侧层次从颧部下方往后渐长，耳侧保留一定体积。","back":"后颈以中长度自然衔接，发尾保持连贯。","styling":"先把发根朝两侧吹开，再用圆梳整理刘海弧度。"}},{"id":"collarbone","name":"锁骨发与脸侧层次","description":"脸侧从下巴附近渐长，底线落锁骨。","face_shapes":["oval","diamond","square"],"length":"medium","maintenance":"medium","textures":["straight","wavy","curly"],"densities":["low","medium"],"family":"layers","traits":{"top":0.2,"forehead":0.35,"jaw":0.72},"fringe":"partial","sides":"keep","brief":{"front":"轻偏分，最短的脸侧层次从下巴附近起。","top":"顶部维持自然体积，主层次放到中段以下。","sides":"耳侧保留长度，前侧往后过渡。","back":"整体底线落锁骨附近，后部保留发尾厚度。","styling":"吹干时重点理顺脸侧，发量偏少时可把发尾留厚。"}},{"id":"medium_brush","name":"露额中短后梳","description":"把线条向后梳，重点露出额头。","face_shapes":["round","square","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"brush","traits":{"top":0.76,"forehead":0.09,"jaw":0.18},"fringe":"open","sides":"soft","brief":{"front":"发际线露出，前额向斜后方吹梳。","top":"顶部留到可顺着发流往后走，剪轻表层纹理。","sides":"耳边用剪刀压住横向蓬度，保留渐长的过渡。","back":"后颈修整得利落，后脑弧度留自然。","styling":"用吹风先定方向，再用少量轻质造型品固定。"}},{"id":"medium_wave","name":"中长自然波纹","description":"中段留波纹，轮廓更柔和。","face_shapes":["oblong","square","diamond"],"length":"medium","maintenance":"medium","textures":["wavy","curly"],"densities":["medium","high"],"family":"waves","traits":{"top":0.22,"forehead":0.41,"jaw":0.78},"fringe":"partial","sides":"keep","brief":{"front":"前片向两边分开，从眉尾或颧部附近开始转向。","top":"剪中低层次，把波纹体积留在发中。","sides":"耳侧和下巴附近保留能带出自然波纹的长度。","back":"后部留柔和弧线，结合干发时的位置修剪。","styling":"湿发用手托出波纹，用低风速吹干；卷发先确认干发长度。"}},{"id":"long_part","name":"长发侧分层次","description":"轻侧分，长发保留纵向线条。","face_shapes":["round","oval","heart"],"length":"long","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"part","traits":{"top":0.52,"forehead":0.31,"jaw":0.39},"fringe":"partial","sides":"keep","brief":{"front":"按自然发流侧分，前片最短到下巴以下。","top":"顶部只做轻层次，保留顺滑走向。","sides":"两侧层次从下巴过渡到胸前长度。","back":"后部留柔和弧形底线，连接两侧。","styling":"日常顺分线吹干，脸边用手或圆梳带过。"}},{"id":"long_curl","name":"长卷发与下巴层次","description":"把卷度的体积留在脸部下方。","face_shapes":["diamond","heart","oblong"],"length":"long","maintenance":"medium","textures":["curly","coily","wavy"],"densities":["medium","high"],"family":"waves","traits":{"top":0.27,"forehead":0.33,"jaw":0.85},"fringe":"partial","sides":"keep","brief":{"front":"前片自然斜开，最短卷束在干发时落到下巴附近。","top":"由中段开始做长层次，顶部保留自然支撑。","sides":"耳侧保留长度，让主要卷度在下巴附近展开。","back":"后部按干发卷度修出圆弧，留足自然回缩空间。","styling":"湿发用手托卷，低风速吹干或自然干。"}},{"id":"long_straight","name":"长直发柔和面部层次","description":"保持发尾厚度，前侧轻微变化。","face_shapes":["oval","square","round"],"length":"long","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium"],"family":"layers","traits":{"top":0.25,"forehead":0.15,"jaw":0.54},"fringe":"open","sides":"keep","brief":{"front":"额前保持开阔，从下颌附近开始设计侧边层次。","top":"表层保持一定长度，层次集中在发尾附近。","sides":"耳侧留长，自然衔接到锁骨以下。","back":"后面保留完整的弧形底线，发尾看起来更实。","styling":"日常按发流吹干，主要整理前侧和发尾。"}},{"id":"long_fringe","name":"长发轻薄侧扫刘海","description":"轻薄刘海和长发尾形成连贯线条。","face_shapes":["oblong","heart","oval"],"length":"long","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"fringe","traits":{"top":0.2,"forehead":0.84,"jaw":0.62},"fringe":"covered","sides":"keep","brief":{"front":"保留可侧扫的轻薄刘海，短处在眉附近，外缘渐长。","top":"顶部只做轻层次，主要重量留在中段和发尾。","sides":"鬓边留长，刘海外缘过渡到下巴附近。","back":"后部保留长底线和自然弧度。","styling":"先顺刘海的方向吹干，再处理发尾。"}}];
+const bundledStyles = [{"id":"side_part","name":"侧分短层次","description":"自然偏分带出利落层次，修饰额角并保持整体清爽。","face_shapes":["round","oval","square"],"length":"short","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"part","sketch":"side_part","traits":{"top":0.45,"forehead":0.35,"jaw":0.25},"fringe":"partial","sides":"soft","brief":{"front":"顺发流做自然六四分或七三分，前刘海留约 6-7 厘米可自然拨向一侧，露出部分额头。","top":"顶区留 6-8 厘米剪轻层次，发根保留适度支撑避免贴头皮。","sides":"鬓角与耳周用剪刀配合 6-9mm 卡尺自然过渡，压住两侧炸毛。","back":"后颈低位收净，后脑保留自然圆弧衔接顶区。","styling":"顺分线逆吹发根定出蓬度，指腹取少量哑光发泥轻带发尾定型。"}},{"id":"soft_french","name":"法式短碎刘海","description":"眉上短碎刘海横向收短脸型，干净利落又好打理。","face_shapes":["oblong","oval","heart"],"length":"short","maintenance":"low","textures":["straight","wavy","curly"],"densities":["medium","high"],"family":"crop","sketch":"crop","traits":{"top":0.22,"forehead":0.78,"jaw":0.22},"fringe":"covered","sides":"short","brief":{"front":"前额头发向前梳齐至眉上 1-2 厘米，发尾点剪出轻碎锯齿线。","top":"顶区留 4-5 厘米做纹理打薄，贴合头型同时保留块面层次。","sides":"耳周与鬓角做 1.5-6mm 中低渐变，过渡干净不留断层。","back":"后颈推净收短，枕骨区保留圆润过渡。","styling":"吹风向前吹至八成干，用哑光发泥搓匀后向前轻抓出碎发束感。"}},{"id":"low_crew","name":"低渐变板寸","description":"前端略留立挺方向感，低位渐变让耳周轮廓更利落。","face_shapes":["round","square","oval"],"length":"short","maintenance":"low","textures":["straight","wavy","curly","coily"],"densities":["low","medium","high"],"family":"crew","sketch":"buzz","traits":{"top":0.58,"forehead":0.12,"jaw":0.14},"fringe":"open","sides":"short","brief":{"front":"全露额头，保留自然发际线，前额中央留 2.5-3.5 厘米可微向上立起。","top":"顶区从前向后顺头型由 3 厘米渐短至 1.5 厘米，头顶轮廓方正利落。","sides":"鬓角与耳周做 1.5-4.5mm 低位渐变，耳上线条收得干净利落。","back":"后颈低位推光收边，顺自然发际线修整整齐。","styling":"吹干时用手顺前端向上拨起，需要更强定型时点涂少量哑光发蜡。"}},{"id":"high_fade_buzz","name":"圆寸高渐变","description":"极简圆寸搭配高位渐变，突出五官与硬朗头骨线条。","face_shapes":["oval","square","diamond"],"length":"short","maintenance":"low","textures":["straight","wavy","curly","coily"],"densities":["low","medium","high"],"family":"buzz","sketch":"buzz","traits":{"top":0.25,"forehead":0.08,"jaw":0.12},"fringe":"open","sides":"short","brief":{"front":"前额完全敞开，发际线仅做轻微修边保持自然清晰。","top":"顶区统一用 6-9mm 卡尺顺头型推平，保持圆润均匀的厚度。","sides":"太阳穴下方起做 0-3mm 高渐变，两侧极度清爽无余发。","back":"后脑衔接高渐变过渡，后颈推净并修齐底线。","styling":"洗后毛巾擦干即可出门，日常只需每两到三周补推渐变线。"}},{"id":"mid_fade_crew","name":"美式寸头中渐变","description":"顶区略厚配中位渐变，兼具硬朗质感与立体头型比例。","face_shapes":["round","oval","square"],"length":"short","maintenance":"low","textures":["straight","wavy","curly","coily"],"densities":["medium","high"],"family":"crew","sketch":"buzz","traits":{"top":0.62,"forehead":0.1,"jaw":0.15},"fringe":"open","sides":"short","brief":{"front":"露额设计，前缘留 3-4 厘米并做微斜上挑，拉长面部纵向比例。","top":"顶区保留 2-4 厘米由前到后递增衔接，发尾轻微打薄增加颗粒感。","sides":"耳上做 0.5-4.5mm 中渐变，转角处保留方正过渡不剃凹。","back":"后部中位推短渐进过渡到枕骨，后颈修净。","styling":"吹干前发向上带起，用少许干胶或哑光发泥抓出前额立挺感。"}},{"id":"american_spiky","name":"美式前刺","description":"前顶立挺尖刺配合渐变铲青，视觉拉高颅顶更显精神。","face_shapes":["round","oval","square"],"length":"short","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"textured","sketch":"spiky","traits":{"top":0.78,"forehead":0.15,"jaw":0.16},"fringe":"open","sides":"short","brief":{"front":"前额露额，刘海区留 4-5 厘米剪出参差尖束，向前上方立起。","top":"顶区留 4-6 厘米做深度点剪打薄，制造清晰发束与空气感。","sides":"两侧做 1.5-6mm 中高渐变铲青，转角压贴服不外炸。","back":"后脑饱满过渡，后颈推青收净。","styling":"喷海盐水逆吹发根立起，用强定型哑光发泥捻出尖刺束感，最后轻喷定型喷雾。"}},{"id":"textured_quiff","name":"飞机头纹理上抓","description":"高耸前顶与纹理发束纵向拉伸脸型，气场强且利落。","face_shapes":["round","square","oval"],"length":"short","maintenance":"high","textures":["straight","wavy"],"densities":["medium","high"],"family":"quiff","sketch":"quiff","traits":{"top":0.86,"forehead":0.12,"jaw":0.18},"fringe":"open","sides":"short","brief":{"front":"前区留 7-9 厘米，吹起后向斜后上方弧形聚拢，完全露出额头。","top":"顶区前长后短做梯度层次，中段适度去量减轻重量便于立起。","sides":"耳周推 1.5-6mm 中渐变，鬓角修出利落斜角。","back":"后脑高位衔接顶部厚度，后颈推短清理干净。","styling":"湿发喷蓬松水用滚梳向上后方吹出高弧度，哑光发蜡抓出纹理后喷干胶定型。"}},{"id":"caesar_crop","name":"凯撒短碎","description":"短平齐碎刘海修饰高发际线，轮廓干脆且零打理负担。","face_shapes":["oblong","heart","diamond"],"length":"short","maintenance":"low","textures":["straight","wavy","curly","coily"],"densities":["low","medium","high"],"family":"crop","sketch":"crop","traits":{"top":0.2,"forehead":0.74,"jaw":0.18},"fringe":"covered","sides":"short","brief":{"front":"前刘海留 2.5-3.5 厘米贴额向前，剪出略带碎感的平直短边线。","top":"顶区统一留 3-4 厘米剪短纹理，发量偏少时少打薄以保留厚实度。","sides":"耳周做 1.5-4.5mm 低中渐变，鬓角修成利落小直角。","back":"后部顺头型收短推净，与顶区自然融合。","styling":"吹干时顺发流向前轻压，手指蘸极少量哑光发泥轻揉顶区即可。"}},{"id":"micro_textured_fringe","name":"微分碎盖","description":"眉间微露额头的轻薄碎盖，减龄自然又能柔和额角。","face_shapes":["oblong","heart","oval","diamond"],"length":"short","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"fringe","sketch":"crop","traits":{"top":0.34,"forehead":0.82,"jaw":0.35},"fringe":"covered","sides":"soft","brief":{"front":"刘海长度落于眉毛上下，中间略做微弱分缝透出少量额头，边缘点剪轻薄。","top":"顶区留 7-9 厘米剪饱满层次，内部适度打薄打造空气蓬松感。","sides":"耳上做 6-9mm 掏空或软过渡，表层头发自然垂落盖住不显生硬。","back":"后脑留出饱满圆弧，后颈收短贴合脖颈线条。","styling":"吹干时先蓬松吹起发根，再用手向前拨顺并拨出眉间微分缝隙，轻涂发泥抓束。"}},{"id":"morgan_crop","name":"摩根碎盖","description":"发根微蓬配合碎感刘海，拯救细软塌发质并增加颅顶高度。","face_shapes":["oblong","oval","heart"],"length":"short","maintenance":"medium","textures":["straight","wavy"],"densities":["low","medium"],"family":"textured","sketch":"crop","traits":{"top":0.42,"forehead":0.84,"jaw":0.38},"fringe":"covered","sides":"soft","brief":{"front":"刘海至眉眼之间，剪出轻盈碎发尾，保留自然垂坠与空气透感。","top":"顶区留 8-10 厘米，可配合摩根烫垫高发根，表层保留连贯纹理层次。","sides":"两侧做剪刀自然收薄或低位软渐变，耳周修剪干净利落。","back":"后脑区保留立体厚度，后颈渐短修齐。","styling":"吹风逆发流吹蓬头顶发根，发尾用海盐水或轻质哑光发泥抓出凌乱束感。"}},{"id":"open_textured_short","name":"清爽露额纹理短发","description":"露额短发配自然上扬纹理，清爽干练且不挑日常场景。","face_shapes":["round","oval","square"],"length":"short","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"textured","sketch":"spiky","traits":{"top":0.68,"forehead":0.16,"jaw":0.2},"fringe":"open","sides":"short","brief":{"front":"前刘海留 4.5-6 厘米，发尾轻碎便于向上或斜上方自然抓起露额。","top":"顶区留 5-6 厘米做均匀层次打薄，发根立挺不显厚重。","sides":"耳周推 3-6mm 低中渐变，鬓角修得短巧服帖。","back":"后颈短收，后脑保留自然圆弧衔接。","styling":"吹风向上吹干前额，取黄豆大小哑光发泥抓松顶区纹理即可。"}},{"id":"short_curly_taper","name":"凌乱自然卷短发","description":"顺应原生卷度做顶部蓬松、两侧收窄，随性又有层次。","face_shapes":["oval","oblong","diamond","heart"],"length":"short","maintenance":"low","textures":["curly","coily","wavy"],"densities":["medium","high"],"family":"waves","sketch":"curly","traits":{"top":0.56,"forehead":0.72,"jaw":0.28},"fringe":"covered","sides":"short","brief":{"front":"前额保留干发时落于眉上的自然卷束，顺卷度修剪避免拉直剪短过头。","top":"顶区留 5-7 厘米（干发状态），用滑剪局部去重保留清晰卷团。","sides":"耳周做 3-6mm 渐短收边，避免两侧横向蓬胀显头大。","back":"后颈渐短收净，后脑保留自然卷弧。","styling":"湿发涂抹弹力素或海盐水，用手向上托抓，风罩低温烘干或自然晾干。"}},{"id":"coily_drop_fade","name":"卷发低落渐变短发","description":"紧致卷发配耳后下沉渐变，立体轮廓鲜明且极易维护。","face_shapes":["round","square","oval"],"length":"short","maintenance":"low","textures":["curly","coily"],"densities":["medium","high"],"family":"crop","sketch":"curly","traits":{"top":0.64,"forehead":0.18,"jaw":0.2},"fringe":"open","sides":"short","brief":{"front":"前额发际线修整利落，顶部卷发自然向上立起，视觉拉高颅顶。","top":"顶区保留 3-5 厘米弹性卷度，修剪出整齐而略带颗粒感的外轮廓。","sides":"耳周到耳后沿弧线下沉做 0-4.5mm 低落渐变（Drop Fade），干净利落。","back":"后脑顺低落渐变线保留饱满度，后颈推净。","styling":"微湿时涂少量保湿卷发乳，用卷发海绵打圈抓出立体发簇。"}},{"id":"japanese_perm_short","name":"日系纹理短烫","description":"轻盈微卷纹理柔和面部棱角，打造随性松弛的日系少年感。","face_shapes":["oblong","heart","diamond","oval"],"length":"short","maintenance":"medium","textures":["straight","wavy","curly"],"densities":["low","medium"],"family":"textured","sketch":"curly","traits":{"top":0.38,"forehead":0.8,"jaw":0.44},"fringe":"covered","sides":"soft","brief":{"front":"刘海至眉毛下方剪轻碎，可配合轻微纹理烫让发束带自然弯度。","top":"顶区留 8-10 厘米剪中层次，发尾柔和打薄呈现空气束感。","sides":"耳周剪刀修短留自然鬓角，不推光以保留柔和脸侧过渡。","back":"后脑饱满有弧度，后颈留少量碎发尾自然收窄。","styling":"吹至七成干后用轻质发蜡或慕斯抓揉出松散 C 弯纹理，自然风干定型。"}},{"id":"korean_comma_part","name":"韩式三七分逗号刘海","description":"三七偏分与内扣逗号弧度兼顾露额与修颜，精致儒雅。","face_shapes":["oval","round","heart","diamond"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"part","sketch":"side_part","traits":{"top":0.54,"forehead":0.48,"jaw":0.42},"fringe":"partial","sides":"soft","brief":{"front":"按三七分线分出主次刘海，长侧留至眼下 10-12 厘米以便做出内扣逗号弯。","top":"顶区留 10-12 厘米保留蓬松支撑，中段轻微去量避免压塌分线。","sides":"耳周用剪刀修短压贴，鬓角留自然过渡盖住半耳或露耳。","back":"后颈低位修短收净，后脑保留圆润饱满层次。","styling":"热风配小圆梳将分线发根吹蓬，刘海尾端向内卷弯定型，喷轻质定型喷雾。"}},{"id":"korean_bracket_fringe","name":"韩式括号刘海","description":"对称内扣的括号弧度修饰高额头与宽颧骨，清爽有层次。","face_shapes":["oblong","heart","diamond","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["medium","high"],"family":"curtain","sketch":"curtain","traits":{"top":0.34,"forehead":0.72,"jaw":0.46},"fringe":"covered","sides":"soft","brief":{"front":"中分或四六分，两侧刘海留至眼尾附近约 10-11 厘米，向内收弧呈括号状微露眉心。","top":"顶区留 10-12 厘米剪轻层次，发根保持自然微蓬不贴额。","sides":"两侧耳上做 6-9mm 内部掏空，外层顺接刘海柔和修饰颧骨。","back":"后脑饱满过渡，后颈修整干净利落。","styling":"吹风把发根分缝吹蓬，用圆梳或直板夹将左右刘海发尾向眉心轻带内弯。"}},{"id":"retro_curtain","name":"美式复古中分","description":"自然垂落的中分外翻线条修饰太阳穴与颧骨，复古松弛。","face_shapes":["oblong","diamond","heart","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"curtain","sketch":"curtain","traits":{"top":0.3,"forehead":0.46,"jaw":0.62},"fringe":"partial","sides":"keep","brief":{"front":"自然中分或四六分，前片留至鼻梁到颧骨下方 12-14 厘米，发尾略向外后方流动。","top":"顶区留 12-14 厘米做长层次，保留发片垂坠重量感不过度打薄。","sides":"保留耳侧长度至耳垂附近，顺势向后方层次衔接。","back":"后部留中长层次盖住后颈上部，底线柔和整齐。","styling":"湿发顺中分向后侧吹干，用少量海盐水或轻质造型乳抓出自然微蓬线条。"}},{"id":"classic_slick_back","name":"经典背头","description":"全后梳露额配合利落渐变，沉稳干练且极具商务气场。","face_shapes":["round","square","oval"],"length":"medium","maintenance":"high","textures":["straight","wavy"],"densities":["medium","high"],"family":"slick","sketch":"slick_back","traits":{"top":0.74,"forehead":0.08,"jaw":0.2},"fringe":"open","sides":"short","brief":{"front":"前额留 10-13 厘米可完整向后梳服，全露额头与发际线。","top":"顶区前长后略短，内部微去量让整体后梳顺滑服帖不鼓包。","sides":"两侧做 1.5-6mm 中低渐变推短，转角衔接干净利落。","back":"后脑顺后梳走向自然过渡，后颈推青修齐。","styling":"湿发用排骨梳配热风全部向后吹定方向，涂水基发油或光泽发蜡梳齐定型。"}},{"id":"vintage_pompadour","name":"复古油头大背","description":"前顶高耸隆起搭配极净两侧，强力拉长脸型尽显复古摩登。","face_shapes":["round","square","oval"],"length":"medium","maintenance":"high","textures":["straight","wavy"],"densities":["medium","high"],"family":"pompadour","sketch":"quiff","traits":{"top":0.88,"forehead":0.06,"jaw":0.18},"fringe":"open","sides":"short","brief":{"front":"前顶留 11-14 厘米保留足够发量，吹出饱满高耸的前额弧峰。","top":"顶区由前向后递减衔接，保留表层连贯长度以支撑复古庞毕度轮廓。","sides":"耳周推 0.5-4.5mm 中高渐变或经典收贴，突出顶区立体对比。","back":"后部收短推净，与顶区后收线条无缝衔接。","styling":"用圆梳配吹风机将前额发根高高吹起后向后带，取强支撑发油涂匀梳出蓬松弧峰。"}},{"id":"side_part_pomade","name":"复古侧分油头","description":"清晰三七侧分与服帖光泽感，精致稳重适合正式与日常。","face_shapes":["oval","square","round"],"length":"medium","maintenance":"high","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"slick","sketch":"side_part","traits":{"top":0.62,"forehead":0.2,"jaw":0.22},"fringe":"open","sides":"short","brief":{"front":"沿自然发流刻出清晰三七或二八分线，前额留 9-11 厘米向斜后方梳起露额。","top":"顶区保留均匀厚度与顺滑层次，避免碎发翘起。","sides":"两侧做 1.5-6mm 干净渐变，分线下方推贴服。","back":"后颈低位渐变收净，后脑保留规整弧度。","styling":"吹风顺分线向斜后方吹定，涂抹水基发油用宽齿梳梳出立体纹路。"}},{"id":"medium_natural_waves","name":"中长自然微卷","description":"中段蓬松微卷柔化方颌与长脸线条，自带慵懒艺术氛围。","face_shapes":["oblong","square","diamond","heart"],"length":"medium","maintenance":"medium","textures":["wavy","curly","coily"],"densities":["medium","high"],"family":"waves","sketch":"curly","traits":{"top":0.36,"forehead":0.5,"jaw":0.68},"fringe":"partial","sides":"keep","brief":{"front":"前发中分或轻偏分，干发状态落至颧骨附近，让自然波纹修饰太阳穴。","top":"顶区留 11-14 厘米剪中低层次，将主要卷度体积留在中段与脸侧。","sides":"耳侧保留可盖耳的长度，内部适度去重防止横向炸宽。","back":"后部留中长圆弧层次，干发修剪确认回缩后的底线位置。","styling":"湿发涂少量保湿造型乳或海盐水，用手抓托出波纹后低风速烘至八成干。"}},{"id":"short_wolf_mullet","name":"轻层次短狼尾","description":"顶蓬侧收配微留后尾，拉宽下颌视觉并增添街头个性。","face_shapes":["diamond","heart","oblong","oval"],"length":"medium","maintenance":"medium","textures":["straight","wavy","curly"],"densities":["low","medium","high"],"family":"wolf","sketch":"wolf","traits":{"top":0.44,"forehead":0.74,"jaw":0.72},"fringe":"covered","sides":"soft","brief":{"front":"前刘海留至眉眼附近做轻碎处理，外缘渐长衔接鬓角修饰颧骨。","top":"顶区留 9-11 厘米剪高层次，制造轻盈跳跃的蓬松纹理。","sides":"耳周剪刀收贴露出半耳，鬓角留细长尖尾过渡。","back":"后颈发尾保留至衣领上方 3-5 厘米，打薄剪出轻盈碎尾感。","styling":"喷海盐水吹蓬顶区，用哑光发泥搓开发束感，发尾微向外抓出动感。"}},{"id":"medium_textured_quiff","name":"中长露额后抓纹理","description":"随性向后抓起的丰盈纹理，兼顾颅顶增高与自然松弛感。","face_shapes":["round","square","oval","diamond"],"length":"medium","maintenance":"medium","textures":["straight","wavy","curly"],"densities":["low","medium","high"],"family":"quiff","sketch":"quiff","traits":{"top":0.72,"forehead":0.14,"jaw":0.3},"fringe":"open","sides":"soft","brief":{"front":"前发留 9-12 厘米，吹风向斜后上方带起露额，不刻意梳得死板。","top":"顶区剪中长碎层次，保留抓握纹理空间与发根支撑力。","sides":"两侧用剪刀渐短收服帖，耳周清理利落保留自然厚度。","back":"后脑留饱满层次，后颈渐短贴合颈部线条。","styling":"湿发喷海盐水逆吹发根后向后抓干，用少量哑光发泥抓出松散纹理束。"}},{"id":"layered_wolf_cut","name":"层次狼尾","description":"上蓬下轻的高层次长狼尾，修饰窄下巴与长脸极具辨识度。","face_shapes":["oblong","diamond","heart","oval"],"length":"long","maintenance":"medium","textures":["straight","wavy","curly"],"densities":["medium","high"],"family":"wolf","sketch":"wolf","traits":{"top":0.32,"forehead":0.76,"jaw":0.82},"fringe":"covered","sides":"keep","brief":{"front":"前刘海留至眉下剪出空气碎感，两侧渐长包覆颧骨至下颌。","top":"顶区剪明显高层次制造饱满外轮廓，发中到发尾逐步轻薄化。","sides":"耳侧保留过耳长层次，贴合下颌线向后颈发尾过渡。","back":"后颈长度落至锁骨上下，发尾充分打薄呈轻盈羽毛状狼尾。","styling":"吹蓬顶区后用海盐水抓出层次纹理，发尾蘸极少量发油或发蜡抓出外翘感。"}},{"id":"retro_long_curtain","name":"复古长中分","description":"垂坠流畅的长中分线条柔化下颌棱角，散发雅痞复古气质。","face_shapes":["oblong","square","diamond","oval"],"length":"long","maintenance":"medium","textures":["straight","wavy"],"densities":["low","medium","high"],"family":"curtain","sketch":"curtain","traits":{"top":0.24,"forehead":0.42,"jaw":0.78},"fringe":"partial","sides":"keep","brief":{"front":"自然中分，前片最短从下颌附近起，向后柔和衔接整体长度。","top":"顶区保留较长表层以维持垂顺线条，仅做轻微内部层次防贴塌。","sides":"耳侧完整留长盖耳至下巴下方，可自然垂落或顺手撩至耳后。","back":"后部留至颈底或锁骨附近，发尾保留适度厚实弧线。","styling":"顺中分吹干并轻吹发根防扁塌，发尾抹一滴护发精油保持顺滑光泽。"}},{"id":"mens_long_curls","name":"男生长卷发层次","description":"立体长卷集中在脸侧与下颌周围，平衡高颧骨并充满复古张力。","face_shapes":["diamond","heart","oblong","square"],"length":"long","maintenance":"medium","textures":["curly","coily","wavy"],"densities":["medium","high"],"family":"waves","sketch":"curly","traits":{"top":0.28,"forehead":0.36,"jaw":0.84},"fringe":"partial","sides":"keep","brief":{"front":"前片自然偏分或中分，最短卷束在干发时落于颧骨到下巴之间。","top":"从中段开始做长层次，内部适度去量避免高发量堆成厚重三角。","sides":"耳侧保留完整长度，让弹性卷度自然展开修饰下颌轮廓。","back":"后部按干发回缩长度修出圆弧底线，保留发尾卷团完整度。","styling":"湿发抹免洗护发乳与卷发弹力素，双手向上托抓卷束，低温风罩烘干或自然干。"}},{"id":"japanese_long_layers","name":"日系男生长碎发层次","description":"轻薄灵动的长碎发线条拉出纵向感，细软发质也不显厚重扁塌。","face_shapes":["oval","round","square","heart"],"length":"long","maintenance":"low","textures":["straight","wavy"],"densities":["low","medium"],"family":"layers","sketch":"long_layers","traits":{"top":0.26,"forehead":0.44,"jaw":0.7},"fringe":"partial","sides":"keep","brief":{"front":"轻偏分长刘海扫过眼尾至颧骨，发尾滑剪出轻盈线条修饰脸侧。","top":"顶区做柔和长层次，发量偏少时保留底线实体感不过度打薄。","sides":"耳侧留长并剪出轻碎脸侧层次，可自然垂落或半撩耳后。","back":"后部留至锁骨附近，底线修出轻盈微碎的 U 形弧度。","styling":"逆吹发根增加顶部蓬度，发中到发尾涂极少量轻质发蜡抓出清爽束感。"}},{"id":"long_slick_half_up","name":"长发背梳半扎层次","description":"全后梳或半扎露出硬朗五官，披散时亦有流畅利落的长发轮廓。","face_shapes":["round","square","oval"],"length":"long","maintenance":"low","textures":["straight","wavy","curly"],"densities":["low","medium","high"],"family":"slick","sketch":"long_layers","traits":{"top":0.48,"forehead":0.1,"jaw":0.64},"fringe":"open","sides":"keep","brief":{"front":"前额不留短刘海，整体留至可轻松向后拢起半扎或后梳的长度。","top":"顶区保留统一长长度，仅在发尾做轻层次方便束发不炸碎发。","sides":"耳侧保留完整长度顺势向后聚拢，鬓角修整干净利落。","back":"后部留至颈下或锁骨处，底线保持整齐厚实有垂坠感。","styling":"湿发向后梳吹干，日常可直接半扎发髻，或涂少量轻质造型膏全后梳披散。"}}];
 globalThis.TrueDepthOffline = {
   analyze: payload => OfflineCore.analyze(payload, bundledStyles),
   parsePLY: OfflineCore.parsePLY,
@@ -971,6 +1171,67 @@ function createHairFlow(startScan) {
 
   let screen;
   let reviewReady = false;
+  let viewingHistory = false;
+  let historyEntries = [];
+
+  function saveHistoryStore() {
+    if (!native) return;
+    try {
+      native.postMessage({action: "saveHistory", text: JSON.stringify(historyEntries.slice(0, 20))});
+    } catch {}
+  }
+
+  function renderHistoryList() {
+    const section = byId("hair-history-section");
+    const list = byId("hair-history-list");
+    if (!section || !list) return;
+    section.hidden = !historyEntries.length;
+    list.replaceChildren(...historyEntries.map((entry, idx) => {
+      const li = node("li", "");
+      const openBtn = node("button", "");
+      openBtn.type = "button";
+      openBtn.className = "hair-history-open";
+      const dateStr = entry.savedAt ? entry.savedAt.slice(0, 16).replace("T", " ") : "";
+      const topName = entry.result?.recommendations?.[0]?.name || "发型报告";
+      const shapeName = entry.result?.faceShape?.name || "面部测量";
+      openBtn.append(node("strong", shapeName + " · " + topName), node("small", dateStr));
+      openBtn.addEventListener("click", () => openHistoryEntry(entry));
+      const delBtn = node("button", "删除");
+      delBtn.type = "button";
+      delBtn.className = "hair-history-del";
+      delBtn.addEventListener("click", () => {
+        historyEntries.splice(idx, 1);
+        saveHistoryStore();
+        renderHistoryList();
+      });
+      li.append(openBtn, delBtn);
+      return li;
+    }));
+  }
+
+  function openHistoryEntry(entry) {
+    if (!entry?.result) return;
+    viewingHistory = true;
+    renderMetricsAndShape(entry.result);
+    renderRecommendations(entry.result);
+    show("results");
+  }
+
+  globalThis.receiveNativeHistory = jsonText => {
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (Array.isArray(parsed)) {
+        historyEntries = parsed.filter(item => item && item.result).slice(0, 20);
+        renderHistoryList();
+      }
+    } catch {}
+  };
+
+  byId("hair-clear-history")?.addEventListener("click", () => {
+    historyEntries = [];
+    saveHistoryStore();
+    renderHistoryList();
+  });
 
   function show(next) {
     screen = next;
@@ -983,27 +1244,133 @@ function createHairFlow(startScan) {
     results.hidden = screen !== "results";
     if (screen === "results") byId("hair-preferences").append(preferencesPanel);
     else originalPreferencesContainer.prepend(preferencesPanel);
-    byId("hair-back-title").textContent = screen === "results" ? "扫描" : "返回";
+    byId("hair-back-title").textContent = screen === "results" ? (viewingHistory ? "首页" : "扫描") : "返回";
     window.scrollTo(0, 0);
   }
 
-  byId("hair-start").addEventListener("click", startScan);
-  retryButton.addEventListener("click", startScan);
-  byId("hair-open-tools").addEventListener("click", () => show("tools"));
+  byId("hair-start").addEventListener("click", () => { viewingHistory = false; startScan(); });
+  retryButton.addEventListener("click", () => { viewingHistory = false; startScan(); });
+  byId("hair-open-tools").addEventListener("click", () => { viewingHistory = false; show("tools"); });
   byId("hair-back").addEventListener("click", () => {
-    show(screen === "results" ? "review" : "home");
+    if (screen === "results") {
+      if (viewingHistory) { viewingHistory = false; show("home"); }
+      else show("review");
+    } else {
+      show("home");
+    }
   });
   resultButton.addEventListener("click", () => {
-    if (reviewReady) show("results");
+    if (reviewReady) { viewingHistory = false; show("results"); }
   });
 
   function hideReport() {
     report.hidden = true;
     byId("hair-report-error").hidden = true;
     byId("hair-styles").replaceChildren();
+    const margin = byId("hair-style-margin");
+    if (margin) { margin.hidden = true; margin.textContent = ""; }
+    const tipsEl = byId("hair-tips");
+    if (tipsEl) { tipsEl.hidden = true; tipsEl.replaceChildren(); }
+  }
+
+  function depthLabel(key, value) {
+    if (key === "jaw_sharpness") return value >= 0.62 ? "折角清晰" : value <= 0.38 ? "线条柔和" : "折角适中";
+    if (key === "cheek_prominence") return value >= 0.62 ? "立体突出" : value <= 0.38 ? "过渡平缓" : "立体适中";
+    if (key === "forehead_slope") return value >= 0.58 ? "略微后倾" : value <= 0.35 ? "垂直饱满" : "自然过渡";
+    return value >= 0.32 ? "轮廓立体" : value <= 0.22 ? "轮廓平缓" : "比例均衡";
+  }
+
+  function renderMetricsAndShape(result) {
+    const front = result?.frontDimensions;
+    byId("hair-shape").textContent = result.faceShape?.name ?? "待判断";
+    const shapeNote = byId("hair-shape-note");
+    if (shapeNote) {
+      const auto = result.faceShape?.automatic;
+      if (auto?.ambiguous && auto.runnerUpName) {
+        shapeNote.textContent = "同时接近 " + auto.runnerUpName;
+        shapeNote.hidden = false;
+      } else {
+        shapeNote.textContent = "";
+        shapeNote.hidden = true;
+      }
+    }
+    if (front) {
+      byId("hair-metrics").replaceChildren(...[
+        ["脸长", "length"], ["颧宽", "cheek"], ["额宽", "forehead"], ["下颌宽", "jaw"],
+      ].map(([label, key]) => {
+        const card = node("div", "");
+        card.className = "metric";
+        card.append(node("span", label), node("strong", front[key].toFixed(1)), node("small", result.unit));
+        return card;
+      }));
+    }
+    if (result.frontRatios) {
+      byId("hair-ratio-values").replaceChildren(...[
+        ["脸长 ÷ 颧宽", "length_to_width"], ["额宽 ÷ 颧宽", "forehead_to_cheek"],
+        ["下颌宽 ÷ 颧宽", "jaw_to_cheek"],
+      ].map(([label, key]) => {
+        const card = node("div", "");
+        card.append(node("strong", result.frontRatios[key].toFixed(2)), node("small", label));
+        return card;
+      }));
+    }
+    const depthSection = byId("hair-depth-section");
+    const depthValues = byId("hair-depth-values");
+    if (depthSection && depthValues) {
+      const df = result.depthFeatures;
+      if (df) {
+        const items = [
+          ["下颌 3D 折角", "jaw_sharpness"],
+          ["颧骨立体度", "cheek_prominence"],
+          ["面部纵深比", "face_depth_ratio"],
+          ...(df.forehead_slope != null ? [["额头倾角", "forehead_slope"]] : []),
+        ];
+        depthValues.replaceChildren(...items.map(([label, key]) => {
+          const card = node("div", "");
+          card.className = "hair-depth-card";
+          const val = df[key];
+          card.append(node("span", label), node("strong", depthLabel(key, val)), node("small", val.toFixed(2)));
+          return card;
+        }));
+        depthSection.hidden = false;
+      } else {
+        depthSection.hidden = true;
+        depthValues.replaceChildren();
+      }
+    }
+  }
+
+  function renderRecommendations(result) {
+    const options = result.recommendations.slice(0, 3);
+    const margin = byId("hair-style-margin");
+    if (margin) {
+      const close = options.length >= 2 && options[0].score - options[1].score <= 2;
+      margin.textContent = close ? "前两款匹配分接近，可以按你平时想留的长度或刘海方向选。" : "";
+      margin.hidden = !close;
+    }
+    byId("hair-styles").replaceChildren(...options.map(style => {
+      const card = node("li", "");
+      const head = node("div", "");
+      head.className = "style-head";
+      if (typeof renderSketch === "function") head.append(renderSketch(style.sketch || style.family));
+      head.append(node("strong", style.name));
+      const reason = node("p", style.reason);
+      reason.className = "style-reason";
+      card.append(head, reason);
+      if (style.brief) card.append(renderBrief(style, false));
+      return card;
+    }));
+    const tipsEl = byId("hair-tips");
+    if (tipsEl) {
+      const tips = result.tips || [];
+      tipsEl.replaceChildren(...tips.map(t => node("li", t)));
+      tipsEl.hidden = !tips.length;
+    }
+    report.hidden = false;
   }
 
   function render(result) {
+    if (viewingHistory) return;
     hideReport();
     const front = result?.frontDimensions;
     reviewReady = Boolean(front && marksReady() && nativeScan);
@@ -1017,27 +1384,15 @@ function createHairFlow(startScan) {
       if (screen === "results") show("review");
       return;
     }
-    byId("hair-shape").textContent = result.faceShape?.name ?? "待判断";
-    byId("hair-metrics").replaceChildren(...[
-      ["脸长", "length"], ["颧宽", "cheek"], ["额宽", "forehead"], ["下颌宽", "jaw"],
-    ].map(([label, key]) => {
-      const card = node("div", "");
-      card.className = "metric";
-      card.append(node("span", label), node("strong", front[key].toFixed(1)), node("small", result.unit));
-      return card;
-    }));
-    byId("hair-ratio-values").replaceChildren(...[
-      ["脸长 ÷ 颧宽", "length_to_width"], ["额宽 ÷ 颧宽", "forehead_to_cheek"],
-      ["下颌宽 ÷ 颧宽", "jaw_to_cheek"],
-    ].map(([label, key]) => {
-      const card = node("div", "");
-      card.append(node("strong", result.frontRatios[key].toFixed(2)), node("small", label));
-      return card;
-    }));
+    renderMetricsAndShape(result);
   }
 
   byId("hair-generate").addEventListener("click", async () => {
-    if (!reviewReady) return;
+    if (!reviewReady && !viewingHistory) return;
+    if (viewingHistory) {
+      viewingHistory = false;
+      if (!reviewReady) return;
+    }
     const result = await calculate();
     if (screen !== "results" || !reviewReady) return;
     if (!result) {
@@ -1045,15 +1400,12 @@ function createHairFlow(startScan) {
       return;
     }
     byId("hair-report-error").hidden = true;
-    byId("hair-styles").replaceChildren(...result.recommendations.slice(0, 3).map(style => {
-      const card = node("li", "");
-      const reason = node("p", style.reason);
-      reason.className = "style-reason";
-      card.append(node("strong", style.name), reason);
-      if (style.brief) card.append(renderBrief(style, false));
-      return card;
-    }));
-    report.hidden = false;
+    renderRecommendations(result);
+    const saved = {id: String(Date.now()), savedAt: new Date().toISOString(), result};
+    historyEntries.unshift(saved);
+    historyEntries = historyEntries.slice(0, 20);
+    saveHistoryStore();
+    renderHistoryList();
     byId("hair-styles-title").focus({preventScroll: true});
     report.scrollIntoView({block: "start"});
   });
@@ -1237,7 +1589,44 @@ const briefLabels = {
 const factorLabels = {
   top: "脸长与顶部", forehead: "额宽与前额覆盖", jaw: "下颌附近体积", face_shape: "脸型",
   length: "长度", texture: "发质", density: "发量", maintenance: "打理", fringe: "刘海", sides: "两侧",
+  depth_balance: "三维立体轮廓",
 };
+
+const sketchPaths = {
+  buzz: "M22 28 C22 15 42 15 42 28 C42 22 22 22 22 28 Z",
+  crop: "M20 29 C20 14 44 14 44 29 L41 26 L37 28 L33 25 L29 28 L25 26 Z",
+  spiky: "M20 29 L23 18 L27 22 L32 12 L37 22 L41 18 L44 29 C40 24 24 24 20 29 Z",
+  side_part: "M20 30 C19 15 44 13 44 29 C40 23 31 20 24 25 L20 30 Z M26 17 L28 24",
+  quiff: "M21 29 C19 16 27 10 38 13 C44 15 45 22 43 29 C38 23 26 23 21 29 Z",
+  slick_back: "M21 29 C21 15 35 12 43 18 C45 21 44 26 43 29 C39 21 25 21 21 29 Z",
+  curtain: "M19 34 C19 14 45 14 45 34 L41 34 C41 25 36 22 32 27 C28 22 23 25 23 34 Z",
+  wolf: "M18 39 C18 14 46 14 46 39 L43 44 L40 37 C40 26 36 23 32 26 C28 23 24 26 24 37 L21 44 Z",
+  curly: "M20 30 C17 24 20 16 26 15 C29 11 36 11 39 15 C45 16 47 24 44 30 C40 24 24 24 20 30 Z",
+  long_layers: "M18 44 C18 14 46 14 46 44 L41 44 C41 30 38 24 32 26 C26 24 23 30 23 44 Z",
+};
+
+function renderSketch(key) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("class", "style-sketch");
+  svg.setAttribute("aria-hidden", "true");
+  const head = document.createElementNS(ns, "path");
+  head.setAttribute("d", "M22 29 C22 44 26 52 32 52 C38 52 42 44 42 29");
+  head.setAttribute("fill", "none");
+  head.setAttribute("stroke", "#60756e");
+  head.setAttribute("stroke-width", "2.2");
+  head.setAttribute("stroke-linecap", "round");
+  const hair = document.createElementNS(ns, "path");
+  hair.setAttribute("d", sketchPaths[key] || sketchPaths.side_part);
+  hair.setAttribute("fill", "#076452");
+  hair.setAttribute("fill-opacity", "0.85");
+  hair.setAttribute("stroke", "#076452");
+  hair.setAttribute("stroke-width", "1.6");
+  hair.setAttribute("stroke-linejoin", "round");
+  svg.append(head, hair);
+  return svg;
+}
 
 function renderBrief(style, expanded) {
   const details = node("details", "");

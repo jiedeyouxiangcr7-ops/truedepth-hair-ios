@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from .types import FaceMeasurements, FaceShapeResult
+from collections.abc import Mapping
+
+from .types import DepthFeatures, FaceMeasurements, FaceShapeResult
 
 
 def _clamp(value: float) -> float:
@@ -13,7 +15,16 @@ def _near(value: float, target: float, tolerance: float) -> float:
     return _clamp(1.0 - abs(value - target) / tolerance)
 
 
-def classify_face_shape(m: FaceMeasurements) -> FaceShapeResult:
+def _depth_value(depth_features: DepthFeatures | Mapping[str, float | None], key: str) -> float | None:
+    if isinstance(depth_features, Mapping):
+        return depth_features.get(key)
+    return getattr(depth_features, key, None)
+
+
+def classify_face_shape(
+    m: FaceMeasurements,
+    depth_features: DepthFeatures | Mapping[str, float | None] | None = None,
+) -> FaceShapeResult:
     """Score six conventional labels using visible geometric relationships.
 
     The labels are intentionally approximate. Scores express heuristic fit, not
@@ -44,6 +55,18 @@ def classify_face_shape(m: FaceMeasurements) -> FaceShapeResult:
         + 0.25 * _near(jaw, 0.82, 0.19)
         + 0.20 * _near(forehead, 0.88, 0.20),
     }
+
+    if depth_features is not None:
+        jaw_sharpness = _depth_value(depth_features, "jaw_sharpness")
+        cheek_prominence = _depth_value(depth_features, "cheek_prominence")
+        if jaw_sharpness is not None:
+            jaw_delta = (jaw_sharpness - 0.5) * 0.16
+            scores["square"] = _clamp(scores["square"] + jaw_delta)
+            scores["round"] = _clamp(scores["round"] - 0.75 * jaw_delta)
+            scores["oval"] = _clamp(scores["oval"] - 0.50 * jaw_delta)
+        if cheek_prominence is not None:
+            cheek_delta = (cheek_prominence - 0.5) * 0.12
+            scores["diamond"] = _clamp(scores["diamond"] + cheek_delta)
     ordered = sorted(scores.items(), key=lambda item: item[1], reverse=True)
     (label, top), (runner_up, second) = ordered[:2]
     margin = top - second

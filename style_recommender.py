@@ -18,6 +18,7 @@ DENSITIES = {"low", "medium", "high"}
 FRINGES = {"open": "露额", "partial": "半露额", "covered": "刘海遮额"}
 SIDES = {"short": "耳周渐短", "soft": "剪刀自然过渡", "keep": "保留耳侧长度"}
 MAINTENANCE = {"low": "较少", "medium": "适中", "high": "较多"}
+HAIRLINES = {"high", "normal", "low", "receding"}
 BRIEF_FIELDS = ("front", "top", "sides", "back", "styling")
 TRAIT_FIELDS = ("top", "forehead", "jaw")
 UNKNOWN_SHAPE = FaceShapeResult("", 0.0, "", False, {}, ())
@@ -48,6 +49,13 @@ def load_catalog():
             if (not isinstance(values, list) or not values
                     or any(not isinstance(value, str) or value not in allowed for value in values)):
                 raise ValueError("发型目录的脸型、发质或发量字段无效。")
+        if "sketch" in entry and (not isinstance(entry["sketch"], str) or not entry["sketch"].strip()):
+            raise ValueError("发型目录的线稿标识无效。")
+        if "hairline" in entry:
+            hairlines = entry["hairline"]
+            if (not isinstance(hairlines, list) or not hairlines
+                    or any(not isinstance(value, str) or value not in HAIRLINES for value in hairlines)):
+                raise ValueError("发型目录的发际线字段无效。")
         traits = entry.get("traits")
         brief = entry.get("brief")
         if (not isinstance(traits, dict) or any(type(traits.get(key)) not in (int, float)
@@ -79,7 +87,59 @@ def geometry_weights(front_ratios, jaw_ratio):
     return {"jaw": (clamp((0.96 - jaw_ratio) / 0.36), 11)}
 
 
-def rank_styles(shape, front_ratios, jaw_ratio, inputs):
+def depth_balance_score(entry, depth_features):
+    jaw_sharpness = depth_features["jaw_sharpness"]
+    cheek_prominence = depth_features["cheek_prominence"]
+    forehead_slope = depth_features.get("forehead_slope")
+
+    if jaw_sharpness >= 0.62:
+        side_fit = 1.0 if entry["sides"] != "short" else 0.35
+        jaw_trait_fit = 1.0 - abs(0.45 - entry["traits"]["jaw"])
+        jaw_fit = 0.6 * side_fit + 0.4 * jaw_trait_fit
+    elif jaw_sharpness <= 0.38:
+        side_fit = 1.0 if entry["sides"] == "short" else (0.65 if entry["sides"] == "soft" else 0.35)
+        top_fit = clamp(entry["traits"]["top"] / 0.70)
+        jaw_fit = 0.6 * side_fit + 0.4 * top_fit
+    else:
+        jaw_fit = 0.75 + 0.25 * (1.0 - abs(0.50 - entry["traits"]["jaw"]))
+
+    if cheek_prominence >= 0.62:
+        cheek_fit = 1.0 if entry["sides"] == "soft" else (0.8 if entry["sides"] == "keep" else 0.45)
+    else:
+        cheek_fit = 0.85
+
+    if forehead_slope is not None:
+        if forehead_slope >= 0.58:
+            forehead_fit = 1.0 if entry["fringe"] == "covered" else (0.85 if entry["fringe"] == "partial" else 0.35)
+        elif forehead_slope <= 0.30:
+            forehead_fit = 1.0 if entry["fringe"] in ("open", "partial") else 0.65
+        else:
+            forehead_fit = 0.85
+        score = 4.0 * jaw_fit + 2.0 * cheek_fit + 2.0 * forehead_fit
+    else:
+        score = 5.0 * jaw_fit + 3.0 * cheek_fit
+
+    reasons = []
+    considerations = []
+    if jaw_sharpness >= 0.62:
+        if entry["sides"] != "short":
+            reasons.append("三维下颌折角较清晰，侧边适度过渡更能平衡轮廓。")
+        else:
+            considerations.append("三维下颌折角较清晰，耳周推得过短可能放大方硬感。")
+    elif jaw_sharpness <= 0.38 and entry["sides"] == "short":
+        reasons.append("三维下颌线条偏柔和，利落短侧边有助于增强立体感。")
+    if cheek_prominence >= 0.62 and entry["sides"] != "short":
+        reasons.append("三维颧骨立体度较高，侧边留出自然衔接更协调。")
+    if forehead_slope is not None and forehead_slope >= 0.58:
+        if entry["fringe"] != "open":
+            reasons.append("三维额头倾角偏大，前额保留纹理或碎刘海更修饰比例。")
+        else:
+            considerations.append("三维额头倾角偏大，全露额造型可先请理发师确认发际线衔接。")
+
+    return round(score, 2), reasons, considerations
+
+
+def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
     catalog = load_catalog()
     length = choice(inputs, "length", LENGTHS)
     texture = choice(inputs, "hairType", TEXTURES)
@@ -113,6 +173,11 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs):
             reasons.append("顶部蓬度与脸长比例较匹配。")
         if abs(geometry["jaw"][0] - entry["traits"]["jaw"]) < 0.20:
             reasons.append("下颌附近的发量分布与轮廓较匹配。")
+        if depth_features is not None:
+            depth_score, depth_reasons, depth_considerations = depth_balance_score(entry, depth_features)
+            breakdown["depth_balance"] = depth_score
+            reasons.extend(depth_reasons)
+            considerations.extend(depth_considerations)
         if shape:
             breakdown["face_shape"] = round((original["face_shape"] - 8) / 3, 2)
         if length != "any":
@@ -148,7 +213,8 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs):
             else:
                 considerations.append("这款偏向" + options[entry[key]] + "。")
         candidates.append({
-            "id": entry["id"], "name": style.name, "family": entry["family"], "length": style.length,
+            "id": entry["id"], "name": style.name, "family": entry["family"],
+            "sketch": entry.get("sketch", entry["family"]), "length": style.length,
             "reason": style.description + "".join(reasons),
             "score": round(sum(breakdown.values()), 2), "breakdown": breakdown,
             "maintenance": MAINTENANCE[style.maintenance],

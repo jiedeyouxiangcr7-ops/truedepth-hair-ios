@@ -3,6 +3,7 @@ import AVFoundation
 import CoreVideo
 import simd
 import SwiftUI
+import UIKit
 
 struct FaceScan: Identifiable {
     let id = UUID()
@@ -61,6 +62,8 @@ struct FaceCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var capture: FaceCapture
     @State private var cameraAllowed = false
+    @State private var hasSubmitted = false
+    @State private var autoConfirmTask: Task<Void, Never>?
 
     init(reference: FaceScan? = nil, onScan: @escaping (FaceScan) -> Void) {
         self.onScan = onScan
@@ -71,9 +74,20 @@ struct FaceCaptureView: View {
         NavigationStack {
             VStack(spacing: 14) {
                 if cameraAllowed {
-                    FaceCameraPreview(capture: capture)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    ZStack {
+                        FaceCameraPreview(capture: capture)
+                        FaceGuideOverlay(
+                            foreheadOnly: capture.foreheadOnly,
+                            completedCount: capture.completed,
+                            poseCompletedFlags: capture.poseCompletedFlags,
+                            currentPoseTarget: capture.currentPoseTarget,
+                            holdProgress: capture.holdProgress,
+                            isComplete: capture.result != nil
+                        )
+                        .allowsHitTesting(false)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
                 } else {
                     Spacer()
                     Image(systemName: "camera.viewfinder")
@@ -99,10 +113,9 @@ struct FaceCaptureView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("scan-status")
-                Button(capture.foreheadOnly ? "使用补扫结果" : "使用这次扫描") {
+                Button(confirmButtonTitle) {
                     if let scan = capture.result {
-                        onScan(scan)
-                        dismiss()
+                        submitScan(scan)
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -116,9 +129,33 @@ struct FaceCaptureView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") {
+                        hasSubmitted = true
+                        autoConfirmTask?.cancel()
+                        autoConfirmTask = nil
+                        capture.setAutoConfirmCountdown(nil)
+                        dismiss()
+                    }
                 }
             }
+        }
+        .onChange(of: capture.result?.id) { _, newID in
+            autoConfirmTask?.cancel()
+            autoConfirmTask = nil
+            guard newID != nil, let scan = capture.result, !hasSubmitted else {
+                capture.setAutoConfirmCountdown(nil)
+                return
+            }
+            capture.setAutoConfirmCountdown(0.8)
+            autoConfirmTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled else { return }
+                submitScan(scan)
+            }
+        }
+        .onDisappear {
+            autoConfirmTask?.cancel()
+            autoConfirmTask = nil
         }
         .task {
             guard ARFaceTrackingConfiguration.isSupported,
@@ -135,6 +172,183 @@ struct FaceCaptureView: View {
             }
         }
     }
+
+    private var confirmButtonTitle: String {
+        if capture.result != nil, capture.autoConfirmCountdown != nil {
+            return capture.foreheadOnly ? "补扫完成，即将使用…" : "扫描完成，即将使用…"
+        }
+        return capture.foreheadOnly ? "使用补扫结果" : "使用这次扫描"
+    }
+
+    private func submitScan(_ scan: FaceScan) {
+        guard !hasSubmitted else { return }
+        hasSubmitted = true
+        autoConfirmTask?.cancel()
+        autoConfirmTask = nil
+        capture.setAutoConfirmCountdown(nil)
+        onScan(scan)
+        dismiss()
+    }
+}
+
+private struct FaceGuideOverlay: View {
+    let foreheadOnly: Bool
+    let completedCount: Int
+    let poseCompletedFlags: [ScanPose: Bool]
+    let currentPoseTarget: ScanPose?
+    let holdProgress: Double
+    let isComplete: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let diameter = min(proxy.size.width, proxy.size.height) * 0.68
+            let innerDiameter = diameter - 22
+            let clampedProgress = max(0, min(1, holdProgress))
+
+            ZStack {
+                if foreheadOnly {
+                    Circle()
+                        .stroke(
+                            isComplete ? Color.teal : Color.white.opacity(0.45),
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                        )
+                        .frame(width: diameter, height: diameter)
+                        .animation(.easeInOut(duration: 0.25), value: isComplete)
+                } else {
+                    // Inner ring for front pose
+                    let frontDone = poseCompletedFlags[.front] == true
+                    Circle()
+                        .stroke(
+                            frontDone ? Color.teal.opacity(0.9) : Color.white.opacity(0.32),
+                            style: StrokeStyle(lineWidth: frontDone ? 3.5 : 2.5, lineCap: .round)
+                        )
+                        .frame(width: innerDiameter, height: innerDiameter)
+                        .animation(.easeInOut(duration: 0.25), value: frontDone)
+
+                    if currentPoseTarget == .front, clampedProgress > 0, !frontDone {
+                        Circle()
+                            .trim(from: 0, to: clampedProgress)
+                            .stroke(Color.teal, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: innerDiameter, height: innerDiameter)
+                            .animation(.linear(duration: 0.08), value: clampedProgress)
+                    }
+
+                    // 4 directional outer arc segments (up, right, down, left)
+                    ForEach(Self.directionalSegments) { segment in
+                        let done = poseCompletedFlags[segment.pose] == true
+                        let isActive = currentPoseTarget == segment.pose
+                        let isCandidate = completedCount == 1 && currentPoseTarget == nil &&
+                            (segment.pose == .left || segment.pose == .right)
+
+                        ArcSegment(startAngle: segment.start, endAngle: segment.end)
+                            .stroke(
+                                done
+                                    ? Color.teal
+                                    : (isActive || isCandidate ? Color.white.opacity(0.75) : Color.white.opacity(0.28)),
+                                style: StrokeStyle(lineWidth: done ? 6 : 5, lineCap: .round)
+                            )
+                            .frame(width: diameter, height: diameter)
+                            .animation(.easeInOut(duration: 0.25), value: done)
+
+                        if isActive, clampedProgress > 0, !done {
+                            let span = segment.end.degrees - segment.start.degrees
+                            ArcSegment(
+                                startAngle: segment.start,
+                                endAngle: .degrees(segment.start.degrees + span * clampedProgress)
+                            )
+                            .stroke(Color.teal, style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
+                            .frame(width: diameter, height: diameter)
+                            .animation(.linear(duration: 0.08), value: clampedProgress)
+                        }
+                    }
+
+                    // Directional arrow indicators for next pose
+                    if !isComplete {
+                        directionArrows(diameter: diameter)
+                    }
+                }
+
+                if isComplete {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 54, weight: .semibold))
+                        .foregroundStyle(.teal)
+                        .background(Circle().fill(Color.black.opacity(0.35)).padding(4))
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isComplete)
+        }
+    }
+
+    @ViewBuilder
+    private func directionArrows(diameter: CGFloat) -> some View {
+        let offset = diameter * 0.5 + 20
+        let showLeft = currentPoseTarget == .left || (completedCount == 1 && currentPoseTarget == nil)
+        let showRight = currentPoseTarget == .right || (completedCount == 1 && currentPoseTarget == nil)
+        let showUp = currentPoseTarget == .up
+        let showDown = currentPoseTarget == .down
+
+        if showUp {
+            arrowBadge(systemName: "chevron.up")
+                .offset(y: -offset)
+        }
+        if showDown {
+            arrowBadge(systemName: "chevron.down")
+                .offset(y: offset)
+        }
+        if showLeft {
+            arrowBadge(systemName: "chevron.left")
+                .offset(x: -offset)
+        }
+        if showRight {
+            arrowBadge(systemName: "chevron.right")
+                .offset(x: offset)
+        }
+    }
+
+    private func arrowBadge(systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(8)
+            .background(Circle().fill(Color.teal.opacity(0.85)))
+            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+    }
+
+    private struct DirectionalSegment: Identifiable {
+        let pose: ScanPose
+        let start: Angle
+        let end: Angle
+        var id: ScanPose { pose }
+    }
+
+    private static let directionalSegments: [DirectionalSegment] = [
+        DirectionalSegment(pose: .up, start: .degrees(-130), end: .degrees(-50)),
+        DirectionalSegment(pose: .right, start: .degrees(-40), end: .degrees(40)),
+        DirectionalSegment(pose: .down, start: .degrees(50), end: .degrees(130)),
+        DirectionalSegment(pose: .left, start: .degrees(140), end: .degrees(220))
+    ]
+}
+
+private struct ArcSegment: Shape {
+    let startAngle: Angle
+    let endAngle: Angle
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) * 0.5
+        path.addArc(
+            center: center,
+            radius: radius,
+            startAngle: startAngle,
+            endAngle: endAngle,
+            clockwise: false
+        )
+        return path
+    }
 }
 
 private struct FaceCameraPreview: UIViewRepresentable {
@@ -144,7 +358,7 @@ private struct FaceCameraPreview: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ARSCNView {
         let view = ARSCNView(frame: .zero)
-        view.session.delegateQueue = .main
+        view.session.delegateQueue = context.coordinator.processingQueue
         view.session.delegate = context.coordinator
         context.coordinator.start(view.session)
         return view
@@ -158,7 +372,7 @@ private struct FaceCameraPreview: UIViewRepresentable {
     }
 }
 
-private enum ScanPose: CaseIterable {
+private enum ScanPose: CaseIterable, Hashable {
     case front, left, right, up, down
 
     func accepts(_ angle: SIMD2<Float>, holding: Bool) -> Bool {
@@ -194,18 +408,34 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     @Published private(set) var completed = 0
     @Published private(set) var result: FaceScan?
     @Published private(set) var angleFeedback = "等待识别面部"
+    @Published private(set) var currentPoseTarget: ScanPose?
+    @Published private(set) var holdProgress: Double = 0
+    @Published private(set) var poseCompletedFlags: [ScanPose: Bool]
+    @Published private(set) var autoConfirmCountdown: Double?
+
+    let processingQueue = DispatchQueue(label: "com.truedepthhair.capture", qos: .userInitiated)
 
     private let reference: FaceScan?
     var foreheadOnly: Bool { reference != nil }
-    private var lastForeheadAttempt: TimeInterval?
-    private var foreheadCaptureBegan: TimeInterval?
+
+    private static var initialPoseFlags: [ScanPose: Bool] {
+        Dictionary(uniqueKeysWithValues: ScanPose.allCases.map { ($0, false) })
+    }
 
     init(reference: FaceScan?) {
         self.reference = reference
+        self.currentPoseTarget = reference == nil ? .front : nil
+        self.poseCompletedFlags = Self.initialPoseFlags
+        self.lastPublishedPoseTarget = reference == nil ? .front : nil
         super.init()
     }
 
-    private var forehead: ForeheadCapture?
+    // All mutable capture state below is accessed exclusively on `processingQueue`.
+    private var isFinished = false
+    private var forehead = ForeheadAccumulator()
+    private var lastForeheadAttempt: TimeInterval?
+    private var foreheadCaptureBegan: TimeInterval?
+    private var lastMultiForeheadSample: TimeInterval?
     private var poses: [ScanPose] = []
     private var meshes: [[SIMD3<Float>]] = []
     private var samplingPose: ScanPose?
@@ -221,6 +451,11 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var frontAngle = SIMD2<Float>.zero
     private var frontDistance: Float?
 
+    private var lastPublishedInstruction = "让发际线、额头和下颌都进入画面。"
+    private var lastPublishedAngleFeedback = "等待识别面部"
+    private var lastPublishedHoldProgress: Double = 0
+    private var lastPublishedPoseTarget: ScanPose?
+
     var heading: String {
         if foreheadOnly { return result == nil ? "正视镜头，或微微低头" : "额头补扫完成" }
         switch completed {
@@ -234,13 +469,19 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private var nextPoses: [ScanPose] {
-        switch completed {
+        switch poses.count {
         case 0: return [.front]
         case 1: return [.left, .right]
         case 2: return poses[1] == .left ? [.right] : [.left]
         case 3: return [.up]
         default: return [.down]
         }
+    }
+
+    private var idlePoseTarget: ScanPose? {
+        guard !foreheadOnly, poses.count < ScanPose.allCases.count else { return nil }
+        let candidates = nextPoses
+        return candidates.count == 1 ? candidates[0] : nil
     }
 
     func start(_ session: ARSession) {
@@ -260,18 +501,62 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func setStatus(_ message: String) {
-        if instruction != message { instruction = message }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.instruction != message else { return }
+            self.instruction = message
+        }
+    }
+
+    func setAutoConfirmCountdown(_ seconds: Double?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.autoConfirmCountdown != seconds else { return }
+            self.autoConfirmCountdown = seconds
+        }
+    }
+
+    private func publishStatus(_ message: String) {
+        guard lastPublishedInstruction != message else { return }
+        lastPublishedInstruction = message
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.instruction != message else { return }
+            self.instruction = message
+        }
+    }
+
+    private func publishAngleFeedback(_ feedback: String) {
+        guard lastPublishedAngleFeedback != feedback else { return }
+        lastPublishedAngleFeedback = feedback
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.angleFeedback != feedback else { return }
+            self.angleFeedback = feedback
+        }
+    }
+
+    private func publishPoseGuide(target: ScanPose?, progress: Double) {
+        let clamped = max(0, min(1, progress))
+        let targetChanged = lastPublishedPoseTarget != target
+        let progressChanged = (clamped == 0 || clamped == 1)
+            ? lastPublishedHoldProgress != clamped
+            : abs(clamped - lastPublishedHoldProgress) >= 0.03
+        guard targetChanged || progressChanged else { return }
+        lastPublishedPoseTarget = target
+        lastPublishedHoldProgress = clamped
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.currentPoseTarget != target { self.currentPoseTarget = target }
+            if self.holdProgress != clamped { self.holdProgress = clamped }
+        }
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard result == nil else { return }
+        guard !isFinished else { return }
         let hasDepth = frame.capturedDepthData != nil
         let depthOffset = abs(frame.timestamp - frame.capturedDepthDataTimestamp)
         if hasDepth { lastDepth = frame.timestamp }
         guard let face = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first(where: \.isTracked) else {
             if let lastSample, frame.timestamp - lastSample > 0.20 { clearSamples() }
-            if angleFeedback != "未检测到脸" { angleFeedback = "未检测到脸" }
-            setStatus("请把脸移回画面中央，转头时留一部分正脸朝向镜头。")
+            publishAngleFeedback("未检测到脸")
+            publishStatus("请把脸移回画面中央，转头时留一部分正脸朝向镜头。")
             return
         }
         if let anchorID, anchorID != face.identifier {
@@ -285,7 +570,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
               frontDistance.map({ abs($0 - distance) < 0.15 }) ?? true
         else {
             clearSamples()
-            setStatus("请保持正常自拍距离。手机保持不动，只轻轻转头。")
+            publishStatus("请保持正常自拍距离。手机保持不动，只轻轻转头。")
             return
         }
         let yaw = atan2(localCamera.x, localCamera.z) * (180 / Float.pi)
@@ -299,36 +584,44 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let relative = angle - frontAngle
         let side = Int((abs(relative.x) / 2).rounded()) * 2
         let tilt = Int((abs(relative.y) / 2).rounded()) * 2
-        let feedback = "侧转 \(side)°   抬低头 \(tilt)°"
-        if angleFeedback != feedback { angleFeedback = feedback }
+        publishAngleFeedback("侧转 \(side)°   抬低头 \(tilt)°")
 
         guard let pose = nextPoses.first(where: { $0.accepts(relative, holding: $0 == samplingPose) }) else {
             clearSamples()
-            if completed == 1 || completed == 2 {
+            if poses.count == 1 || poses.count == 2 {
                 if abs(relative.x) > 39 {
-                    setStatus("转得有点多，请往镜头方向回一点。")
+                    publishStatus("转得有点多，请往镜头方向回一点。")
                 } else if abs(relative.y) > 20 {
-                    setStatus("保持下巴水平，再慢慢侧转。")
-                } else if completed == 2 && abs(relative.x) >= 13 {
-                    setStatus("这侧已采到。先回正，再向另一侧转。")
+                    publishStatus("保持下巴水平，再慢慢侧转。")
+                } else if poses.count == 2 && abs(relative.x) >= 13 {
+                    publishStatus("这侧已采到。先回正，再向另一侧转。")
                 } else {
-                    setStatus("再侧转一点，约 13° 到 39° 就可以。")
+                    publishStatus("再侧转一点，约 13° 到 39° 就可以。")
                 }
             } else {
-                setStatus("按上方提示轻轻调整角度。")
+                publishStatus("按上方提示轻轻调整角度。")
             }
             return
         }
         guard (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
             clearSamples()
-            setStatus("角度合适，请轻轻合上嘴并保持。")
+            publishStatus("角度合适，请轻轻合上嘴并保持。")
             return
         }
         if samplingPose != pose || (lastSample.map { frame.timestamp - $0 > 0.25 } ?? false) {
             clearSamples()
         }
         samplingPose = pose
-        if hasDepth, depthOffset < 0.12 { poseDepth = (frame, face) }
+        if hasDepth, depthOffset < 0.12 {
+            poseDepth = (frame, face)
+            if (pose == .front || pose == .down),
+               lastMultiForeheadSample.map({ frame.timestamp - $0 >= 0.12 }) ?? true {
+                lastMultiForeheadSample = frame.timestamp
+                if let view = ForeheadCapture(frame: frame, face: face) {
+                    forehead.add(view)
+                }
+            }
+        }
 
         let vertices = face.geometry.vertices
         guard !vertices.isEmpty else { return }
@@ -340,15 +633,18 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         if let firstSample {
             for i in vertices.indices { frameSum[i] += vertices[i] }
             frameCount += 1
-            guard frameCount >= 4, frame.timestamp - firstSample >= 0.18 else { return }
+            let elapsed = frame.timestamp - firstSample
+            let progress = min(min(1.0, elapsed / 0.18), min(1.0, Double(frameCount) / 4.0))
+            publishPoseGuide(target: pose, progress: progress)
+            guard frameCount >= 4, elapsed >= 0.18 else { return }
             let hasPairedDepth = poseDepth.map { frame.timestamp - $0.frame.timestamp < 0.50 } ?? false
             if !hasPairedDepth {
                 let depthActive = lastDepth.map { frame.timestamp - $0 < 0.75 } ?? false
                 // Verify the sensor during the front scan. At other angles, the tracked
                 // mesh can still contribute when the raw depth map is unavailable.
-                if (pose == .front && !depthActive) || frame.timestamp - firstSample < 0.65 {
-                    setStatus("角度合适，正在采集，请保持片刻。")
-                    if frame.timestamp - firstSample > 0.80 { clearSamples() }
+                if (pose == .front && !depthActive) || elapsed < 0.65 {
+                    publishStatus("角度合适，正在采集，请保持片刻。")
+                    if elapsed > 0.80 { clearSamples() }
                     return
                 }
             }
@@ -356,7 +652,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             firstSample = frame.timestamp
             frameSum = vertices
             frameCount = 1
-            setStatus(lastDepth.map { frame.timestamp - $0 < 0.5 } == true
+            publishPoseGuide(target: pose, progress: 0.2)
+            publishStatus(lastDepth.map { frame.timestamp - $0 < 0.5 } == true
                 ? "角度合适，保持片刻…"
                 : "角度合适，正在等待 TrueDepth 深度。")
             return
@@ -376,38 +673,73 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         }
         if (pose == .front || pose == .down), let poseDepth,
            frame.timestamp - poseDepth.frame.timestamp < 0.50,
-           let view = ForeheadCapture(frame: poseDepth.frame, face: poseDepth.face),
-           view.score > (forehead?.score ?? 0) {
-            forehead = view
+           lastMultiForeheadSample.map({ abs(poseDepth.frame.timestamp - $0) >= 0.05 }) ?? true,
+           let view = ForeheadCapture(frame: poseDepth.frame, face: poseDepth.face) {
+            lastMultiForeheadSample = poseDepth.frame.timestamp
+            forehead.add(view)
         }
         poses.append(pose)
+        let completedCount = meshes.count
+        var flags = Self.initialPoseFlags
+        for recorded in poses { flags[recorded] = true }
         clearSamples()
-        completed = meshes.count
-        if completed == ScanPose.allCases.count {
-            result = mergeScans()
+
+        if completedCount == ScanPose.allCases.count {
+            let scan = mergeScans()
+            let finalDepthViews = depthViews
+            isFinished = true
             meshes.removeAll()
-            forehead = nil
-            angleFeedback = ""
-            setStatus("已合并五个角度的面部网格，\(depthViews) 个角度通过红外深度校验。")
+            forehead.reset()
+            lastPublishedAngleFeedback = ""
+            let finalMessage = "已合并五个角度的面部网格，\(finalDepthViews) 个角度通过红外深度校验。"
+            lastPublishedInstruction = finalMessage
+            lastPublishedHoldProgress = 0
+            lastPublishedPoseTarget = nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.completed = completedCount
+                self.poseCompletedFlags = flags
+                self.currentPoseTarget = nil
+                self.holdProgress = 0
+                self.angleFeedback = ""
+                self.instruction = finalMessage
+                self.result = scan
+                let generator = UINotificationFeedbackGenerator()
+                generator.notificationOccurred(.success)
+            }
         } else {
-            setStatus("刚才的角度已记录，请继续下一个方向。")
+            let nextTarget = idlePoseTarget
+            let nextMessage = "刚才的角度已记录，请继续下一个方向。"
+            lastPublishedInstruction = nextMessage
+            lastPublishedPoseTarget = nextTarget
+            lastPublishedHoldProgress = 0
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.completed = completedCount
+                self.poseCompletedFlags = flags
+                self.currentPoseTarget = nextTarget
+                self.holdProgress = 0
+                self.instruction = nextMessage
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+            }
         }
     }
 
     private func collectForehead(frame: ARFrame, face: ARFaceAnchor, angle: SIMD2<Float>, reference: FaceScan) {
         guard abs(angle.x) <= 18, angle.y >= -14, angle.y <= 31,
               (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
-            if angleFeedback != "" { angleFeedback = "" }
-            setStatus("保持脸朝向镜头，让整个额头留在画面内。")
+            publishAngleFeedback("")
+            publishStatus("保持脸朝向镜头，让整个额头留在画面内。")
             return
         }
-        if angleFeedback != "" { angleFeedback = "" }
+        publishAngleFeedback("")
         let began = foreheadCaptureBegan ?? frame.timestamp
         foreheadCaptureBegan = began
         guard frame.capturedDepthData != nil,
               abs(frame.timestamp - frame.capturedDepthDataTimestamp) < 0.12 else {
             if lastDepth.map({ frame.timestamp - $0 > 0.45 }) ?? true {
-                setStatus("正在等额头的深度数据，请保持片刻。")
+                publishStatus("正在等额头的深度数据，请保持片刻。")
             }
             return
         }
@@ -415,15 +747,23 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         lastForeheadAttempt = frame.timestamp
         if let view = ForeheadCapture(frame: frame, face: face), view.center != nil {
             if let combined = reference.supplementForehead(from: view, matching: face.geometry.vertices) {
-                result = combined
-                setStatus("额头已补扫，可查看合并后的测量结果。")
+                isFinished = true
+                let doneMessage = "额头已补扫，可查看合并后的测量结果。"
+                lastPublishedInstruction = doneMessage
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.instruction = doneMessage
+                    self.result = combined
+                    let generator = UINotificationFeedbackGenerator()
+                    generator.notificationOccurred(.success)
+                }
             } else {
-                setStatus("请回到接近第一次扫描的位置，放松面部后保持片刻。")
+                publishStatus("请回到接近第一次扫描的位置，放松面部后保持片刻。")
             }
         } else if frame.timestamp - began > 2 {
-            setStatus("还没识别到发际线。试着微微低头，让额头在均匀光线下完整入镜。")
+            publishStatus("还没识别到发际线。试着微微低头，让额头在均匀光线下完整入镜。")
         } else {
-            setStatus("正在识别发际线，请保持片刻。")
+            publishStatus("正在识别发际线，请保持片刻。")
         }
     }
 
@@ -436,30 +776,24 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let map = depth.depthDataMap
         let width = CVPixelBufferGetWidth(map)
         let height = CVPixelBufferGetHeight(map)
-        let resolution = frame.camera.imageResolution
-        let scaleX = Float(CGFloat(width) / resolution.width)
-        let scaleY = Float(CGFloat(height) / resolution.height)
+        let projection = CameraProjection(frame: frame, face: face)
+        let scale = SIMD2(Float(width), Float(height)) / projection.resolution
         // Compare only when the sensor and image layouts appear to share the same crop.
-        guard width > 2, height > 2, scaleX.isFinite, scaleY.isFinite, scaleY > 0,
-              abs(scaleX / scaleY - 1) < 0.025,
+        guard width > 2, height > 2, scale.x.isFinite, scale.y.isFinite, scale.y > 0,
+              abs(scale.x / scale.y - 1) < 0.025,
               CVPixelBufferLockBaseAddress(map, .readOnly) == kCVReturnSuccess
         else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(map) else { return nil }
         let stride = CVPixelBufferGetBytesPerRow(map) / MemoryLayout<Float>.stride
         let meters = base.assumingMemoryBound(to: Float.self)
-        let intrinsics = frame.camera.intrinsics
-        let faceToCamera = simd_inverse(frame.camera.transform) * face.transform
-        let cameraToFace = simd_inverse(faceToCamera)
         var adjusted = mesh
         var matched = 0
         for i in mesh.indices {
-            let v = mesh[i]
-            let p = faceToCamera * SIMD4(v.x, v.y, v.z, 1)
-            let expected = -p.z
-            guard expected.isFinite, expected > 0.12 else { continue }
-            let x = (intrinsics.columns.0.x * p.x / expected + intrinsics.columns.2.x) * scaleX
-            let y = (-intrinsics.columns.1.y * p.y / expected + intrinsics.columns.2.y) * scaleY
+            guard let ray = projection.project(mesh[i]) else { continue }
+            let depthPixel = ray.pixel * scale
+            let x = depthPixel.x
+            let y = depthPixel.y
             guard x >= 0, x < Float(width - 1), y >= 0, y < Float(height - 1) else { continue }
             let col = Int(x)
             let row = Int(y)
@@ -472,14 +806,12 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                   high - low < 0.012 else { continue }
             let fx = x - Float(col), fy = y - Float(row)
             let measured = (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy
-            let delta = measured - expected
+            let delta = measured - ray.depth
             // Reject hair, holes, silhouettes, and probable RGB/depth misalignment.
             guard abs(delta) < 0.022 else { continue }
             matched += 1
             let limitedCorrection = max(-0.006, min(0.006, delta * 0.55))
-            let ray = SIMD4(p.x / expected, p.y / expected, -1, 0)
-            let correction = cameraToFace * (ray * limitedCorrection)
-            adjusted[i] += SIMD3(correction.x, correction.y, correction.z)
+            adjusted[i] = projection.backProject(ray.direction, depth: ray.depth + limitedCorrection)
         }
         return matched * 2 >= mesh.count ? adjusted : nil
     }
@@ -503,11 +835,11 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         }
         let baseVertexCount = vertices.count / 3
         var combinedTriangles = triangles
-        forehead?.append(to: &vertices, triangles: &combinedTriangles)
+        forehead.append(to: &vertices, triangles: &combinedTriangles)
         return FaceScan(
             vertices: vertices, triangles: combinedTriangles, depthViews: depthViews,
             baseVertexCount: baseVertexCount, baseTriangleCount: triangles.count / 3,
-            hairlineCenter: forehead?.center
+            hairlineCenter: forehead.center
         )
     }
 
@@ -518,38 +850,50 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         lastSample = nil
         frameCount = 0
         frameSum.removeAll(keepingCapacity: true)
+        publishPoseGuide(target: idlePoseTarget, progress: 0)
     }
 
     private func resetCollection() {
         clearSamples()
         meshes.removeAll()
         poses.removeAll()
-        forehead = nil
-        completed = 0
+        forehead.reset()
         frontAngle = .zero
         frontDistance = nil
         depthViews = 0
         anchorID = nil
         lastForeheadAttempt = nil
         foreheadCaptureBegan = nil
+        lastMultiForeheadSample = nil
+        let target = idlePoseTarget
+        let flags = Self.initialPoseFlags
+        lastPublishedPoseTarget = target
+        lastPublishedHoldProgress = 0
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.completed = 0
+            self.poseCompletedFlags = flags
+            self.currentPoseTarget = target
+            self.holdProgress = 0
+        }
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        if result == nil {
+        if !isFinished {
             resetCollection()
             lastDepth = nil
-            setStatus(foreheadOnly ? "相机会话已中断，将继续补扫额头。" : "相机会话已中断，将从正面重新采集。")
+            publishStatus(foreheadOnly ? "相机会话已中断，将继续补扫额头。" : "相机会话已中断，将从正面重新采集。")
         }
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
-        if result == nil { start(session) }
+        if !isFinished { start(session) }
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
-        if result == nil {
+        if !isFinished {
             resetCollection()
-            setStatus("相机启动失败，请取消后重试。")
+            publishStatus("相机启动失败，请取消后重试。")
         }
     }
 }

@@ -81,6 +81,48 @@ private struct ExportFile: Identifiable {
     var id: URL { url }
 }
 
+private struct HistoryStore {
+    static let maxBytes = 8 * 1024 * 1024
+
+    private static var fileURL: URL? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return support
+            .appendingPathComponent("HairX", isDirectory: true)
+            .appendingPathComponent("history.json", isDirectory: false)
+    }
+
+    static func load() -> String? {
+        guard let url = fileURL,
+              let data = try? Data(contentsOf: url),
+              data.count <= maxBytes,
+              (try? JSONSerialization.jsonObject(with: data)) != nil,
+              let text = String(data: data, encoding: .utf8)
+        else { return nil }
+        return text
+    }
+
+    @discardableResult
+    static func save(_ text: String) -> Bool {
+        let data = Data(text.utf8)
+        guard data.count <= maxBytes,
+              (try? JSONSerialization.jsonObject(with: data)) != nil,
+              let url = fileURL
+        else { return false }
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
 private struct ShareReport: UIViewControllerRepresentable {
     let url: URL
 
@@ -145,6 +187,17 @@ struct OfflineWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             pageLoaded = true
             deliverScan(to: webView)
+            deliverHistory(to: webView)
+        }
+
+        func deliverHistory(to webView: WKWebView) {
+            guard pageLoaded, let historyJson = HistoryStore.load() else { return }
+            webView.callAsyncJavaScript(
+                "globalThis.receiveNativeHistory?.(historyJson)",
+                arguments: ["historyJson": historyJson],
+                in: nil,
+                in: .page
+            ) { _ in }
         }
 
         func deliverScan(to webView: WKWebView) {
@@ -184,12 +237,20 @@ struct OfflineWebView: UIViewRepresentable {
                 parent.onCapture(value["action"] == "forehead")
                 return
             }
-            guard let text = value["text"], text.utf8.count <= 8 * 1024 * 1024 else { return }
+            if value["action"] == "loadHistory" {
+                if let webView = message.webView {
+                    deliverHistory(to: webView)
+                }
+                return
+            }
+            guard let text = value["text"], text.utf8.count <= HistoryStore.maxBytes else { return }
             switch value["action"] {
             case "copy":
                 UIPasteboard.general.string = text
             case "share":
                 parent.onExport(text)
+            case "saveHistory":
+                HistoryStore.save(text)
             default:
                 break
             }

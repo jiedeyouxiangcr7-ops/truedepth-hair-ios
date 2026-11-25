@@ -37,9 +37,23 @@ process.stdout.write(JSON.stringify({
 
 def payloads(report):
     basic = {k: p for k, p in POINTS.items() if not k.startswith("forehead")}
+    sharp = {
+        **POINTS,
+        "jaw_l": [0.070, -0.062, -0.018],
+        "jaw_r": [-0.070, -0.062, -0.018],
+        "forehead_top": [0.0, 0.108, -0.045],
+    }
+    soft = {
+        **POINTS,
+        "jaw_l": [0.052, -0.052, 0.008],
+        "jaw_r": [-0.052, -0.052, 0.008],
+        "forehead_top": [0.0, 0.108, 0.018],
+    }
     scans = [
         {"mode": "mesh", "unit": "m", "points": POINTS},
         {"mode": "mesh", "unit": "m", "points": basic},
+        {"mode": "mesh", "unit": "m", "points": sharp},
+        {"mode": "mesh", "unit": "m", "points": soft},
         {"mode": "mesh", "unit": "cm", "points": {k: [x * 100 for x in p] for k, p in POINTS.items()}},
         {"mode": "photo", "unit": "px", "points": {k: [x * 1000, y * -1000] for k, (x, y, _) in POINTS.items()}},
     ]

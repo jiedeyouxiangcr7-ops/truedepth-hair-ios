@@ -151,7 +151,44 @@ const briefLabels = {
 const factorLabels = {
   top: "脸长与顶部", forehead: "额宽与前额覆盖", jaw: "下颌附近体积", face_shape: "脸型",
   length: "长度", texture: "发质", density: "发量", maintenance: "打理", fringe: "刘海", sides: "两侧",
+  depth_balance: "三维立体轮廓",
 };
+
+const sketchPaths = {
+  buzz: "M22 28 C22 15 42 15 42 28 C42 22 22 22 22 28 Z",
+  crop: "M20 29 C20 14 44 14 44 29 L41 26 L37 28 L33 25 L29 28 L25 26 Z",
+  spiky: "M20 29 L23 18 L27 22 L32 12 L37 22 L41 18 L44 29 C40 24 24 24 20 29 Z",
+  side_part: "M20 30 C19 15 44 13 44 29 C40 23 31 20 24 25 L20 30 Z M26 17 L28 24",
+  quiff: "M21 29 C19 16 27 10 38 13 C44 15 45 22 43 29 C38 23 26 23 21 29 Z",
+  slick_back: "M21 29 C21 15 35 12 43 18 C45 21 44 26 43 29 C39 21 25 21 21 29 Z",
+  curtain: "M19 34 C19 14 45 14 45 34 L41 34 C41 25 36 22 32 27 C28 22 23 25 23 34 Z",
+  wolf: "M18 39 C18 14 46 14 46 39 L43 44 L40 37 C40 26 36 23 32 26 C28 23 24 26 24 37 L21 44 Z",
+  curly: "M20 30 C17 24 20 16 26 15 C29 11 36 11 39 15 C45 16 47 24 44 30 C40 24 24 24 20 30 Z",
+  long_layers: "M18 44 C18 14 46 14 46 44 L41 44 C41 30 38 24 32 26 C26 24 23 30 23 44 Z",
+};
+
+function renderSketch(key) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("class", "style-sketch");
+  svg.setAttribute("aria-hidden", "true");
+  const head = document.createElementNS(ns, "path");
+  head.setAttribute("d", "M22 29 C22 44 26 52 32 52 C38 52 42 44 42 29");
+  head.setAttribute("fill", "none");
+  head.setAttribute("stroke", "#60756e");
+  head.setAttribute("stroke-width", "2.2");
+  head.setAttribute("stroke-linecap", "round");
+  const hair = document.createElementNS(ns, "path");
+  hair.setAttribute("d", sketchPaths[key] || sketchPaths.side_part);
+  hair.setAttribute("fill", "#076452");
+  hair.setAttribute("fill-opacity", "0.85");
+  hair.setAttribute("stroke", "#076452");
+  hair.setAttribute("stroke-width", "1.6");
+  hair.setAttribute("stroke-linejoin", "round");
+  svg.append(head, hair);
+  return svg;
+}
 
 function renderBrief(style, expanded) {
   const details = node("details", "");

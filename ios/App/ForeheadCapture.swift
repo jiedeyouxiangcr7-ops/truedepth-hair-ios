@@ -67,15 +67,23 @@ struct ForeheadCapture {
         guard zip(border.dropLast(), border.dropFirst()).allSatisfy({ pair in pair.0.x < pair.1.x }),
               let middle = border.dropFirst(6).first, middle.y > mesh[36].y else { return nil }
 
-        let camera = Projection(frame: frame, face: face)
+        let camera = CameraProjection(frame: frame, face: face)
         let scan = Self.sampleForehead(frame: frame, camera: camera, border: border)
         rows = scan.rows
         boundaries = scan.boundaries
     }
 
     func append(to vertices: inout [Float], triangles: inout [Int], offset: SIMD3<Float> = .zero) {
+        append(to: &vertices, triangles: &triangles, offset: offset, topShift: .zero)
+    }
+
+    fileprivate func append(
+        to vertices: inout [Float], triangles: inout [Int],
+        offset: SIMD3<Float>, topShift: SIMD3<Float>
+    ) {
         let cells = patchCells
         guard !cells.isEmpty else { return }
+        let maxRow = max(1, cells.map(\.row).max() ?? 1)
         var indices: [Int: Int] = [:]
 
         func index(_ row: Int, _ column: Int) -> Int {
@@ -84,7 +92,8 @@ struct ForeheadCapture {
             if let index = indices[key] { return index }
             let index = vertices.count / 3
             if let point = rows[row][column] {
-                let aligned = point + offset
+                let blend = Float(row) / Float(maxRow)
+                let aligned = point + offset + topShift * blend
                 vertices.append(contentsOf: [aligned.x, aligned.y, aligned.z])
             }
             indices[key] = index
@@ -99,8 +108,34 @@ struct ForeheadCapture {
         }
     }
 
+    private static func robustAverage(_ samples: [SIMD3<Float>]) -> SIMD3<Float>? {
+        switch samples.count {
+        case 0:
+            return nil
+        case 1:
+            return samples[0]
+        case 2:
+            return (samples[0] + samples[1]) * 0.5
+        case 3:
+            let a = samples[0], b = samples[1], c = samples[2]
+            let lo = simd_min(a, simd_min(b, c))
+            let hi = simd_max(a, simd_max(b, c))
+            return a + b + c - lo - hi
+        default:
+            var sum = SIMD3<Float>.zero
+            var lo = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
+            var hi = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+            for s in samples {
+                sum += s
+                lo = simd_min(lo, s)
+                hi = simd_max(hi, s)
+            }
+            return (sum - lo - hi) / Float(samples.count - 2)
+        }
+    }
+
     private static func sampleForehead(
-        frame: ARFrame, camera: Projection, border: [SIMD3<Float>]
+        frame: ARFrame, camera: CameraProjection, border: [SIMD3<Float>]
     ) -> (rows: [[SIMD3<Float>?]], boundaries: [SIMD3<Float>?]) {
         let base = border.map(Optional.some)
         let empty = ([base], Array<SIMD3<Float>?>(repeating: nil, count: border.count))
@@ -125,24 +160,34 @@ struct ForeheadCapture {
         let map = baseAddress.assumingMemoryBound(to: Float.self)
         let stride = CVPixelBufferGetBytesPerRow(depthMap) / MemoryLayout<Float>.stride
         let scale = SIMD2(Float(width), Float(height)) / camera.resolution
-        func observe(_ seed: SIMD3<Float>) -> (point: SIMD3<Float>, color: SIMD3<Float>)? {
-            guard let ray = camera.project(seed),
-                  let appearance = color.at(ray.pixel, resolution: camera.resolution) else { return nil }
+
+        func depthMetrics(
+            at seed: SIMD3<Float>
+        ) -> (ray: (pixel: SIMD2<Float>, direction: SIMD2<Float>, depth: Float), measured: Float, roughness: Float)? {
+            guard let ray = camera.project(seed) else { return nil }
             let pixel = ray.pixel * scale
             guard pixel.x >= 0, pixel.x < Float(width - 1), pixel.y >= 0, pixel.y < Float(height - 1) else { return nil }
             let x = Int(pixel.x), y = Int(pixel.y)
             let offset = y * stride + x
             let a = map[offset], b = map[offset + 1]
             let c = map[offset + stride], d = map[offset + stride + 1]
-            guard [a, b, c, d].allSatisfy({ $0.isFinite && $0 > 0.15 && abs($0 - ray.depth) < 0.015 }) else { return nil }
+            guard a.isFinite, b.isFinite, c.isFinite, d.isFinite,
+                  a > 0.15, b > 0.15, c > 0.15, d > 0.15 else { return nil }
             let lo = min(min(a, b), min(c, d))
             let hi = max(max(a, b), max(c, d))
-            guard hi - lo < 0.008 else { return nil }
             let fx = pixel.x - Float(x), fy = pixel.y - Float(y)
             let top = a + (b - a) * fx
             let bottom = c + (d - c) * fx
             let measured = top + (bottom - top) * fy
-            return (camera.backProject(ray.direction, depth: measured), appearance)
+            return (ray, measured, hi - lo)
+        }
+
+        func observe(_ seed: SIMD3<Float>) -> (point: SIMD3<Float>, color: SIMD3<Float>, roughness: Float)? {
+            guard let metrics = depthMetrics(at: seed),
+                  abs(metrics.measured - metrics.ray.depth) < 0.015,
+                  metrics.roughness < 0.008,
+                  let appearance = color.at(metrics.ray.pixel, resolution: camera.resolution) else { return nil }
+            return (camera.backProject(metrics.ray.direction, depth: metrics.measured), appearance, metrics.roughness)
         }
 
         func tone(at point: SIMD3<Float>) -> SIMD3<Float>? {
@@ -150,8 +195,8 @@ struct ForeheadCapture {
             return color.at(pixel, resolution: camera.resolution)
         }
 
-        // Calibrate from this person's forehead. The boundary needs sustained contrast,
-        // so a single shadow pixel or a missing depth sample cannot mark the line.
+        // Calibrate from this person's forehead. Hairline detection combines sustained
+        // color contrast with local depth-discontinuity evidence against a running skin model.
         func isHair(_ candidate: SIMD3<Float>, versus skin: SIMD3<Float>) -> Bool {
             let brightness = candidate.x - skin.x
             let chroma = max(abs(candidate.y - skin.y), abs(candidate.z - skin.z))
@@ -159,34 +204,84 @@ struct ForeheadCapture {
                 chroma >= 19 || (abs(brightness) >= 32 && chroma >= 10)
         }
 
+        func isModerateHair(_ candidate: SIMD3<Float>, versus skin: SIMD3<Float>) -> Bool {
+            let brightness = candidate.x - skin.x
+            let chroma = max(abs(candidate.y - skin.y), abs(candidate.z - skin.z))
+            return brightness < -max(14, skin.x * 0.14) ||
+                chroma >= 12 || (abs(brightness) >= 20 && chroma >= 7)
+        }
+
+        func hasDepthDiscontinuity(at probe: SIMD3<Float>, expectedRoughness: Float) -> Bool {
+            guard let metrics = depthMetrics(at: probe) else { return false }
+            let depthOffset = abs(metrics.measured - metrics.ray.depth)
+            let roughnessJump = max(Float(0.0045), expectedRoughness * 2.5)
+            return metrics.roughness >= roughnessJump || depthOffset >= 0.0055
+        }
+
+        let seedOffsets: [SIMD3<Float>] = [
+            SIMD3(0, -0.024, 0.008),
+            SIMD3(0, -0.018, 0.006),
+            SIMD3(0, -0.012, 0.004)
+        ]
+
         let boundaries = border.map { edge -> SIMD3<Float>? in
-            let seed = edge + SIMD3(0, -0.020, 0.007)
-            guard let lower = observe(seed),
-                  simd_distance(lower.point, seed) < 0.010 else { return nil }
+            var seedSamples: [(point: SIMD3<Float>, color: SIMD3<Float>, roughness: Float)] = []
+            for seedOffset in seedOffsets {
+                let seed = edge + seedOffset
+                if let sample = observe(seed), simd_distance(sample.point, seed) < 0.010 {
+                    seedSamples.append(sample)
+                }
+            }
+            guard let firstSeed = seedSamples.first,
+                  let baselineSkin = Self.robustAverage(seedSamples.map(\.color)) else { return nil }
+
+            var runningSkin = baselineSkin
+            var runningRoughness = seedSamples.map(\.roughness).reduce(0, +) / Float(seedSamples.count)
             let step = SIMD3<Float>(0, 0.002, -0.0007)
-            var previous = lower.point
+            var previous = firstSeed.point
             var skinSamples = 1
             for _ in 0..<25 {
                 let probe = previous + step
                 guard let currentTone = tone(at: probe) else { return nil }
-                if isHair(currentTone, versus: lower.color) {
+
+                if isHair(currentTone, versus: runningSkin) {
                     guard skinSamples >= 3 else { return nil }
-                    for offset in [Float(1), Float(2)] {
-                        guard let farther = tone(at: probe + step * offset),
-                              isHair(farther, versus: lower.color) else { return nil }
+                    if let next1 = tone(at: probe + step),
+                       isHair(next1, versus: runningSkin) {
+                        if let next2 = tone(at: probe + step * 2),
+                           isModerateHair(next2, versus: runningSkin) {
+                            return previous
+                        }
+                        if hasDepthDiscontinuity(at: probe, expectedRoughness: runningRoughness) {
+                            return previous
+                        }
                     }
-                    return previous
+                    return nil
                 }
+
+                if skinSamples >= 3,
+                   isModerateHair(currentTone, versus: runningSkin),
+                   hasDepthDiscontinuity(at: probe, expectedRoughness: runningRoughness) {
+                    if let next1 = tone(at: probe + step),
+                       isModerateHair(next1, versus: runningSkin) {
+                        return previous
+                    }
+                }
+
                 guard let sample = observe(probe), simd_distance(sample.point, previous) < 0.008,
                       sample.point.y > previous.y + 0.0008 else { return nil }
                 previous = sample.point
                 skinSamples += 1
+                if !isModerateHair(sample.color, versus: runningSkin) {
+                    runningSkin = runningSkin * 0.80 + sample.color * 0.20
+                    runningRoughness = runningRoughness * 0.80 + sample.roughness * 0.20
+                }
             }
             return nil
         }
 
         // Calibrate each extension column against nearby forehead already on the mesh.
-        let skin = border.map { edge -> SIMD3<Float>? in
+        var skin = border.map { edge -> SIMD3<Float>? in
             let probe = edge + SIMD3(0, -0.007, 0.002)
             guard let sample = observe(probe), simd_distance(sample.point, probe) < 0.010 else { return nil }
             return sample.color
@@ -195,15 +290,16 @@ struct ForeheadCapture {
         for _ in 0..<10 {
             guard let previous = rows.last else { break }
             let next = previous.enumerated().map { column, point -> SIMD3<Float>? in
-                guard let point, let skin = skin[column] else { return nil }
+                guard let point, let referenceSkin = skin[column] else { return nil }
                 let probe = point + SIMD3(0, 0.003, -0.0015)
                 if let boundary = boundaries[column], probe.y > boundary.y + 0.001 { return nil }
                 guard let next = observe(probe),
                       simd_distance(next.point, point) < 0.010,
                       next.point.y - point.y > 0.0012,
-                      abs(next.color.x - skin.x) < 27,
-                      abs(next.color.y - skin.y) < 11,
-                      abs(next.color.z - skin.z) < 12 else { return nil }
+                      abs(next.color.x - referenceSkin.x) < 27,
+                      abs(next.color.y - referenceSkin.y) < 11,
+                      abs(next.color.z - referenceSkin.z) < 12 else { return nil }
+                skin[column] = referenceSkin * 0.82 + next.color * 0.18
                 return next.point
             }
             guard next.contains(where: { $0 != nil }) else { break }
@@ -212,6 +308,62 @@ struct ForeheadCapture {
         return (rows, boundaries)
     }
 
+}
+
+struct ForeheadAccumulator {
+    private static let maxCaptures = 6
+    private var captures: [ForeheadCapture] = []
+
+    init() {}
+
+    mutating func add(_ capture: ForeheadCapture) {
+        guard capture.score > 0 else { return }
+        captures.append(capture)
+        captures.sort { $0.score > $1.score }
+        if captures.count > Self.maxCaptures {
+            captures.removeLast(captures.count - Self.maxCaptures)
+        }
+    }
+
+    var count: Int { captures.count }
+
+    var hasReliableLine: Bool { center != nil }
+
+    var center: SIMD3<Float>? {
+        let centers = captures.compactMap(\.center)
+        guard !centers.isEmpty else { return nil }
+        return SIMD3(
+            Self.median(centers.map(\.x)),
+            Self.median(centers.map(\.y)),
+            Self.median(centers.map(\.z))
+        )
+    }
+
+    func append(to vertices: inout [Float], triangles: inout [Int], offset: SIMD3<Float> = .zero) {
+        guard let best = captures.first else { return }
+        var topShift = SIMD3<Float>.zero
+        if let fusedCenter = center, let bestCenter = best.center {
+            let delta = fusedCenter - bestCenter
+            let length = simd_length(delta)
+            if length.isFinite, length > 0 {
+                topShift = length > 0.012 ? delta * (0.012 / length) : delta
+            }
+        }
+        best.append(to: &vertices, triangles: &triangles, offset: offset, topShift: topShift)
+    }
+
+    mutating func reset() {
+        captures.removeAll()
+    }
+
+    private static func median(_ values: [Float]) -> Float {
+        let sorted = values.sorted()
+        let mid = sorted.count / 2
+        if sorted.count.isMultiple(of: 2) {
+            return (sorted[mid - 1] + sorted[mid]) * 0.5
+        }
+        return sorted[mid]
+    }
 }
 
 private struct SkinPixels {
@@ -230,35 +382,62 @@ private struct SkinPixels {
               format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else { return nil }
         guard let y = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
               let uv = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
+        let w = CVPixelBufferGetWidthOfPlane(buffer, 0)
+        let h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let cw = CVPixelBufferGetWidthOfPlane(buffer, 1)
+        let ch = CVPixelBufferGetHeightOfPlane(buffer, 1)
+        guard w > 0, h > 0, cw > 0, ch > 0 else { return nil }
         luma = UnsafePointer(y.assumingMemoryBound(to: UInt8.self))
         chroma = UnsafePointer(uv.assumingMemoryBound(to: UInt8.self))
-        width = CVPixelBufferGetWidthOfPlane(buffer, 0)
-        height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        width = w
+        height = h
         lumaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-        chromaWidth = CVPixelBufferGetWidthOfPlane(buffer, 1)
-        chromaHeight = CVPixelBufferGetHeightOfPlane(buffer, 1)
+        chromaWidth = cw
+        chromaHeight = ch
         chromaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
     }
 
     func at(_ pixel: SIMD2<Float>, resolution: SIMD2<Float>) -> SIMD3<Float>? {
         let uv = pixel / resolution
         guard uv.x >= 0, uv.x < 1, uv.y >= 0, uv.y < 1 else { return nil }
-        let x = min(width - 1, Int(uv.x * Float(width)))
-        let y = min(height - 1, Int(uv.y * Float(height)))
-        let cx = min(chromaWidth - 1, Int(uv.x * Float(chromaWidth)))
-        let cy = min(chromaHeight - 1, Int(uv.y * Float(chromaHeight)))
-        let offset = cy * chromaStride + cx * 2
-        return SIMD3(Float(luma[y * lumaStride + x]), Float(chroma[offset]), Float(chroma[offset + 1]))
+        let x = min(width - 1, max(0, Int(uv.x * Float(width))))
+        let y = min(height - 1, max(0, Int(uv.y * Float(height))))
+        let cx = min(chromaWidth - 1, max(0, Int(uv.x * Float(chromaWidth))))
+        let cy = min(chromaHeight - 1, max(0, Int(uv.y * Float(chromaHeight))))
+
+        var sum = SIMD3<Float>.zero
+        var lo = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
+        var hi = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        for dy in -1...1 {
+            let sy = min(height - 1, max(0, y + dy))
+            let scy = min(chromaHeight - 1, max(0, cy + dy))
+            let yRow = sy * lumaStride
+            let cRow = scy * chromaStride
+            for dx in -1...1 {
+                let sx = min(width - 1, max(0, x + dx))
+                let scx = min(chromaWidth - 1, max(0, cx + dx))
+                let cOffset = cRow + scx * 2
+                let sample = SIMD3<Float>(
+                    Float(luma[yRow + sx]),
+                    Float(chroma[cOffset]),
+                    Float(chroma[cOffset + 1])
+                )
+                sum += sample
+                lo = simd_min(lo, sample)
+                hi = simd_max(hi, sample)
+            }
+        }
+        return (sum - lo - hi) / 7
     }
 }
 
-private struct Projection {
-    let faceToCamera: simd_float4x4
-    let cameraToFace: simd_float4x4
-    let intrinsics: simd_float3x3
+struct CameraProjection {
+    private let faceToCamera: simd_float4x4
+    private let cameraToFace: simd_float4x4
+    private let intrinsics: simd_float3x3
     let resolution: SIMD2<Float>
-    let calibration: AVCameraCalibrationData?
-    let distortion: [Float]
+    private let calibration: AVCameraCalibrationData?
+    private let distortion: [Float]
 
     init(frame: ARFrame, face: ARFaceAnchor) {
         faceToCamera = simd_inverse(frame.camera.transform) * face.transform

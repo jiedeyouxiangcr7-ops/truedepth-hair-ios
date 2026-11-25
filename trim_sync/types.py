@@ -9,6 +9,14 @@ class FaceMeasurements:
 
 
 @dataclass(frozen=True)
+class DepthFeatures:
+    jaw_sharpness: float
+    cheek_prominence: float
+    forehead_slope: float | None
+    face_depth_ratio: float
+
+
+@dataclass(frozen=True)
 class FaceShapeResult:
     label: str
     confidence: float

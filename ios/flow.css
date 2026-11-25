@@ -70,4 +70,25 @@ html:has(.hair-x){background:#fafbfa}
 .hair-recommendations .style-reason{line-height:1.5}
 .hair-recommendations .score-breakdown{display:none}
 .hair-recommendations > .hair-link{margin-top:8px;margin-left:-8px}
+.hair-shape-note{font-size:12px;color:#3f6157;margin-top:2px}
+.hair-depth{margin:16px 0 14px}
+.hair-depth h2{font-size:19px;font-weight:720}
+.hair-depth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.hair-depth-card{background:white;border:1px solid #1b35260c;border-radius:14px;padding:10px 12px;display:grid;gap:2px}
+.hair-depth-card span{font-size:12px;color:var(--hair-secondary)}
+.hair-depth-card strong{font-size:16px;font-weight:700;color:var(--hair-ink)}
+.hair-depth-card small{font-size:11px;color:var(--hair-accent);font-weight:600}
+.style-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.style-sketch{width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#eef5f2;padding:4px}
+.style-head strong{font-size:16px;line-height:1.25}
+.hair-tips{margin:12px 0 4px;padding:12px 14px 12px 28px;border-radius:14px;background:#eaf2ee;color:#2e4841;font-size:13px;line-height:1.55;display:grid;gap:4px}
+.hair-history{margin-top:22px;padding-top:16px;border-top:1px solid #1b352612}
+.hair-history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hair-history-head h2{font-size:16px;font-weight:700;color:#29403a}
+.hair-history ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hair-history li{display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;border:1px solid #1b352610;border-radius:14px;padding:10px 12px}
+.hair-history-open{flex:1;text-align:left;background:none;border:0;padding:0;display:grid;gap:2px;color:inherit;cursor:pointer}
+.hair-history-open strong{font-size:14px;font-weight:680}
+.hair-history-open small{font-size:12px;color:var(--hair-secondary)}
+.hair-history-del{background:none;border:0;color:#8a9490;font-size:13px;padding:6px 8px;border-radius:8px}
 .hair-x[data-hair-screen="tools"] main.container{width:min(100% - 24px,620px)}

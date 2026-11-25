@@ -13,12 +13,105 @@ const OfflineCore = (() => {
   const careNames = {low:"较少", medium:"适中", high:"较多"};
   const clamp = x => Math.max(0, Math.min(1, x));
   const near = (x, target, tolerance) => clamp(1 - Math.abs(x-target)/tolerance);
-  const round = (x, places=2) => Number(x.toFixed(places));
+  const round = (x, places=2) => {
+    const sign = x < 0 ? -1 : 1;
+    const factor = 10 ** places;
+    const scaled = Math.abs(x) * factor;
+    const floored = Math.floor(scaled);
+    const frac = scaled - floored;
+    const rounded = Math.abs(frac - 0.5) < 1e-12
+      ? (floored % 2 === 0 ? floored : floored + 1)
+      : Math.round(scaled);
+    return sign * rounded / factor;
+  };
   const dot = (a,b) => a.reduce((sum,x,i) => sum+x*b[i],0);
   const diff = (a,b) => a.map((x,i) => x-b[i]);
   const norm = x => Math.hypot(...x);
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 
-  function classify({length_to_width:a, forehead_to_cheek:f, jaw_to_cheek:j}) {
+  function extractDepthFeatures(points) {
+    if (!baseKeys.every(key => Array.isArray(points[key]) && points[key].length === 3)) return null;
+    const across = diff(points.cheek_l, points.cheek_r);
+    const cheekWidth = norm(across);
+    if (cheekWidth <= 1e-12) return null;
+    const horizontal = across.map(x => x / cheekWidth);
+
+    const hasForeheadTop = Array.isArray(points.forehead_top) && points.forehead_top.length === 3;
+    const upRaw = diff(hasForeheadTop ? points.forehead_top : points.bridge, points.chin);
+    const offset = dot(upRaw, horizontal);
+    const verticalRaw = upRaw.map((x, i) => x - offset * horizontal[i]);
+    const verticalLen = norm(verticalRaw);
+    if (verticalLen <= 1e-12) return null;
+    const vertical = verticalRaw.map(x => x / verticalLen);
+
+    let forward = cross(horizontal, vertical);
+    const forwardLen = norm(forward);
+    if (forwardLen <= 1e-12) return null;
+    forward = forward.map(x => x / forwardLen);
+
+    const cheekMid = points.cheek_l.map((x, i) => 0.5 * (x + points.cheek_r[i]));
+    if (dot(diff(points.bridge, cheekMid), forward) < 0) {
+      forward = forward.map(x => -x);
+    }
+
+    const toLocal = name => {
+      const delta = diff(points[name], cheekMid);
+      return [
+        dot(delta, horizontal) / cheekWidth,
+        dot(delta, vertical) / cheekWidth,
+        dot(delta, forward) / cheekWidth,
+      ];
+    };
+
+    const turnDegrees = (cheekKey, jawKey) => {
+      const v1 = diff(points[jawKey], points[cheekKey]);
+      const v2 = diff(points.chin, points[jawKey]);
+      const n1 = norm(v1), n2 = norm(v2);
+      if (n1 <= 1e-12 || n2 <= 1e-12) return 0;
+      const cosTheta = Math.max(-1, Math.min(1, dot(v1, v2) / (n1 * n2)));
+      return Math.acos(cosTheta) * (180 / Math.PI);
+    };
+
+    const jawL = toLocal("jaw_l");
+    const jawR = toLocal("jaw_r");
+    const bridge = toLocal("bridge");
+    const chin = toLocal("chin");
+
+    const avgTurn = 0.5 * (turnDegrees("cheek_l", "jaw_l") + turnDegrees("cheek_r", "jaw_r"));
+    const angleScore = clamp((avgTurn - 20) / 55);
+    const jawZ = 0.5 * (jawL[2] + jawR[2]);
+    const jawSetback = clamp((0.05 - jawZ) / 0.25);
+    const jawSharpness = clamp(0.75 * angleScore + 0.25 * jawSetback);
+
+    const jawXRatio = Math.abs(jawL[0] - jawR[0]);
+    const lateralProm = clamp((1 - jawXRatio) / 0.30);
+    const bridgeChinZ = 0.5 * (bridge[2] + chin[2]);
+    const forwardProm = clamp((0.18 - bridgeChinZ - jawZ) / 0.30);
+    const cheekProminence = clamp(0.55 * lateralProm + 0.45 * forwardProm);
+
+    let foreheadSlope = null;
+    if (hasForeheadTop) {
+      const foreheadTop = toLocal("forehead_top");
+      const dy = foreheadTop[1] - bridge[1];
+      if (dy > 1e-6) {
+        const dz = bridge[2] - foreheadTop[2];
+        const slopeDeg = Math.atan2(dz, dy) * (180 / Math.PI);
+        foreheadSlope = round(clamp((slopeDeg + 5) / 50), 3);
+      }
+    }
+
+    const cheekJawZ = 0.5 * jawZ;
+    const faceDepthRatio = Math.max(0, bridge[2] - cheekJawZ);
+
+    return {
+      jaw_sharpness: round(jawSharpness, 3),
+      cheek_prominence: round(cheekProminence, 3),
+      forehead_slope: foreheadSlope,
+      face_depth_ratio: round(faceDepthRatio, 3),
+    };
+  }
+
+  function classify({length_to_width:a, forehead_to_cheek:f, jaw_to_cheek:j}, depthFeatures=null) {
     const scores = {
       round:.55*near(a,1.08,.30)+.25*near(j,.90,.20)+.20*near(f,.90,.22),
       square:.45*near(a,1.18,.30)+.35*near(j,.96,.16)+.20*near(f,.91,.22),
@@ -27,6 +120,18 @@ const OfflineCore = (() => {
       diamond:.55*clamp((1-Math.max(f,j))/.25)+.25*near(a,1.35,.32)+.20*near(f,j,.16),
       oval:.55*near(a,1.36,.30)+.25*near(j,.82,.19)+.20*near(f,.88,.20),
     };
+    if (depthFeatures) {
+      if (depthFeatures.jaw_sharpness != null) {
+        const jawDelta = (depthFeatures.jaw_sharpness - 0.5) * 0.16;
+        scores.square = clamp(scores.square + jawDelta);
+        scores.round = clamp(scores.round - 0.75 * jawDelta);
+        scores.oval = clamp(scores.oval - 0.50 * jawDelta);
+      }
+      if (depthFeatures.cheek_prominence != null) {
+        const cheekDelta = (depthFeatures.cheek_prominence - 0.5) * 0.12;
+        scores.diamond = clamp(scores.diamond + cheekDelta);
+      }
+    }
     const [label,runnerUp] = Object.keys(scores).sort((x,y) => scores[y]-scores[x]);
     return {label, name:shapes[label], runnerUp, runnerUpName:shapes[runnerUp],
       ambiguous:scores[label]-scores[runnerUp]<.1,
@@ -55,7 +160,61 @@ const OfflineCore = (() => {
 
   const pick = (data,field,choices) => choices.includes(data[field]) ? data[field] : "any";
 
-  function rank(catalog,shape,front,jaw,inputs) {
+  function depthBalanceScore(style, depthFeatures) {
+    const jawSharpness = depthFeatures.jaw_sharpness;
+    const cheekProminence = depthFeatures.cheek_prominence;
+    const foreheadSlope = depthFeatures.forehead_slope;
+
+    let jawFit;
+    if (jawSharpness >= 0.62) {
+      const sideFit = style.sides !== "short" ? 1.0 : 0.35;
+      const jawTraitFit = 1.0 - Math.abs(0.45 - style.traits.jaw);
+      jawFit = 0.6 * sideFit + 0.4 * jawTraitFit;
+    } else if (jawSharpness <= 0.38) {
+      const sideFit = style.sides === "short" ? 1.0 : (style.sides === "soft" ? 0.65 : 0.35);
+      const topFit = clamp(style.traits.top / 0.70);
+      jawFit = 0.6 * sideFit + 0.4 * topFit;
+    } else {
+      jawFit = 0.75 + 0.25 * (1.0 - Math.abs(0.50 - style.traits.jaw));
+    }
+
+    const cheekFit = cheekProminence >= 0.62
+      ? (style.sides === "soft" ? 1.0 : (style.sides === "keep" ? 0.8 : 0.45))
+      : 0.85;
+
+    let score;
+    if (foreheadSlope != null) {
+      let foreheadFit;
+      if (foreheadSlope >= 0.58) {
+        foreheadFit = style.fringe === "covered" ? 1.0 : (style.fringe === "partial" ? 0.85 : 0.35);
+      } else if (foreheadSlope <= 0.30) {
+        foreheadFit = (style.fringe === "open" || style.fringe === "partial") ? 1.0 : 0.65;
+      } else {
+        foreheadFit = 0.85;
+      }
+      score = 4.0 * jawFit + 2.0 * cheekFit + 2.0 * foreheadFit;
+    } else {
+      score = 5.0 * jawFit + 3.0 * cheekFit;
+    }
+
+    const reasons = [], considerations = [];
+    if (jawSharpness >= 0.62) {
+      if (style.sides !== "short") reasons.push("三维下颌折角较清晰，侧边适度过渡更能平衡轮廓。");
+      else considerations.push("三维下颌折角较清晰，耳周推得过短可能放大方硬感。");
+    } else if (jawSharpness <= 0.38 && style.sides === "short") {
+      reasons.push("三维下颌线条偏柔和，利落短侧边有助于增强立体感。");
+    }
+    if (cheekProminence >= 0.62 && style.sides !== "short") {
+      reasons.push("三维颧骨立体度较高，侧边留出自然衔接更协调。");
+    }
+    if (foreheadSlope != null && foreheadSlope >= 0.58) {
+      if (style.fringe !== "open") reasons.push("三维额头倾角偏大，前额保留纹理或碎刘海更修饰比例。");
+      else considerations.push("三维额头倾角偏大，全露额造型可先请理发师确认发际线衔接。");
+    }
+    return {score: round(score), reasons, considerations};
+  }
+
+  function rank(catalog,shape,front,jaw,inputs,depthFeatures=null) {
     const length=pick(inputs,"length",["short","medium","long"]);
     const texture=pick(inputs,"hairType",["straight","wavy","curly","coily"]);
     const density=pick(inputs,"density",["low","medium","high"]);
@@ -78,6 +237,12 @@ const OfflineCore = (() => {
       const reasons=[], considerations=[];
       if (geometry.top && Math.abs(geometry.top[0]-style.traits.top)<.30) reasons.push("顶部蓬度与脸长比例较匹配。");
       if (Math.abs(geometry.jaw[0]-style.traits.jaw)<.20) reasons.push("下颌附近的发量分布与轮廓较匹配。");
+      if (depthFeatures) {
+        const depth = depthBalanceScore(style, depthFeatures);
+        breakdown.depth_balance = depth.score;
+        reasons.push(...depth.reasons);
+        considerations.push(...depth.considerations);
+      }
       if (shape) {
         const primary=style.face_shapes.includes(shape.label);
         const alternate=shape.automatic?.ambiguous && shape.source==="geometry" && style.face_shapes.includes(shape.automatic.runnerUp);
@@ -108,7 +273,7 @@ const OfflineCore = (() => {
         if (matched) reasons.push("符合你的"+labels[value]+"偏好。");
         else considerations.push("这款偏向"+labels[style[name]]+"。");
       }
-      return {id:style.id,name:style.name,family:style.family,length:style.length,
+      return {id:style.id,name:style.name,family:style.family,sketch:style.sketch || style.family,length:style.length,
         reason:style.description+reasons.join(""),score:round(Object.values(breakdown).reduce((a,b)=>a+b,0)),
         breakdown,maintenance:careNames[style.maintenance],brief:style.brief,considerations};
     });
@@ -138,13 +303,14 @@ const OfflineCore = (() => {
       .map(([a,b])=>norm(diff(points[a],points[b]))*scale);
     if (Math.min(cheek,jaw,height)<=1e-6) throw new Error("有一组标记重合，请重新选点。");
     const ratios={height:height/cheek,jaw:jaw/cheek};
+    const depthFeatures=mesh ? extractDepthFeatures(points) : null;
     let frontDimensions=null,frontRatios=null,automatic=null;
     if (extraKeys.every(key=>key in points)) {
       frontDimensions=frontMeasurements(points,scale);
       const front=frontDimensions;
       frontRatios={length_to_width:front.length/front.cheek,
         forehead_to_cheek:front.forehead/front.cheek,jaw_to_cheek:front.jaw/front.cheek};
-      automatic=classify(frontRatios);
+      automatic=classify(frontRatios,depthFeatures);
     }
     const override=payload.shapeOverride ?? "auto";
     if (override!=="auto" && !Object.hasOwn(shapes,override)) throw new Error("手动脸型无效。");
@@ -155,8 +321,8 @@ const OfflineCore = (() => {
     if (payload.density==="low") tips.push("发量偏少时可保留发尾厚度，避免过度打薄。");
     if (payload.care==="low") tips.push("打理时间有限时，可按自然发流选长度和层次。");
     return {mode,inputUnit:unit,unit:mesh ? "mm" : "px",dimensions:{cheek,jaw,height},ratios,
-      engine:faceShape ? "trimsync" : "basic",recommendationVersion:1,frontDimensions,frontRatios,faceShape,
-      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload),tips};
+      engine:faceShape ? "trimsync" : "basic",recommendationVersion:1,frontDimensions,frontRatios,depthFeatures,faceShape,
+      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload,depthFeatures),tips};
   }
 
   const types = {

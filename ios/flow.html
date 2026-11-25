@@ -8,8 +8,15 @@
     <div class="hair-model hair-home-model"><canvas id="hair-hero" aria-hidden="true"></canvas></div>
     <div class="hair-actions">
       <button id="hair-start" class="primary hair-primary" type="button">开始测量 <span aria-hidden="true">›</span></button>
-      <p class="hair-caption">面部数据在 iPhone 上处理</p>
+      <p class="hair-caption">面部数据在 iPhone 本机处理 · 男士发型推荐</p>
     </div>
+    <section id="hair-history-section" class="hair-history" aria-labelledby="hair-history-title" hidden>
+      <div class="hair-history-head">
+        <h2 id="hair-history-title">历史记录</h2>
+        <button id="hair-clear-history" class="hair-link" type="button">清空</button>
+      </div>
+      <ul id="hair-history-list"></ul>
+    </section>
   </section>
   <nav id="hair-nav" class="hair-container hair-nav" aria-label="页面导航" hidden>
     <button id="hair-back" class="hair-link" type="button"><span aria-hidden="true">‹</span> <span id="hair-back-title">返回</span></button>
@@ -26,22 +33,28 @@
     <h1 id="hair-results-title">测量结果</h1>
     <p class="hair-subtitle">本次测量</p>
     <section class="hair-summary" aria-label="脸型参考">
-      <div><small>脸型参考</small><strong id="hair-shape"></strong></div>
+      <div><small>脸型参考</small><strong id="hair-shape"></strong><span id="hair-shape-note" class="hair-shape-note" hidden></span></div>
     </section>
     <div id="hair-metrics" class="hair-metrics"></div>
     <section class="hair-ratios" aria-labelledby="hair-ratios-title">
       <h2 id="hair-ratios-title">面部比例</h2>
       <div id="hair-ratio-values" class="hair-ratio-values"></div>
     </section>
+    <section id="hair-depth-section" class="hair-depth" aria-labelledby="hair-depth-title" hidden>
+      <h2 id="hair-depth-title">三维立体特征</h2>
+      <div id="hair-depth-values" class="hair-depth-grid"></div>
+    </section>
     <section id="hair-preferences" class="hair-preferences" aria-labelledby="hair-preferences-title">
       <h2 id="hair-preferences-title">你的发质与发型偏好</h2>
-      <p class="hair-subtitle">可选。可以填发质、想留的长度，也可以直接生成。</p>
+      <p class="hair-subtitle">可选。可以填发质、想留的长度和两侧渐变偏好，也可以直接生成。</p>
     </section>
     <button id="hair-generate" class="primary hair-primary" type="button">生成发型报告 <span aria-hidden="true">›</span></button>
     <p id="hair-report-error" class="hair-subtitle" role="status" hidden>暂时无法生成发型报告，请重试。</p>
     <section id="hair-report" class="hair-recommendations" aria-labelledby="hair-styles-title" hidden>
-      <h2 id="hair-styles-title" tabindex="-1">发型报告</h2>
+      <h2 id="hair-styles-title" tabindex="-1">男士发型推荐</h2>
+      <p id="hair-style-margin" class="hair-subtitle" hidden></p>
       <ol id="hair-styles"></ol>
+      <ul id="hair-tips" class="hair-tips" hidden></ul>
       <button id="hair-export" class="hair-link" type="button">导出报告</button>
     </section>
   </section>
