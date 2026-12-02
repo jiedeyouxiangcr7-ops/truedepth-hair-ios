@@ -47,9 +47,12 @@ let selected = 0;
 let pointer = null;
 let panMode = false;
 let current = null;
+let latestMeshBuffer = null;
 let samples = [];
 let sourceRequest = 0;
 let analysisRequest = 0;
+const activeOverlayPointers = new Map();
+let lastOverlayPinchDist = 0;
 
 function status(message, error = false) {
   byId("status").textContent = message;
@@ -338,6 +341,7 @@ async function loadMesh(file) {
     }
     if (requestId !== sourceRequest) return;
     const stats = viewer.load(buffer);
+    latestMeshBuffer = buffer;
     setSource("mesh", file?.name ?? "合成示例", stats.vertices.toLocaleString() + " 顶点 · " +
       stats.faces.toLocaleString() + " 三角面", !file);
   } catch (error) {
@@ -372,6 +376,7 @@ if (native && offline) {
     try {
       const {buffer, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
       const stats = viewer.load(buffer);
+      latestMeshBuffer = buffer;
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
         ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
@@ -411,6 +416,7 @@ async function loadPhoto(file) {
     await image.decode();
     if (requestId !== sourceRequest) return;
     photo = image;
+    latestMeshBuffer = null;
     setSource("photo", file.name, photo.width + " × " + photo.height + " px");
   } catch {
     if (requestId === sourceRequest) status("无法打开这张照片。若为 HEIC，请转换成 JPEG 或 PNG。", true);
@@ -431,11 +437,30 @@ function pick(event) {
 }
 
 overlay.addEventListener("pointerdown", event => {
-  if (!mode || event.button !== 0 || pointer) return;
-  overlay.setPointerCapture(event.pointerId);
-  pointer = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false};
+  if (!mode) return;
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+  try { overlay.setPointerCapture(event.pointerId); } catch {}
+  activeOverlayPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  if (activeOverlayPointers.size === 1) {
+    pointer = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false};
+  } else if (activeOverlayPointers.size === 2) {
+    pointer = null;
+    const [a, b] = [...activeOverlayPointers.values()];
+    lastOverlayPinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+  }
 });
 overlay.addEventListener("pointermove", event => {
+  if (!activeOverlayPointers.has(event.pointerId)) return;
+  activeOverlayPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  if (activeOverlayPointers.size >= 2 && mode === "mesh") {
+    const [a, b] = [...activeOverlayPointers.values()];
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    if (lastOverlayPinchDist > 0 && dist > 0) {
+      zoomBy(dist / lastOverlayPinchDist);
+    }
+    lastOverlayPinchDist = dist;
+    return;
+  }
   if (pointer?.id !== event.pointerId) return;
   const dx = event.clientX - pointer.x;
   const dy = event.clientY - pointer.y;
@@ -446,8 +471,16 @@ overlay.addEventListener("pointermove", event => {
     draw();
   }
 });
-overlay.addEventListener("lostpointercapture", () => { pointer = null; });
+function clearOverlayPointer(event) {
+  activeOverlayPointers.delete(event.pointerId);
+  if (activeOverlayPointers.size < 2) lastOverlayPinchDist = 0;
+}
+overlay.addEventListener("lostpointercapture", event => {
+  clearOverlayPointer(event);
+  pointer = null;
+});
 overlay.addEventListener("pointerup", event => {
+  clearOverlayPointer(event);
   if (pointer?.id !== event.pointerId) return;
   const {moved} = pointer;
   pointer = null;
@@ -653,7 +686,7 @@ byId("clear-compare").addEventListener("click", () => { samples = []; updateComp
 byId("export-report").addEventListener("click", exportReport);
 
 new ResizeObserver(() => {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const width = Math.max(1, Math.round(dpr * overlay.clientWidth));
   const height = Math.max(1, Math.round(dpr * overlay.clientHeight));
   for (const canvas of [overlay, viewer.canvas]) {
@@ -663,7 +696,7 @@ new ResizeObserver(() => {
   draw();
 }).observe(byId("stage"));
 
-if (native && offline && typeof createHairFlow === "function") {
+if ((native || globalThis.location?.search?.includes("flow=1") || globalThis.__HAIR_FLOW__) && offline && typeof createHairFlow === "function") {
   hairFlow = createHairFlow(() => byId("scan-face").click());
 }
 updateMarks();

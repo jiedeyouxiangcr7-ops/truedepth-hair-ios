@@ -13,9 +13,62 @@ html:has(.hair-x){background:#fafbfa}
 .hair-subtitle{color:var(--hair-secondary);font-size:15px;line-height:1.55;margin-top:8px}
 .hair-x button.hair-link{background:none;border:0;color:var(--hair-accent);font-weight:650;font-size:15px;border-radius:8px;padding:8px;min-height:44px}
 .hair-x button.hair-link:hover{background:#e5eeea}
-.hair-nav{min-height:44px;display:flex;align-items:center;padding:3px 0 5px}
-.hair-nav button{margin-left:-8px}
-.hair-nav button span:first-child{font-size:23px;font-weight:400;vertical-align:-1px;line-height:0;margin-right:2px}
+.hair-nav{min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:3px 0 5px;gap:8px}
+.hair-nav #hair-back{margin-left:-8px}
+.hair-nav #hair-back span:first-child{font-size:23px;font-weight:400;vertical-align:-1px;line-height:0;margin-right:2px}
+.hair-home-actions{display:flex;align-items:center;gap:4px}
+.hair-pill-btn{display:inline-flex;align-items:center;gap:6px;background:#e8f1ed;color:#076452;border:1px solid #c9dfd6;border-radius:999px;padding:6px 12px;min-height:36px;font-size:13px;font-weight:660}
+.hair-pill-btn:hover{background:#dceae4}
+.hair-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#076452;color:#fff;font-size:11px;font-weight:700;line-height:1}
+.hair-history-view{padding:8px 0 32px}
+.hair-history-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.hair-danger-btn{background:#fff;border:1px solid #e2c5be;color:#a13a25;border-radius:10px;padding:6px 12px;min-height:38px;font-size:13px;font-weight:650;white-space:nowrap}
+.hair-danger-btn.confirming{background:#a13a25;border-color:#a13a25;color:#fff}
+.hair-history-empty{background:#fff;border:1px solid #1b352610;border-radius:22px;padding:28px 20px;text-align:center;display:grid;gap:10px;justify-items:center;margin-top:8px}
+.hair-history-empty-icon{width:52px;height:52px;border-radius:16px;background:#e9f2ee;color:#076452;display:grid;place-content:center;font-size:24px}
+.hair-history-empty strong{font-size:18px;font-weight:700}
+.hair-history-empty .hair-primary{margin-top:8px}
+.hair-history-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.hair-history-card{background:#fff;border:1px solid #1b352612;border-radius:18px;padding:14px 15px;display:grid;gap:10px;box-shadow:0 2px 10px #152b2208}
+.hair-history-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hair-history-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hair-tag{display:inline-flex;align-items:center;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:660;background:#eef5f2;color:#27443b}
+.hair-tag.is-3d{background:#076452;color:#fff}
+.hair-history-date{font-size:12px;color:var(--hair-secondary);font-variant-numeric:tabular-nums}
+.hair-history-dims{font-size:13px;color:#41524c;font-variant-numeric:tabular-nums}
+.hair-history-styles{display:flex;flex-wrap:wrap;gap:6px}
+.hair-history-style-chip{font-size:12px;background:#f4f7f5;border:1px solid #dce6e1;border-radius:8px;padding:3px 8px;color:#23352f}
+.hair-history-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #1b35260d;padding-top:9px}
+.hair-history-open{flex:1;text-align:left;background:none;border:0;padding:4px 0;color:#076452;font-size:14px;font-weight:700;cursor:pointer;min-height:36px}
+.hair-history-del{background:#f7f8f7;border:1px solid #dfe5e2;color:#66706c;font-size:12px;padding:6px 11px;border-radius:9px;min-height:34px}
+.hair-studio{margin:12px 0 14px;display:grid;gap:10px}
+.hair-studio-stage{position:relative;height:clamp(290px,46dvh,420px);background:radial-gradient(ellipse at 50% 42%,#e1eee7,#eef3f0 74%)}
+.hair-studio-stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.hair-studio-badge{position:absolute;top:12px;left:12px;background:#ffffffe8;color:#1b362e;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:680;pointer-events:none;box-shadow:0 2px 8px #00000010}
+.hair-studio-toggle{position:absolute;top:10px;right:10px;background:#172b29e0;color:#fff;border:0;border-radius:999px;padding:6px 12px;min-height:34px;font-size:12px;font-weight:650;backdrop-filter:blur(6px)}
+.hair-studio-toggle[aria-pressed="false"]{background:#ffffffeb;color:#076452;border:1px solid #b8d3c8}
+.hair-studio-hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#ffffffd6;color:#4a5e56;border-radius:999px;padding:3px 10px;font-size:11px;white-space:nowrap;pointer-events:none}
+.hair-studio-styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hair-studio-style-btn{background:#fff;border:1px solid #d2dfd8;border-radius:12px;padding:8px 7px;min-height:42px;font-size:12px;font-weight:650;color:#273b35;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hair-studio-style-btn.is-active{background:#076452;border-color:#076452;color:#fff}
+.hair-studio-bar{display:grid;gap:8px}
+.hair-studio-angles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.hair-chip{background:#e9f2ee;border:1px solid transparent;color:#2c4a40;border-radius:10px;padding:6px 4px;min-height:36px;font-size:12px;font-weight:650}
+.hair-chip.is-active{background:#fff;border-color:#076452;color:#076452}
+.hair-studio-appearance{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hair-segmented{display:inline-flex;background:#e7efeb;border-radius:10px;padding:3px;gap:2px}
+.hair-seg{background:transparent;border:0;border-radius:8px;padding:5px 10px;min-height:32px;font-size:12px;font-weight:650;color:#445e55}
+.hair-seg.is-active{background:#fff;color:#076452;box-shadow:0 1px 3px #00000012}
+.hair-color-dots{display:flex;align-items:center;gap:8px}
+.hair-dot{width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #c3d0ca}
+.hair-dot[data-color="black"]{background:#191a1f}
+.hair-dot[data-color="espresso"]{background:#42291c}
+.hair-dot[data-color="ash"]{background:#595451}
+.hair-dot.is-active{box-shadow:0 0 0 2px #076452}
+.hair-recommendations li.is-trying{border-color:#076452;box-shadow:0 0 0 1.5px #07645226}
+.hair-style-try-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.hair-try-inline{background:#eef5f2;border:1px solid #cde0d8;color:#076452;border-radius:9px;padding:5px 10px;min-height:32px;font-size:12px;font-weight:680}
+.hair-saved-hint{margin-top:10px;font-size:12px;color:#076452;font-weight:620}
 .hair-model,.hair-x[data-hair-screen="review"] .stage{background:radial-gradient(ellipse at 48% 45%,#e3efe9,#f0f5f2 74%);border-radius:25px;box-shadow:inset 0 0 0 1px #3157490c;overflow:hidden}
 .hair-home-model{margin-top:clamp(14px,3vh,24px);height:clamp(180px,44dvh,384px)}
 .hair-home-model canvas{display:block;width:100%;height:100%}
@@ -82,13 +135,4 @@ html:has(.hair-x){background:#fafbfa}
 .style-sketch{width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#eef5f2;padding:4px}
 .style-head strong{font-size:16px;line-height:1.25}
 .hair-tips{margin:12px 0 4px;padding:12px 14px 12px 28px;border-radius:14px;background:#eaf2ee;color:#2e4841;font-size:13px;line-height:1.55;display:grid;gap:4px}
-.hair-history{margin-top:22px;padding-top:16px;border-top:1px solid #1b352612}
-.hair-history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.hair-history-head h2{font-size:16px;font-weight:700;color:#29403a}
-.hair-history ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.hair-history li{display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;border:1px solid #1b352610;border-radius:14px;padding:10px 12px}
-.hair-history-open{flex:1;text-align:left;background:none;border:0;padding:0;display:grid;gap:2px;color:inherit;cursor:pointer}
-.hair-history-open strong{font-size:14px;font-weight:680}
-.hair-history-open small{font-size:12px;color:var(--hair-secondary)}
-.hair-history-del{background:none;border:0;color:#8a9490;font-size:13px;padding:6px 8px;border-radius:8px}
 .hair-x[data-hair-screen="tools"] main.container{width:min(100% - 24px,620px)}
