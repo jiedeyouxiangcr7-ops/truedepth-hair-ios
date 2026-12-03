@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-private let offlineBackground = UIColor(red: 250/255, green: 251/255, blue: 250/255, alpha: 1)
+private let offlineBackground = UIColor(red: 245/255, green: 245/255, blue: 247/255, alpha: 1)
 
 @main
 struct TrueDepthHairApp: App {
@@ -123,6 +123,83 @@ private struct HistoryStore {
     }
 }
 
+private struct AccountStore {
+    static let maxBytes = 64 * 1024
+
+    private static var fileURL: URL? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return support
+            .appendingPathComponent("HairX", isDirectory: true)
+            .appendingPathComponent("account.json", isDirectory: false)
+    }
+
+    static func load() -> String? {
+        guard let url = fileURL,
+              let data = try? Data(contentsOf: url),
+              data.count <= maxBytes,
+              (try? JSONSerialization.jsonObject(with: data)) is [String: Any],
+              let text = String(data: data, encoding: .utf8)
+        else { return nil }
+        return text
+    }
+
+    @discardableResult
+    static func save(_ text: String) -> Bool {
+        let data = Data(text.utf8)
+        guard data.count <= maxBytes,
+              (try? JSONSerialization.jsonObject(with: data)) is [String: Any],
+              let url = fileURL
+        else { return false }
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func clear() {
+        guard let url = fileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
+private enum HapticEngine {
+    @MainActor
+    static func trigger(_ style: String) {
+        switch style {
+        case "light":
+            let gen = UIImpactFeedbackGenerator(style: .light)
+            gen.prepare()
+            gen.impactOccurred()
+        case "medium":
+            let gen = UIImpactFeedbackGenerator(style: .medium)
+            gen.prepare()
+            gen.impactOccurred()
+        case "selection":
+            let gen = UISelectionFeedbackGenerator()
+            gen.prepare()
+            gen.selectionChanged()
+        case "success":
+            let gen = UINotificationFeedbackGenerator()
+            gen.prepare()
+            gen.notificationOccurred(.success)
+        case "warning":
+            let gen = UINotificationFeedbackGenerator()
+            gen.prepare()
+            gen.notificationOccurred(.warning)
+        default:
+            break
+        }
+    }
+}
+
 private struct ShareReport: UIViewControllerRepresentable {
     let url: URL
 
@@ -188,6 +265,7 @@ struct OfflineWebView: UIViewRepresentable {
             pageLoaded = true
             deliverScan(to: webView)
             deliverHistory(to: webView)
+            deliverAccount(to: webView)
         }
 
         func deliverHistory(to webView: WKWebView) {
@@ -195,6 +273,16 @@ struct OfflineWebView: UIViewRepresentable {
             webView.callAsyncJavaScript(
                 "globalThis.receiveNativeHistory?.(historyJson)",
                 arguments: ["historyJson": historyJson],
+                in: nil,
+                in: .page
+            ) { _ in }
+        }
+
+        func deliverAccount(to webView: WKWebView) {
+            guard pageLoaded, let accountJson = AccountStore.load() else { return }
+            webView.callAsyncJavaScript(
+                "globalThis.receiveNativeAccount?.(accountJson)",
+                arguments: ["accountJson": accountJson],
                 in: nil,
                 in: .page
             ) { _ in }
@@ -243,6 +331,22 @@ struct OfflineWebView: UIViewRepresentable {
                 }
                 return
             }
+            if value["action"] == "loadAccount" {
+                if let webView = message.webView {
+                    deliverAccount(to: webView)
+                }
+                return
+            }
+            if value["action"] == "clearAccount" {
+                AccountStore.clear()
+                return
+            }
+            if value["action"] == "haptic", let style = value["style"] {
+                Task { @MainActor in
+                    HapticEngine.trigger(style)
+                }
+                return
+            }
             guard let text = value["text"], text.utf8.count <= HistoryStore.maxBytes else { return }
             switch value["action"] {
             case "copy":
@@ -251,6 +355,8 @@ struct OfflineWebView: UIViewRepresentable {
                 parent.onExport(text)
             case "saveHistory":
                 HistoryStore.save(text)
+            case "saveAccount":
+                AccountStore.save(text)
             default:
                 break
             }

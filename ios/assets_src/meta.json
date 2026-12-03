@@ -1,0 +1,86 @@
+{
+  "assets": {
+    "short01": {
+      "verts": 3177,
+      "tris": 3678,
+      "hasAlpha": true,
+      "texBytes": 84411,
+      "license": "CC0 (MakeHuman Community)"
+    },
+    "short02": {
+      "verts": 2061,
+      "tris": 3344,
+      "hasAlpha": true,
+      "texBytes": 50121,
+      "license": "CC0 (MakeHuman Community)"
+    },
+    "short03": {
+      "verts": 1071,
+      "tris": 1922,
+      "hasAlpha": true,
+      "texBytes": 49366,
+      "license": "CC0 (MakeHuman Community)"
+    },
+    "short04": {
+      "verts": 991,
+      "tris": 1050,
+      "hasAlpha": true,
+      "texBytes": 67333,
+      "license": "CC0 (MakeHuman Community)"
+    },
+    "mhair02": {
+      "verts": 2541,
+      "tris": 3460,
+      "hasAlpha": true,
+      "texBytes": 92329,
+      "license": "CC0 (culturalibre)"
+    },
+    "hair05": {
+      "verts": 4713,
+      "tris": 4948,
+      "hasAlpha": false,
+      "texBytes": 9264,
+      "license": "CC0 (culturalibre)"
+    },
+    "maxwell": {
+      "verts": 1174,
+      "tris": 1468,
+      "hasAlpha": true,
+      "texBytes": 67683,
+      "license": "CC-BY 4.0 (Elvaerwyn)"
+    },
+    "curtain": {
+      "verts": 3673,
+      "tris": 3571,
+      "hasAlpha": true,
+      "texBytes": 96854,
+      "license": "CC-BY 4.0 (Elvaerwyn)"
+    },
+    "afro": {
+      "verts": 2276,
+      "tris": 2192,
+      "hasAlpha": true,
+      "texBytes": 87283,
+      "license": "CC0 (MakeHuman Community)"
+    },
+    "curly_med": {
+      "verts": 4068,
+      "tris": 6026,
+      "hasAlpha": true,
+      "texBytes": 101219,
+      "license": "CC-BY 4.0 (punkduck)"
+    },
+    "shaggy_wolf": {
+      "verts": 2586,
+      "tris": 3596,
+      "hasAlpha": true,
+      "texBytes": 79050,
+      "license": "CC-BY 4.0 (punkduck)"
+    }
+  },
+  "buzz": {
+    "hasAlpha": false,
+    "tex": "buzz",
+    "license": "CC0 (MakeHuman Community)"
+  }
+}

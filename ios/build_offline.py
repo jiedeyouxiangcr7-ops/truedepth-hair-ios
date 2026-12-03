@@ -17,6 +17,7 @@ def build():
     icon_data = base64.b64encode(icon.read_bytes()).decode("ascii")
     screens = (IOS / "flow.html").read_text(encoding="utf-8").replace("__HAIR_ICON__", "data:image/png;base64," + icon_data)
     core = (IOS / "offline_core.js").read_text(encoding="utf-8")
+    hair3d_assets = (IOS / "hair3d_assets.js").read_text(encoding="utf-8")
     hair3d = (IOS / "hair3d.js").read_text(encoding="utf-8")
     viewer = (ROOT / "viewer.js").read_text(encoding="utf-8").replace("export class MeshView", "class MeshView")
     app = (ROOT / "app.js").read_text(encoding="utf-8").split("\n", 1)[1]
@@ -48,7 +49,15 @@ globalThis.TrueDepthOffline = {{
             raise RuntimeError(f"Expected offline anchor missing: {before}")
         html = html.replace(before, after, 1)
     notice = (ROOT / "trim_sync" / "LICENSE").read_text(encoding="utf-8").strip()
-    scripts = "\n".join((core, hair3d, runtime, viewer, flow, app))
+    assets_notice = (
+        "\n\n3D Assets Attribution:\n"
+        "- MakeHuman base.obj & system hair assets (short01..04, afro01): CC0 (MakeHuman Community, makehumancommunity.org)\n"
+        "- culturalibre hair assets (culturalibre_hair_02, culturalibre_hair_05): CC0\n"
+        "- Elvaerwyn hair assets (elvs_maxwell_hair, elvs_short_daisy_hair): CC-BY 4.0 (Elvaerwyn via MakeHuman Community)\n"
+        "- punkduck hair assets (punkduck_alpha7_curly2, punkduck_alpha7_long2): CC-BY 4.0 (punkduck via MakeHuman Community)"
+    )
+    notice = notice + assets_notice
+    scripts = "\n".join((core, hair3d_assets, hair3d, runtime, viewer, flow, app))
     if "</script" in scripts.lower():
         raise RuntimeError("Embedded scripts contain an unexpected HTML closing tag")
     html = html.replace("</body>", f"{screens}\n<!--\n{notice}\n-->\n<script>\n{scripts}\n</script>\n</body>", 1)
