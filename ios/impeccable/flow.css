@@ -1,0 +1,530 @@
+html:has(.hair-x){background:#f4f2ee}
+.hair-x{
+  --hair-bg:#f4f2ee;
+  --hair-surface:#ffffff;
+  --hair-recessed:#eae6de;
+  --hair-ink:#141517;
+  --hair-secondary:#5c5e62;
+  --hair-tertiary:#84868a;
+  --hair-cta:#141517;
+  --hair-cta-hover:#26282c;
+  --hair-accent:#1e4d45;
+  --hair-accent-soft:rgba(30,77,69,.10);
+  --hair-green:#1f7a4c;
+  --hair-danger:#c9342c;
+  --hair-line:rgba(20,21,23,.09);
+  --teal:var(--hair-accent);
+  --ease-apple:cubic-bezier(.22,1,.36,1);
+  --ease-spring:cubic-bezier(.34,1.35,.64,1);
+  color:var(--hair-ink);
+  background:var(--hair-bg);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC",Inter,system-ui,sans-serif;
+}
+.hair-x *{-webkit-tap-highlight-color:transparent}
+.hair-x .masthead{display:none}
+.hair-container,.hair-x main.container{width:min(100% - 44px,500px);margin-inline:auto}
+.hair-x main.container{padding:0 0 28px}
+.hair-x h1{font-weight:710;font-size:clamp(30px,8vw,37px);line-height:1.18;letter-spacing:-.025em;color:var(--hair-ink)}
+.hair-subtitle{color:var(--hair-secondary);font-size:15px;line-height:1.58;margin-top:8px}
+.hair-ico{width:17px;height:17px;flex-shrink:0;display:block}
+.hair-ico-sm{width:14px;height:14px;flex-shrink:0;display:block}
+
+/* Slower deliberate Apple motion */
+@keyframes hairPushIn{
+  from{opacity:0;transform:translate3d(20px,0,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes hairFadeUp{
+  from{opacity:0;transform:translate3d(0,12px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+.hair-view-enter{animation:hairPushIn .56s var(--ease-apple) both}
+.hair-stagger > *{animation:hairFadeUp .58s var(--ease-apple) both}
+.hair-stagger > *:nth-child(1){animation-delay:0ms}
+.hair-stagger > *:nth-child(2){animation-delay:85ms}
+.hair-stagger > *:nth-child(3){animation-delay:170ms}
+.hair-stagger > *:nth-child(4){animation-delay:255ms}
+.hair-stagger > *:nth-child(5){animation-delay:340ms}
+.hair-stagger > *:nth-child(6){animation-delay:420ms}
+
+.hair-x button,.hair-x .button{
+  transition:transform .36s var(--ease-spring),background-color .26s ease,border-color .26s ease,box-shadow .26s ease,color .22s ease,opacity .22s ease;
+}
+.hair-x button:active:not(:disabled){transform:scale(.965)}
+
+/* Welcome & Home shared Atelier shell */
+.hair-welcome,.hair-home{display:flex;flex-direction:column;min-height:100dvh;padding:16px 0 22px}
+.hair-welcome h1,.hair-home h1{font-size:clamp(31px,8.8vw,40px);margin-top:clamp(14px,3.2vh,26px)}
+.hair-home-brand,.hair-home-brand > span{display:flex;align-items:center;gap:9px}
+.hair-home-brand > span{flex-shrink:0;white-space:nowrap}
+.hair-home-brand{justify-content:space-between;color:var(--hair-ink);font-size:15px;font-weight:670;gap:8px}
+.hair-home-brand img{width:28px;height:28px;border-radius:7px;border:1px solid var(--hair-line)}
+.hair-home-actions,.hair-nav-actions{display:flex;align-items:center;gap:6px;min-width:0}
+
+.hair-spatial-badge{
+  display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;
+  background:var(--hair-surface);border:1px solid var(--hair-line);
+  color:var(--hair-accent);font-size:12px;font-weight:650;white-space:nowrap;
+}
+
+/* Editorial 3D male studio portrait hero (Welcome & Home) */
+@keyframes hairHeroSettle{
+  from{transform:scale(1.045);opacity:.88}
+  to{transform:scale(1);opacity:1}
+}
+.hair-hero-portrait{
+  position:relative;margin-top:clamp(12px,2.4vh,18px);
+  height:clamp(250px,38dvh,350px);
+  border-radius:16px;overflow:hidden;
+  border:1px solid var(--hair-line);
+  background:#e7e2da;
+}
+.hair-hero-img{
+  display:block;width:100%;height:100%;
+  object-fit:cover;object-position:center 16%;
+  animation:hairHeroSettle .9s var(--ease-apple) both;
+}
+.hair-hero-scrim{
+  position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to top,rgba(20,21,23,.58) 0%,rgba(20,21,23,.14) 44%,transparent 100%);
+}
+.hair-hero-caption{
+  position:absolute;left:14px;right:14px;bottom:13px;
+  display:grid;gap:2px;pointer-events:none;color:#fff;
+}
+.hair-hero-caption strong{font-size:14px;font-weight:660;letter-spacing:-.01em}
+.hair-hero-caption span{font-size:12px;color:rgba(255,255,255,.82)}
+.hair-scan-preview{
+  height:clamp(250px,41dvh,370px);
+}
+.hair-scan-corners{
+  position:absolute;inset:14px;pointer-events:none;
+}
+.hair-scan-corners i{
+  position:absolute;width:16px;height:16px;
+  border-color:rgba(255,255,255,.78);border-style:solid;border-width:0;
+}
+.hair-scan-corners i:nth-child(1){top:0;left:0;border-top-width:1.75px;border-left-width:1.75px;border-top-left-radius:4px}
+.hair-scan-corners i:nth-child(2){top:0;right:0;border-top-width:1.75px;border-right-width:1.75px;border-top-right-radius:4px}
+.hair-scan-corners i:nth-child(3){bottom:0;left:0;border-bottom-width:1.75px;border-left-width:1.75px;border-bottom-left-radius:4px}
+.hair-scan-corners i:nth-child(4){bottom:0;right:0;border-bottom-width:1.75px;border-right-width:1.75px;border-bottom-right-radius:4px}
+.hair-stage-pill{
+  position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+  background:rgba(255,255,255,.92);border:1px solid var(--hair-line);border-radius:999px;
+  padding:4px 12px;font-size:12px;font-weight:600;color:var(--hair-ink);
+  white-space:nowrap;pointer-events:none;
+}
+
+/* Hairline-divided specification strip replacing boxy triple cards */
+.hair-spec-strip{
+  margin:14px 0 0;padding:0;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:14px;
+  overflow:hidden;
+}
+.hair-spec-strip > div{
+  padding:11px 10px;display:grid;gap:2px;text-align:center;
+}
+.hair-spec-strip > div + div{border-left:1px solid var(--hair-line)}
+.hair-spec-strip dt{font-size:12px;font-weight:650;color:var(--hair-ink)}
+.hair-spec-strip dd{margin:0;font-size:12px;color:var(--hair-secondary)}
+
+/* Frosted Sticky Navigation */
+.hair-nav{
+  position:sticky;top:0;z-index:20;
+  width:100%;min-height:48px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:4px max(22px,calc((100% - 500px) / 2));
+  background:rgba(244,242,238,.82);
+  backdrop-filter:saturate(160%) blur(18px);
+  -webkit-backdrop-filter:saturate(160%) blur(18px);
+  border-bottom:1px solid var(--hair-line);
+}
+.hair-nav #hair-back{margin-left:-8px;flex-shrink:0}
+.hair-nav-title{
+  font-size:15px;font-weight:660;color:var(--hair-ink);
+  white-space:nowrap;text-align:center;flex:1;min-width:0;
+}
+.hair-x[data-hair-screen="studio"] #hair-nav-auth,
+.hair-x[data-hair-screen="studio"] #hair-nav-history{display:none}
+.hair-x[data-hair-screen="studio"] .hair-nav::after{content:"";width:56px;flex-shrink:0}
+
+/* Atelier Controls & Contrast-Safe Overrides */
+.hair-x button.hair-link,.hair-x button.hair-link:hover:not(:disabled),.hair-x button.hair-link:active:not(:disabled){
+  display:inline-flex;align-items:center;gap:3px;
+  background:transparent;border:0;color:var(--hair-accent);
+  font-weight:640;font-size:15px;border-radius:10px;padding:8px;min-height:44px;
+}
+.hair-x button.hair-link:hover:not(:disabled){background:var(--hair-accent-soft);color:var(--hair-accent)}
+
+.hair-x .hair-pill-btn{
+  display:inline-flex;align-items:center;gap:5px;
+  background:var(--hair-recessed);color:var(--hair-ink);
+  border:1px solid var(--hair-line);border-radius:999px;
+  padding:6px 12px;min-height:38px;font-size:13px;font-weight:640;white-space:nowrap;
+}
+.hair-x .hair-pill-btn:hover:not(:disabled),.hair-x .hair-pill-btn:active:not(:disabled){
+  background:#e2ddd3;color:var(--hair-ink);
+}
+.hair-x .hair-auth-pill,.hair-x .hair-auth-pill.is-signed-in{
+  background:var(--hair-surface);border:1px solid var(--hair-line);color:var(--hair-ink);
+  max-width:112px;overflow:hidden;
+}
+.hair-x .hair-auth-pill:hover:not(:disabled),.hair-x .hair-auth-pill:active:not(:disabled),
+.hair-x .hair-auth-pill.is-signed-in:hover:not(:disabled),.hair-x .hair-auth-pill.is-signed-in:active:not(:disabled){
+  background:var(--hair-recessed);color:var(--hair-ink);
+}
+.hair-x .hair-auth-pill span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hair-auth-dot{width:7px;height:7px;border-radius:50%;flex:0 0 7px;background:var(--hair-green)}
+.hair-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--hair-ink);color:#fff;font-size:12px;font-weight:660;line-height:1;font-variant-numeric:tabular-nums;
+}
+
+.hair-x .hair-primary,.hair-x .hair-primary:hover:not(:disabled),.hair-x .hair-primary:active:not(:disabled){
+  height:54px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;
+  border-radius:14px;background:var(--hair-cta);border:0;color:#fff;
+  font-size:16px;font-weight:650;letter-spacing:-.01em;
+}
+.hair-x .hair-primary:hover:not(:disabled){background:var(--hair-cta-hover);color:#fff}
+.hair-x .hair-primary:active:not(:disabled){background:#0b0c0d;color:#fff}
+
+.hair-x .hair-danger-btn{
+  background:var(--hair-surface);border:1px solid rgba(201,52,44,.28);color:var(--hair-danger);
+  border-radius:12px;padding:8px 14px;min-height:44px;font-size:13px;font-weight:650;white-space:nowrap;
+}
+.hair-x .hair-danger-btn:hover:not(:disabled){background:rgba(201,52,44,.07);color:var(--hair-danger)}
+.hair-x .hair-danger-btn.confirming,.hair-x .hair-danger-btn.confirming:hover:not(:disabled),.hair-x .hair-danger-btn.confirming:active:not(:disabled){
+  background:var(--hair-danger);border-color:var(--hair-danger);color:#fff;
+}
+
+/* History View */
+.hair-history-view{padding:12px 0 36px}
+.hair-history-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.hair-history-empty{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:16px;
+  padding:28px 20px;text-align:center;display:grid;gap:10px;justify-items:center;margin-top:8px;
+}
+.hair-history-empty-icon{
+  width:48px;height:48px;border-radius:14px;background:var(--hair-recessed);color:var(--hair-ink);
+  display:grid;place-content:center;
+}
+.hair-history-empty-icon .hair-ico{width:22px;height:22px}
+.hair-history-empty strong{font-size:17px;font-weight:680}
+.hair-history-empty .hair-primary{margin-top:8px}
+.hair-history-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.hair-history-card{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:14px;
+  padding:15px 16px;display:grid;gap:10px;
+}
+.hair-history-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hair-history-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hair-tag{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:630;background:var(--hair-recessed);color:var(--hair-ink)}
+.hair-tag.is-3d{background:var(--hair-ink);color:#fff}
+.hair-tag.is-accent{background:var(--hair-accent-soft);color:var(--hair-accent)}
+.hair-tag.is-guest{background:rgba(31,122,76,.12);color:var(--hair-green)}
+.hair-history-date{font-size:12px;color:var(--hair-tertiary);font-variant-numeric:tabular-nums}
+.hair-history-dims{font-size:13px;color:var(--hair-secondary);font-variant-numeric:tabular-nums}
+.hair-history-styles{display:flex;flex-wrap:wrap;gap:6px}
+.hair-history-style-chip{font-size:12px;background:var(--hair-bg);border:1px solid var(--hair-line);border-radius:8px;padding:4px 9px;color:var(--hair-ink)}
+.hair-history-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--hair-line);padding-top:10px}
+.hair-x .hair-history-open,.hair-x .hair-history-open:hover:not(:disabled),.hair-x .hair-history-open:active:not(:disabled){
+  flex:1;display:inline-flex;align-items:center;gap:4px;text-align:left;background:transparent;border:0;
+  padding:4px 0;color:var(--hair-accent);font-size:14px;font-weight:660;cursor:pointer;min-height:44px;
+}
+.hair-x .hair-history-del,.hair-x .hair-history-del:hover:not(:disabled){
+  background:var(--hair-bg);border:1px solid var(--hair-line);color:var(--hair-secondary);
+  font-size:12px;font-weight:600;padding:6px 12px;border-radius:9px;min-height:36px;
+}
+.hair-x .hair-history-del:hover:not(:disabled){background:var(--hair-recessed);color:var(--hair-danger)}
+
+/* Guest Auth & Profile View */
+.hair-auth-view{padding:12px 0 36px}
+.hair-auth-card,.hair-profile-card,.hair-profile-info{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:14px;
+  padding:18px;display:grid;gap:14px;margin-top:16px;
+}
+.hair-auth-feature{display:flex;align-items:flex-start;gap:12px}
+.hair-auth-shield{
+  width:40px;height:40px;border-radius:12px;background:var(--hair-accent-soft);color:var(--hair-accent);
+  display:grid;place-content:center;flex-shrink:0;
+}
+.hair-auth-shield svg{width:20px;height:20px}
+.hair-auth-feature strong{display:block;font-size:15px;font-weight:660;color:var(--hair-ink)}
+.hair-auth-feature .hair-subtitle{margin-top:3px;font-size:13px}
+.hair-auth-skip-row{margin-top:10px;text-align:center}
+
+.hair-profile-head{display:flex;align-items:center;gap:12px}
+.hair-profile-avatar{
+  width:46px;height:46px;border-radius:50%;background:var(--hair-ink);color:#fff;
+  display:grid;place-content:center;font-size:18px;font-weight:700;flex-shrink:0;
+}
+.hair-profile-ident{min-width:0;display:grid;gap:4px}
+.hair-profile-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hair-profile-title-row strong{font-size:18px;font-weight:680}
+.hair-profile-meta{font-size:12px;color:var(--hair-tertiary);font-variant-numeric:tabular-nums}
+.hair-profile-edit{display:flex;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--hair-line)}
+.hair-input{
+  flex:1;min-width:0;background:var(--hair-bg);border:1px solid var(--hair-line);
+  border-radius:10px;padding:8px 12px;min-height:44px;font:inherit;font-size:15px;color:var(--hair-ink);outline:none;
+  transition:border-color .22s ease,background-color .22s ease;
+}
+.hair-input:focus{border-color:var(--hair-accent);background:#fff}
+.hair-auth-feedback{font-size:13px;line-height:1.5;border-radius:10px;padding:10px 12px;background:rgba(31,122,76,.1);color:var(--hair-green);font-weight:580}
+.hair-auth-feedback.is-error{background:rgba(201,52,44,.1);color:var(--hair-danger)}
+.hair-profile-info{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hair-profile-info strong{font-size:15px;font-weight:660}
+.hair-profile-info .hair-subtitle{margin-top:2px;font-size:12px}
+.hair-profile-actions{display:flex;justify-content:flex-end;align-items:center;margin-top:16px}
+
+/* Dedicated 3D Studio View */
+.hair-studio-view{padding:12px 0 36px}
+.hair-studio{display:grid;gap:12px}
+.hair-studio-stage{
+  position:relative;height:clamp(340px,49dvh,460px);
+}
+.hair-studio-stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.hair-studio-badge{
+  position:absolute;top:12px;left:12px;
+  background:rgba(255,255,255,.92);color:var(--hair-ink);border:1px solid var(--hair-line);
+  border-radius:999px;padding:5px 12px;font-size:12px;font-weight:650;
+  pointer-events:none;font-variant-numeric:tabular-nums;
+}
+.hair-x .hair-studio-toggle,.hair-x .hair-studio-toggle:hover:not(:disabled),.hair-x .hair-studio-toggle:active:not(:disabled){
+  position:absolute;top:10px;right:10px;
+  background:rgba(20,21,23,.86);color:#fff;border:0;border-radius:999px;
+  padding:6px 13px;min-height:36px;font-size:12px;font-weight:640;
+}
+.hair-x .hair-studio-toggle[aria-pressed="false"],.hair-x .hair-studio-toggle[aria-pressed="false"]:hover:not(:disabled),.hair-x .hair-studio-toggle[aria-pressed="false"]:active:not(:disabled){
+  background:rgba(255,255,255,.94);color:var(--hair-accent);border:1px solid var(--hair-line);
+}
+.hair-studio-hint{
+  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+  background:rgba(255,255,255,.88);border:1px solid var(--hair-line);
+  color:var(--hair-secondary);border-radius:999px;padding:4px 12px;font-size:12px;
+  white-space:nowrap;pointer-events:none;
+}
+.hair-studio-panel{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:16px;padding:13px;
+  display:grid;gap:10px;
+}
+.hair-studio-styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hair-x .hair-studio-style-btn{
+  background:var(--hair-bg);border:1px solid transparent;border-radius:10px;
+  padding:8px 6px;min-height:44px;font-size:12px;font-weight:640;color:var(--hair-ink);
+  text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.hair-x .hair-studio-style-btn:hover:not(:disabled){background:var(--hair-recessed);color:var(--hair-ink)}
+.hair-x .hair-studio-style-btn:active:not(:disabled){transform:scale(.94)}
+.hair-x .hair-studio-style-btn.is-active,.hair-x .hair-studio-style-btn.is-active:hover:not(:disabled),.hair-x .hair-studio-style-btn.is-active:active:not(:disabled){
+  background:var(--hair-ink);border-color:var(--hair-ink);color:#fff;
+}
+.hair-studio-bar{display:grid;gap:10px}
+.hair-studio-angles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.hair-x .hair-chip{
+  background:var(--hair-bg);border:1px solid transparent;color:var(--hair-ink);
+  border-radius:10px;padding:6px 4px;min-height:40px;font-size:12px;font-weight:620;
+}
+.hair-x .hair-chip:hover:not(:disabled){background:var(--hair-recessed);color:var(--hair-ink)}
+.hair-x .hair-chip:active:not(:disabled){transform:scale(.94)}
+.hair-x .hair-chip.is-active,.hair-x .hair-chip.is-active:hover:not(:disabled),.hair-x .hair-chip.is-active:active:not(:disabled){
+  background:var(--hair-accent-soft);border-color:rgba(30,77,69,.22);color:var(--hair-accent);font-weight:660;
+}
+.hair-studio-appearance{display:flex;justify-content:space-between;align-items:center;gap:8px}
+
+/* Sliding Segmented Control */
+.hair-segmented{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;flex:1;max-width:190px;
+  background:var(--hair-recessed);border-radius:10px;padding:2px;
+}
+.hair-seg-thumb{
+  position:absolute;top:2px;left:2px;width:calc(50% - 2px);height:calc(100% - 4px);
+  background:#fff;border-radius:8px;border:1px solid rgba(20,21,23,.06);
+  box-shadow:0 1px 4px rgba(0,0,0,.07);
+  transition:transform .44s cubic-bezier(.28,1.25,.56,1);
+  pointer-events:none;
+}
+.hair-segmented[data-index="1"] .hair-seg-thumb{transform:translateX(100%)}
+.hair-x .hair-seg,.hair-x .hair-seg:hover:not(:disabled),.hair-x .hair-seg:active:not(:disabled),.hair-x .hair-seg.is-active,.hair-x .hair-seg.is-active:hover:not(:disabled),.hair-x .hair-seg.is-active:active:not(:disabled){
+  position:relative;z-index:1;background:transparent;border:0;border-radius:8px;
+  padding:5px 8px;min-height:36px;font-size:12px;font-weight:640;color:var(--hair-secondary);
+}
+.hair-x .hair-seg.is-active,.hair-x .hair-seg.is-active:hover:not(:disabled){color:var(--hair-ink)}
+
+/* 44x44 accessible hit targets for 24px swatch dots */
+.hair-color-dots{display:flex;align-items:center;gap:0}
+.hair-x .hair-dot,.hair-x .hair-dot:hover:not(:disabled),.hair-x .hair-dot:active:not(:disabled){
+  position:relative;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;
+  background:transparent;display:grid;place-items:center;
+}
+.hair-x .hair-dot:active:not(:disabled){transform:scale(.9)}
+.hair-x .hair-dot::after{
+  content:"";width:24px;height:24px;border-radius:50%;
+  border:2px solid #fff;box-shadow:0 0 0 1px rgba(20,21,23,.18);
+  transition:box-shadow .22s ease;
+}
+.hair-x .hair-dot[data-color="black"]::after{background:#1c1d22}
+.hair-x .hair-dot[data-color="espresso"]::after{background:#472c1e}
+.hair-x .hair-dot[data-color="ash"]::after{background:#5b5651}
+.hair-x .hair-dot.is-active::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hair-ink)}
+
+.hair-studio-note{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:14px;
+  padding:12px 15px;font-size:13px;line-height:1.58;color:var(--hair-secondary);
+}
+.hair-studio-note strong{color:var(--hair-ink)}
+.hair-poster-cta{margin-top:2px}
+
+/* Studio Poster Export Sheet */
+@keyframes hairSheetUp{
+  from{opacity:0;transform:translate3d(0,26px,0) scale(.98)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+.hair-poster-sheet{
+  position:fixed;inset:0;z-index:60;
+  display:grid;place-items:end center;padding:12px;
+}
+.hair-poster-backdrop{
+  position:absolute;inset:0;
+  background:rgba(20,21,23,.48);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.hair-poster-dialog{
+  position:relative;width:min(100%,430px);max-height:92dvh;overflow-y:auto;
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:20px;
+  padding:16px 16px 18px;display:grid;gap:12px;
+  animation:hairSheetUp .48s var(--ease-apple) both;
+}
+.hair-poster-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hair-poster-head strong{display:block;font-size:17px;font-weight:700;color:var(--hair-ink)}
+.hair-poster-sub{display:block;font-size:12px;color:var(--hair-secondary);margin-top:2px}
+.hair-poster-head .hair-link{margin-right:-8px}
+.hair-poster-frame{
+  width:min(100%,270px);aspect-ratio:3/4;margin-inline:auto;
+  border-radius:14px;overflow:hidden;border:1px solid var(--hair-line);background:#eae5dc;
+}
+.hair-poster-frame img{display:block;width:100%;height:100%;object-fit:cover}
+.hair-poster-poses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+@media (min-width:640px){
+  .hair-poster-sheet{place-items:center}
+}
+
+/* Serene studio stage without decorative lines */
+.hair-model,.hair-x[data-hair-screen="review"] .stage{
+  background:radial-gradient(ellipse at 50% 42%,#ffffff,#ebe7df 88%);
+  border:1px solid var(--hair-line);border-radius:16px;overflow:hidden;
+}
+.hair-home-model{margin-top:clamp(14px,3vh,24px);height:clamp(190px,42dvh,360px)}
+.hair-actions{text-align:center;padding-top:20px}
+.hair-welcome .hair-actions,.hair-home .hair-actions{margin-top:auto}
+.hair-caption{font-size:12px;color:var(--hair-tertiary);margin-top:10px}
+
+.hair-x[data-hair-screen="review"] .workspace{display:block}
+.hair-x[data-hair-screen="review"] .workspace .panel{background:transparent;border:0}
+.hair-x[data-hair-screen="review"] .workspace .source,
+.hair-x[data-hair-screen="review"] .workspace .marks,
+.hair-x[data-hair-screen="review"] #mesh-tools,
+.hair-x[data-hair-screen="review"] main > .results,
+.hair-x[data-hair-screen="review"] main > .comparison{display:none}
+.hair-review-heading{margin:10px 0 18px}
+.hair-x[data-hair-screen="review"] .stage{height:clamp(255px,51dvh,455px)}
+.hair-x[data-hair-screen="review"] #overlay{cursor:grab}
+.hair-x[data-hair-screen="review"] .view-label{background:rgba(255,255,255,.9);color:var(--hair-secondary);border:1px solid var(--hair-line);border-radius:8px}
+.hair-x[data-hair-screen="review"] #viewer-hint{text-align:center;padding:10px 0 0}
+.hair-x[data-hair-screen="review"] .scan-retry{margin:13px 0 0;padding:14px;border-color:var(--hair-line);background:var(--hair-surface);border-radius:14px}
+.hair-x[data-hair-screen="review"] .scan-retry .primary{width:100%;height:48px;border-radius:12px}
+.hair-review-actions:has(button[hidden]):not(:has(button:not([hidden]))){padding-top:0}
+.hair-review-actions .hair-link{margin-top:5px}
+
+/* Results: iOS Inset Grouped Lists instead of scattered identical cards */
+.hair-results{padding:12px 0 28px}
+.hair-results .hair-subtitle{font-size:13px}
+.hair-summary{
+  margin:16px 0 12px;padding:16px;border-radius:14px;
+  background:var(--hair-surface);border:1px solid var(--hair-line);
+  display:flex;justify-content:space-between;align-items:center;gap:14px;
+}
+.hair-summary > div{display:grid;gap:3px}
+.hair-summary small{font-size:12px;color:var(--hair-accent);font-weight:650}
+.hair-summary strong{font-size:22px;font-weight:710;line-height:1.18;letter-spacing:-.02em}
+.hair-shape-note{font-size:12px;color:var(--hair-secondary);margin-top:2px}
+
+.hair-grouped{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:14px;overflow:hidden;
+}
+.hair-metrics{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
+}
+.hair-metrics .metric{
+  background:transparent;border:0;border-radius:0;padding:14px 16px;
+}
+.hair-metrics .metric:nth-child(2n){border-left:1px solid var(--hair-line)}
+.hair-metrics .metric:nth-child(n+3){border-top:1px solid var(--hair-line)}
+.hair-metrics .metric strong{font-size:clamp(22px,6.6vw,28px);line-height:1.15;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.hair-metrics .metric small{font-size:12px;color:var(--hair-tertiary);font-weight:600;margin-left:4px}
+
+.hair-ratios,.hair-preferences{margin:20px 0 14px}
+.hair-ratios h2,.hair-preferences h2,.hair-depth h2{font-size:18px;font-weight:680;letter-spacing:-.02em}
+.hair-ratio-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:8px}
+.hair-ratio-values > div{display:grid;gap:3px;padding:12px 8px;text-align:center}
+.hair-ratio-values > div + div{border-left:1px solid var(--hair-line)}
+.hair-ratio-values strong{color:var(--hair-ink);font-size:18px;font-weight:680;font-variant-numeric:tabular-nums}
+.hair-ratio-values small{color:var(--hair-secondary);font-size:12px}
+
+.hair-depth{margin:20px 0 14px}
+.hair-depth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-top:8px}
+.hair-depth-card{padding:12px 15px;display:grid;gap:2px}
+.hair-depth-card:nth-child(2n){border-left:1px solid var(--hair-line)}
+.hair-depth-card:nth-child(n+3){border-top:1px solid var(--hair-line)}
+.hair-depth-card span{font-size:12px;color:var(--hair-secondary)}
+.hair-depth-card strong{font-size:15px;font-weight:670;color:var(--hair-ink)}
+.hair-depth-card small{font-size:12px;color:var(--hair-accent);font-weight:600;font-variant-numeric:tabular-nums}
+
+.hair-preferences .preferences{margin-top:10px}
+.hair-preferences .preferences h3,.hair-preferences .preference-hint,
+.hair-preferences label:has(#shape-override){display:none}
+.hair-preferences .preferences-grid{gap:10px}
+.hair-preferences select{width:100%;min-height:44px;border-radius:10px;border-color:var(--hair-line);background:var(--hair-surface)}
+
+#hair-report{scroll-margin-top:58px}
+.hair-recommendations{margin-top:24px}
+.hair-report-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.hair-recommendations h2{font-size:21px;font-weight:700;letter-spacing:-.025em}
+.hair-report-tip{font-size:12px;color:var(--hair-secondary)}
+.hair-recommendations ol{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:12px}
+#hair-styles > li{
+  background:var(--hair-surface);border:1px solid var(--hair-line);border-radius:14px;padding:15px 16px;
+}
+#hair-styles > li.is-trying{border-color:var(--hair-accent);box-shadow:inset 0 0 0 1px var(--hair-accent)}
+.hair-recommendations .style-reason{line-height:1.58;color:var(--hair-secondary);font-size:13px}
+.hair-recommendations .score-breakdown{display:none}
+.hair-recommendations > .hair-link{margin-top:10px;margin-left:-8px}
+.style-head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.style-sketch{width:44px;height:44px;flex:0 0 44px;border-radius:10px;background:var(--hair-bg);border:1px solid var(--hair-line);padding:4px}
+.style-head strong{font-size:16px;font-weight:680;line-height:1.3}
+.hair-style-try-row{margin-top:12px}
+.hair-x .hair-try-inline{
+  width:100%;height:44px;border-radius:10px;border:1px solid var(--hair-line);
+  background:var(--hair-bg);color:var(--hair-ink);
+  font-size:14px;font-weight:650;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+}
+.hair-x .hair-try-inline:hover:not(:disabled),.hair-x .hair-try-inline:active:not(:disabled){
+  background:var(--hair-recessed);color:var(--hair-ink);border-color:rgba(20,21,23,.16);
+}
+.hair-tips{
+  margin:14px 0 4px;padding:12px 15px 12px 28px;border-radius:14px;
+  background:var(--hair-surface);border:1px solid var(--hair-line);
+  color:var(--hair-secondary);font-size:13px;line-height:1.58;display:grid;gap:4px;
+}
+.hair-saved-hint{
+  margin-top:10px;font-size:12px;color:var(--hair-green);font-weight:620;
+  display:flex;align-items:center;gap:6px;
+}
+.hair-x[data-hair-screen="tools"] main.container{width:min(100% - 24px,620px)}
+
+@media (prefers-reduced-motion:reduce){
+  .hair-view-enter,.hair-stagger > *{animation:none!important}
+  .hair-x button,.hair-x .button,.hair-seg-thumb{transition:none!important}
+}

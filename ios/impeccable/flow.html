@@ -1,0 +1,257 @@
+  <section class="hair-welcome hair-container" id="hair-welcome" aria-labelledby="hair-welcome-title" hidden>
+    <div class="hair-home-brand">
+      <span><img src="__HAIR_ICON__" alt="">Hair X</span>
+      <span class="hair-spatial-badge">TrueDepth 3D 建模</span>
+    </div>
+    <h1 id="hair-welcome-title">基于 3D 建模<br>定制你的男士发型</h1>
+    <p class="hair-subtitle">采集 iPhone TrueDepth 深度点云构建真实三维头模，在立体轮廓上 360° 试戴匹配发型。</p>
+    <div class="hair-hero-portrait">
+      <img class="hair-hero-img" src="__WELCOME_MODEL__" alt="TrueDepth 3D 建模男士发型参考">
+      <div class="hair-hero-scrim" aria-hidden="true"></div>
+      <div class="hair-hero-caption">
+        <strong>TrueDepth 3D 实景建模</strong>
+        <span>立体轮廓 · 发际线与下颌精测</span>
+      </div>
+    </div>
+    <dl class="hair-spec-strip" aria-label="核心能力">
+      <div><dt>三维扫描</dt><dd>TrueDepth 采集</dd></div>
+      <div><dt>立体试戴</dt><dd>360° 贴合头模</dd></div>
+      <div><dt>隐私存储</dt><dd>纯本机离线处理</dd></div>
+    </dl>
+    <div class="hair-actions">
+      <button id="hair-guest-enter" class="primary hair-primary" type="button">
+        <span>以游客身份登录</span>
+        <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+      </button>
+      <p class="hair-caption">无需手机号或第三方账号 · 数据仅保存在 iPhone 本机</p>
+    </div>
+  </section>
+  <section class="hair-home hair-container" id="hair-home" aria-labelledby="hair-home-title" hidden>
+    <div class="hair-home-brand">
+      <span><img src="__HAIR_ICON__" alt="">Hair X</span>
+      <div class="hair-home-actions">
+        <button id="hair-open-auth" class="hair-pill-btn hair-auth-pill" type="button"><span id="hair-auth-pill-dot" class="hair-auth-dot" hidden></span><span id="hair-auth-pill-label">游客</span></button>
+        <button id="hair-open-history" class="hair-pill-btn" type="button">历史记录 <span id="hair-history-badge" class="hair-badge" hidden>0</span></button>
+        <button id="hair-open-tools" class="hair-link" type="button">工具</button>
+      </div>
+    </div>
+    <h1 id="hair-home-title">面部测量</h1>
+    <p class="hair-subtitle">扫描你的三维面部轮廓，<br>找到契合头骨比例的发型。</p>
+    <div class="hair-hero-portrait hair-scan-preview">
+      <img class="hair-hero-img" src="__WELCOME_MODEL__" alt="TrueDepth 面部扫描取景示意">
+      <div class="hair-hero-scrim" aria-hidden="true"></div>
+      <div class="hair-scan-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <span class="hair-stage-pill">TrueDepth 深度相机已就绪</span>
+    </div>
+    <div class="hair-actions">
+      <button id="hair-start" class="primary hair-primary" type="button">
+        <span>开始测量</span>
+        <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+      </button>
+      <p class="hair-caption">面容深度数据仅在 iPhone 本机处理 · 男士 3D 发型试戴</p>
+    </div>
+  </section>
+  <nav id="hair-nav" class="hair-nav" aria-label="页面导航" hidden>
+    <button id="hair-back" class="hair-link" type="button">
+      <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg>
+      <span id="hair-back-title">返回</span>
+    </button>
+    <span id="hair-nav-title" class="hair-nav-title"></span>
+    <div class="hair-nav-actions">
+      <button id="hair-nav-auth" class="hair-pill-btn hair-auth-pill" type="button"><span id="hair-nav-auth-dot" class="hair-auth-dot" hidden></span><span id="hair-nav-auth-label">游客</span></button>
+      <button id="hair-nav-history" class="hair-pill-btn" type="button">历史记录 <span id="hair-nav-history-badge" class="hair-badge" hidden>0</span></button>
+    </div>
+  </nav>
+  <section id="hair-history-view" class="hair-container hair-history-view" aria-labelledby="hair-history-title" hidden>
+    <div class="hair-history-header">
+      <div>
+        <h1 id="hair-history-title">历史记录</h1>
+        <p class="hair-subtitle">每次报告连同 3D 头模与尺寸自动保存在本机。</p>
+      </div>
+      <button id="hair-clear-history" class="hair-danger-btn" type="button" hidden>清空全部</button>
+    </div>
+    <div id="hair-history-empty" class="hair-history-empty" hidden>
+      <div class="hair-history-empty-icon" aria-hidden="true">
+        <svg class="hair-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </div>
+      <strong>暂无保存的测量记录</strong>
+      <p class="hair-subtitle">完成 TrueDepth 扫描并生成报告后，你的 3D 头模、面部比例和推荐发型会自动存放在这里。</p>
+      <button id="hair-history-start" class="primary hair-primary" type="button">
+        <span>立即开始测量</span>
+        <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+      </button>
+    </div>
+    <ul id="hair-history-list" class="hair-history-list"></ul>
+  </section>
+  <section id="hair-auth-view" class="hair-container hair-auth-view" aria-labelledby="hair-auth-title" hidden>
+    <div id="hair-auth-guest">
+      <h1 id="hair-auth-title">游客身份</h1>
+      <p class="hair-subtitle">无需手机号或社交账号，一键开启本机游客身份并管理你的 3D 测量档案。</p>
+      <div class="hair-auth-card">
+        <div class="hair-auth-feature">
+          <div class="hair-auth-shield" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          </div>
+          <div>
+            <strong>纯本机离线档案</strong>
+            <p class="hair-subtitle">你的 3D 头模与面部尺寸安全保存在 iPhone 本机沙盒，不上传任何服务器。</p>
+          </div>
+        </div>
+        <button id="hair-auth-guest-btn" class="primary hair-primary" type="button">
+          <span>以游客身份登录</span>
+          <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+        </button>
+      </div>
+      <div class="hair-auth-skip-row">
+        <button id="hair-auth-skip" class="hair-link" type="button">返回上一页</button>
+      </div>
+    </div>
+    <div id="hair-auth-profile" hidden>
+      <h1>游客资料</h1>
+      <p class="hair-subtitle">当前游客身份已安全保存在本机。</p>
+      <div class="hair-profile-card">
+        <div class="hair-profile-head">
+          <div id="hair-auth-avatar" class="hair-profile-avatar" aria-hidden="true">游</div>
+          <div class="hair-profile-ident">
+            <div class="hair-profile-title-row">
+              <strong id="hair-auth-name">游客</strong>
+              <span class="hair-tag is-guest">本机游客</span>
+            </div>
+            <div id="hair-auth-meta" class="hair-profile-meta"></div>
+          </div>
+        </div>
+        <div class="hair-profile-edit">
+          <input id="hair-auth-nickname" class="hair-input" type="text" maxlength="20" placeholder="设置显示昵称" aria-label="设置显示昵称">
+          <button id="hair-auth-save-name" class="hair-pill-btn" type="button">保存昵称</button>
+        </div>
+        <p id="hair-auth-profile-msg" class="hair-auth-feedback" role="status" hidden></p>
+      </div>
+      <div class="hair-profile-info">
+        <div>
+          <strong id="hair-auth-history-summary">本机已保存 0 条测量记录</strong>
+          <p class="hair-subtitle">含 3D 头模与面部比例数据</p>
+        </div>
+        <button id="hair-auth-goto-history" class="hair-pill-btn" type="button">
+          <span>去查看</span>
+          <svg class="hair-ico-sm" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+        </button>
+      </div>
+      <div class="hair-profile-actions">
+        <button id="hair-auth-logout" class="hair-danger-btn" type="button">退出游客身份</button>
+      </div>
+    </div>
+  </section>
+  <section id="hair-studio-view" class="hair-container hair-studio-view" aria-label="3D 发型试戴预览" hidden>
+    <div id="hair-3d-studio" class="hair-studio">
+      <div class="hair-model hair-studio-stage">
+        <canvas id="hair-tryon-canvas" aria-label="3D 头模与匹配发型预览"></canvas>
+        <span id="hair-studio-badge" class="hair-studio-badge">3D 试戴预览</span>
+        <button id="hair-toggle-hair" class="hair-studio-toggle" type="button" aria-pressed="true">仅看原头模</button>
+        <span class="hair-studio-hint">单指拖动 360° 旋转 · 双指捏合缩放</span>
+      </div>
+      <div class="hair-studio-panel">
+        <div id="hair-studio-styles" class="hair-studio-styles" role="tablist" aria-label="试戴推荐发型"></div>
+        <div class="hair-studio-bar">
+          <div id="hair-studio-angles" class="hair-studio-angles" aria-label="快捷视角">
+            <button type="button" class="hair-chip is-active" data-yaw="0" data-pitch="-0.05">正视</button>
+            <button type="button" class="hair-chip" data-yaw="-0.72" data-pitch="-0.06">45° 侧颜</button>
+            <button type="button" class="hair-chip" data-yaw="-1.52" data-pitch="-0.04">90° 侧面</button>
+            <button type="button" class="hair-chip" data-yaw="2.88" data-pitch="-0.08">后脑</button>
+          </div>
+          <div class="hair-studio-appearance">
+            <div id="hair-skin-modes" class="hair-segmented" data-index="0" aria-label="头模材质">
+              <div class="hair-seg-thumb" aria-hidden="true"></div>
+              <button type="button" class="hair-seg is-active" data-skin="0">自然肤感</button>
+              <button type="button" class="hair-seg" data-skin="1">雕塑白</button>
+            </div>
+            <div id="hair-color-dots" class="hair-color-dots" aria-label="发色预览">
+              <button type="button" class="hair-dot is-active" data-color="black" title="自然乌黑" aria-label="自然乌黑"></button>
+              <button type="button" class="hair-dot" data-color="espresso" title="深咖棕" aria-label="深咖棕"></button>
+              <button type="button" class="hair-dot" data-color="ash" title="冷灰棕" aria-label="冷灰棕"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="hair-studio-note" class="hair-studio-note" hidden></div>
+      <button id="hair-export-poster" class="primary hair-primary hair-poster-cta" type="button">
+        <svg class="hair-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M8.5 5l1-2h5l1 2"/></svg>
+        <span>生成 3D 影棚定妆照</span>
+      </button>
+    </div>
+  </section>
+  <div id="hair-poster-sheet" class="hair-poster-sheet" role="dialog" aria-modal="true" aria-labelledby="hair-poster-title" hidden>
+    <div id="hair-poster-backdrop" class="hair-poster-backdrop"></div>
+    <div class="hair-poster-dialog">
+      <div class="hair-poster-head">
+        <div>
+          <strong id="hair-poster-title">3D 影棚定妆照</strong>
+          <span class="hair-poster-sub">1080 × 1440 高清人像海报 · 本机离线生成</span>
+        </div>
+        <button id="hair-poster-close" class="hair-link" type="button">关闭</button>
+      </div>
+      <div class="hair-poster-frame">
+        <img id="hair-poster-img" alt="3D 影棚定妆照预览">
+      </div>
+      <div id="hair-poster-poses" class="hair-poster-poses" aria-label="切换定妆照视角">
+        <button type="button" class="hair-chip is-active" data-pose="hero">3/4 封面视角</button>
+        <button type="button" class="hair-chip" data-pose="front">正视定妆</button>
+        <button type="button" class="hair-chip" data-pose="current">当前旋转视角</button>
+      </div>
+      <p id="hair-poster-status" class="hair-auth-feedback" role="status" hidden></p>
+      <button id="hair-poster-save" class="primary hair-primary" type="button">
+        <span>保存 / 分享定妆照</span>
+        <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 15v1.5A1.5 1.5 0 005.5 18h9a1.5 1.5 0 001.5-1.5V15"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="hair-review-heading" class="hair-review-heading" hidden>
+    <h1 id="hair-review-title">扫描完成</h1>
+    <p id="hair-review-note" class="hair-subtitle">正在检查面部轮廓与额头。</p>
+  </div>
+  <div id="hair-review-actions" class="hair-actions hair-review-actions" hidden>
+    <button id="hair-show-results" class="primary hair-primary" type="button" hidden>
+      <span>查看测量结果</span>
+      <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+    </button>
+    <button id="hair-scan-again" class="hair-link" type="button" hidden>重新扫描</button>
+  </div>
+  <section id="hair-results" class="hair-container hair-results" aria-labelledby="hair-results-title" hidden>
+    <h1 id="hair-results-title">测量结果</h1>
+    <p class="hair-subtitle">本次三维头模尺寸档案</p>
+    <section class="hair-summary" aria-label="脸型参考">
+      <div><small>脸型参考</small><strong id="hair-shape"></strong><span id="hair-shape-note" class="hair-shape-note" hidden></span></div>
+      <span class="hair-tag is-accent">TrueDepth</span>
+    </section>
+    <div id="hair-metrics" class="hair-metrics hair-grouped"></div>
+    <section class="hair-ratios" aria-labelledby="hair-ratios-title">
+      <h2 id="hair-ratios-title">面部比例</h2>
+      <div id="hair-ratio-values" class="hair-ratio-values hair-grouped"></div>
+    </section>
+    <section id="hair-depth-section" class="hair-depth" aria-labelledby="hair-depth-title" hidden>
+      <h2 id="hair-depth-title">三维立体特征</h2>
+      <div id="hair-depth-values" class="hair-depth-grid hair-grouped"></div>
+    </section>
+    <section id="hair-preferences" class="hair-preferences" aria-labelledby="hair-preferences-title">
+      <h2 id="hair-preferences-title">发质与剪裁偏好</h2>
+      <p class="hair-subtitle">可选。设置发质、长度或两侧渐变偏好后生成。</p>
+    </section>
+    <button id="hair-generate" class="primary hair-primary" type="button">
+      <span>生成发型报告</span>
+      <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>
+    </button>
+    <p id="hair-report-error" class="hair-subtitle" role="status" hidden>暂时无法生成发型报告，请重试。</p>
+    <section id="hair-report" class="hair-recommendations" aria-labelledby="hair-styles-title" hidden>
+      <div class="hair-report-head">
+        <h2 id="hair-styles-title" tabindex="-1">男士发型推荐</h2>
+        <span class="hair-report-tip">点击开启 3D 试戴</span>
+      </div>
+      <p id="hair-style-margin" class="hair-subtitle" hidden></p>
+      <ol id="hair-styles"></ol>
+      <ul id="hair-tips" class="hair-tips" hidden></ul>
+      <p id="hair-saved-hint" class="hair-saved-hint" hidden>
+        <svg class="hair-ico-sm" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>
+        <span>已存入历史记录，可随时回看 3D 模型与报告</span>
+      </p>
+      <button id="hair-export" class="hair-link" type="button">导出报告</button>
+    </section>
+  </section>

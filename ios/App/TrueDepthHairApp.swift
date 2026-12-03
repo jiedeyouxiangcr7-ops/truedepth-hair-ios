@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-private let offlineBackground = UIColor(red: 245/255, green: 245/255, blue: 247/255, alpha: 1)
+private let offlineBackground = UIColor(red: 244/255, green: 242/255, blue: 238/255, alpha: 1)
 
 @main
 struct TrueDepthHairApp: App {
@@ -29,6 +29,7 @@ struct OfflineAppView: View {
                 page: page,
                 scan: latestScan,
                 onExport: exportReport,
+                onExportImage: exportImage,
                 onCapture: startCapture,
                 onScanError: { scanError = true }
             )
@@ -64,6 +65,36 @@ struct OfflineAppView: View {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .atomic)
+            export = ExportFile(url: url)
+        } catch {
+            exportError = true
+        }
+    }
+
+    private func exportImage(_ dataURL: String) {
+        let trimmed = dataURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base64Body: String
+        let ext: String
+        if let range = trimmed.range(of: "data:image/jpeg;base64,") {
+            base64Body = String(trimmed[range.upperBound...])
+            ext = "jpg"
+        } else if let range = trimmed.range(of: "data:image/png;base64,") {
+            base64Body = String(trimmed[range.upperBound...])
+            ext = "png"
+        } else {
+            exportError = true
+            return
+        }
+        guard let data = Data(base64Encoded: base64Body, options: .ignoreUnknownCharacters) else {
+            exportError = true
+            return
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = directory.appendingPathComponent("HairX-3D-影棚定妆照.\(ext)")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
             export = ExportFile(url: url)
         } catch {
             exportError = true
@@ -218,6 +249,7 @@ struct OfflineWebView: UIViewRepresentable {
     let page: URL
     let scan: FaceScan?
     let onExport: (String) -> Void
+    let onExportImage: (String) -> Void
     let onCapture: (Bool) -> Void
     let onScanError: () -> Void
 
@@ -353,6 +385,8 @@ struct OfflineWebView: UIViewRepresentable {
                 UIPasteboard.general.string = text
             case "share":
                 parent.onExport(text)
+            case "shareImage":
+                parent.onExportImage(text)
             case "saveHistory":
                 HistoryStore.save(text)
             case "saveAccount":

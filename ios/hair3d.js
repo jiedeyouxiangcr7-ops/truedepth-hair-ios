@@ -774,9 +774,145 @@ const Hair3D = (() => {
   }
 
   // ---------------------------------------------------------------------------
-  // 5. Completed Head Bust + TrueDepth Scan Fusion (Fixes Bug 4)
+  // 5. Completed Head Bust + TrueDepth Scan Fusion + Neck Geometry Probe
   // ---------------------------------------------------------------------------
-  function buildCompletedHead(faceBuffer, frame, _points) {
+  function measureNeckCrossSection(basePos, vCount, frame) {
+    const yLo = frame.neckBaseY + 0.010;
+    const yHi = frame.neckBaseY + 0.038;
+    let sumZ = 0, cnt = 0;
+    const pts = [];
+    for (let v = 0; v < vCount; v++) {
+      const o = v * 3;
+      const x = basePos[o], y = basePos[o + 1], z = basePos[o + 2];
+      if (y >= yLo && y <= yHi) {
+        sumZ += z;
+        cnt++;
+        pts.push(x, z);
+      }
+    }
+    if (cnt < 12) {
+      return {
+        centerZ: -0.44 * frame.cheekHalfW,
+        rx: 0.48 * frame.cheekHalfW,
+        rz: 0.50 * frame.cheekHalfW,
+        baseY: frame.neckBaseY,
+      };
+    }
+    const centerZ = sumZ / cnt;
+    let maxRx = 0, maxRz = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      maxRx = Math.max(maxRx, Math.abs(pts[i]));
+      maxRz = Math.max(maxRz, Math.abs(pts[i + 1] - centerZ));
+    }
+    return {
+      centerZ,
+      rx: clamp(maxRx, 0.42 * frame.cheekHalfW, 0.70 * frame.cheekHalfW),
+      rz: clamp(maxRz, 0.42 * frame.cheekHalfW, 0.72 * frame.cheekHalfW),
+      baseY: frame.neckBaseY,
+    };
+  }
+
+  function buildMockNeckCollar(frame, neckInfo) {
+    const segs = 64;
+    const hw = frame.cheekHalfW;
+    const cz0 = neckInfo.centerZ;
+    const rx0 = neckInfo.rx;
+    const rz0 = neckInfo.rz;
+    const baseY = neckInfo.baseY;
+
+    // Profile rings: snug ribbed mock-neck sleeve -> smooth broad shoulder slope -> full upper chest
+    const rings = [
+      { yOff: 0.022, rx: rx0 * 0.90, rz: rz0 * 0.90, zShift: 0.0, ao: 0.58, dip: 0.002 },
+      { yOff: 0.029, rx: rx0 + 0.0030, rz: rz0 + 0.0030, zShift: 0.0, ao: 0.90, dip: 0.003 },
+      { yOff: 0.030, rx: rx0 + 0.0068, rz: rz0 + 0.0068, zShift: 0.0, ao: 1.00, dip: 0.003 },
+      { yOff: 0.019, rx: rx0 + 0.0080, rz: rz0 + 0.0080, zShift: 0.0, ao: 0.95, dip: 0.002 },
+      { yOff: 0.006, rx: rx0 + 0.0095, rz: rz0 + 0.0090, zShift: 0.001, ao: 0.92, dip: 0.001 },
+      { yOff: -0.008, rx: lerp(rx0, 1.15 * hw, 0.42), rz: lerp(rz0, 0.80 * hw, 0.35), zShift: 0.003, ao: 0.96, dip: 0.0 },
+      { yOff: -0.024, rx: 1.56 * hw, rz: 0.90 * hw, zShift: 0.005, ao: 0.99, dip: 0.0 },
+      { yOff: -0.046, rx: 2.04 * hw, rz: 1.02 * hw, zShift: 0.006, ao: 1.00, dip: 0.0 },
+      { yOff: -0.074, rx: 2.32 * hw, rz: 1.08 * hw, zShift: 0.006, ao: 0.98, dip: 0.0 },
+      { yOff: -0.106, rx: 2.42 * hw, rz: 1.10 * hw, zShift: 0.005, ao: 0.92, dip: 0.0 },
+      { yOff: -0.132, rx: 2.38 * hw, rz: 1.06 * hw, zShift: 0.004, ao: 0.78, dip: 0.0 },
+      { yOff: -0.142, rx: 2.24 * hw, rz: 0.96 * hw, zShift: 0.004, ao: 0.60, dip: 0.0 },
+    ];
+
+    const ringCount = rings.length;
+    const stride = segs + 1;
+    const vCount = ringCount * stride + 1;
+    const positions = new Float32Array(vCount * 3);
+    const tangents = new Float32Array(vCount * 3);
+    const attribs = new Float32Array(vCount * 4);
+    const uvs = new Float32Array(vCount * 2);
+
+    for (let r = 0; r < ringCount; r++) {
+      const cfg = rings[r];
+      const vCoord = r / (ringCount - 1);
+      const shoulderFactor = smoothstep(0.0, -0.06, cfg.yOff);
+      for (let s = 0; s <= segs; s++) {
+        const u = s / segs;
+        const theta = u * Math.PI * 2;
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+        const shapeX = sinT * (1.0 + 0.05 * shoulderFactor * sinT * sinT);
+        const frontChest = cosT > 0 ? 1.06 : 0.94;
+        const x = cfg.rx * shapeX;
+        const z = cz0 + cfg.zShift + cfg.rz * cosT * (1.0 + (frontChest - 1.0) * shoulderFactor);
+        const frontW = Math.max(0, cosT);
+        const shoulderSlopeDrop = 0.014 * shoulderFactor * (sinT * sinT);
+        const y = baseY + cfg.yOff - cfg.dip * frontW - shoulderSlopeDrop;
+
+        const idx = r * stride + s;
+        positions[idx * 3] = x;
+        positions[idx * 3 + 1] = y;
+        positions[idx * 3 + 2] = z;
+
+        tangents[idx * 3] = cosT;
+        tangents[idx * 3 + 1] = 0;
+        tangents[idx * 3 + 2] = -sinT;
+
+        attribs[idx * 4] = 3.0;
+        attribs[idx * 4 + 1] = cfg.ao;
+        attribs[idx * 4 + 2] = r <= 4 ? 1.0 : 0.35;
+        attribs[idx * 4 + 3] = 0.0;
+
+        uvs[idx * 2] = u * 6.0;
+        uvs[idx * 2 + 1] = vCoord * 2.0;
+      }
+    }
+
+    const capIdx = ringCount * stride;
+    positions[capIdx * 3] = 0;
+    positions[capIdx * 3 + 1] = baseY - 0.145;
+    positions[capIdx * 3 + 2] = cz0 + 0.004;
+    tangents[capIdx * 3] = 1;
+    attribs[capIdx * 4] = 3.0;
+    attribs[capIdx * 4 + 1] = 0.5;
+    attribs[capIdx * 4 + 2] = 0.0;
+    attribs[capIdx * 4 + 3] = 0.0;
+    uvs[capIdx * 2] = 0.5;
+    uvs[capIdx * 2 + 1] = 1.0;
+
+    const triList = [];
+    for (let r = 0; r < ringCount - 1; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = r * stride + s;
+        const b = a + 1;
+        const c = (r + 1) * stride + s;
+        const d = c + 1;
+        triList.push(a, c, b, b, c, d);
+      }
+    }
+    const lastRing = (ringCount - 1) * stride;
+    for (let s = 0; s < segs; s++) {
+      triList.push(lastRing + s, capIdx, lastRing + s + 1);
+    }
+
+    const indices = new Uint32Array(triList);
+    const normals = computeSmoothNormals(positions, indices);
+    return { vCount, fCount: indices.length / 3, positions, normals, tangents, attribs, uvs, indices };
+  }
+
+  function buildCompletedHead(faceBuffer, frame, _points, { faceUVs = null } = {}) {
     if (!Assets) throw new Error("Hair3DAssets unavailable");
     const deform = makeCanonicalDeformer(frame);
     const rawHead = Assets.getHead();
@@ -789,6 +925,7 @@ const Hair3D = (() => {
       basePos[o + 1] = p[1];
       basePos[o + 2] = p[2];
     }
+    const neckInfo = measureNeckCrossSection(basePos, hvCount, frame);
     const baseTris = rawHead.indices;
     const baseNormals = computeSmoothNormals(basePos, baseTris);
 
@@ -814,6 +951,7 @@ const Hair3D = (() => {
         attribs,
         indices: new Uint32Array(baseTris),
         hasScan: false,
+        neckInfo,
         fixedCenter: bounds.fixedCenter,
         fixedSpan: bounds.fixedSpan,
       };
@@ -1013,14 +1151,27 @@ const Hair3D = (() => {
       attribs[a + 3] = 0.0;
     }
 
+    const hasPhotoUVs = Array.isArray(faceUVs) && faceUVs.length >= 2440;
     positions.set(scanPos, keptBaseVCount * 3);
     normals.set(scanNormals, keptBaseVCount * 3);
     for (let v = 0; v < svCount; v++) {
       const a = (keptBaseVCount + v) * 4;
-      attribs[a] = 0.0; // Unified skin matId -> zero tone seam
-      attribs[a + 1] = 1.0;
-      attribs[a + 2] = 0.0;
-      attribs[a + 3] = 0.0;
+      const uvIdx = (keptBaseVCount + v) * 2;
+      if (hasPhotoUVs && v < 1220) {
+        uvs[uvIdx] = clamp(faceUVs[v * 2], 0.0, 1.0);
+        uvs[uvIdx + 1] = clamp(faceUVs[v * 2 + 1], 0.0, 1.0);
+        const rimW = smoothstep(0.02 * frame.cheekHalfW, 0.28 * frame.cheekHalfW, rimDist[v]);
+        const fhFade = 1.0 - smoothstep(frame.hairAnchorY - 0.02 * frame.cheekHalfW, frame.hairAnchorY + 0.04 * frame.cheekHalfW, scanPos[v * 3 + 1]);
+        attribs[a] = 0.25; // Photo-mapped front face
+        attribs[a + 1] = 1.0;
+        attribs[a + 2] = rimW * fhFade;
+        attribs[a + 3] = 0.0;
+      } else {
+        attribs[a] = 0.0;
+        attribs[a + 1] = 1.0;
+        attribs[a + 2] = 0.0;
+        attribs[a + 3] = 0.0;
+      }
     }
 
     for (let i = 0; i < keptBaseTris.length; i++) {
@@ -1041,6 +1192,7 @@ const Hair3D = (() => {
       attribs,
       indices,
       hasScan: true,
+      neckInfo,
       fixedCenter: bounds.fixedCenter,
       fixedSpan: bounds.fixedSpan,
     };
@@ -1186,24 +1338,64 @@ const Hair3D = (() => {
       }
     }
 
+    const neckInfo = head.neckInfo || measureNeckCrossSection(outHeadPositions, hvCount, frame);
+    const collar = buildMockNeckCollar(frame, neckInfo);
+    const chestMinY = neckInfo.baseY - 0.142;
+
+    // Tuck lower neck stump vertices cleanly inside the mock-neck collar so beveled cap never pokes through knit fabric
+    const tuckedHeadPositions = new Float32Array(outHeadPositions);
+    for (let v = 0; v < hvCount; v++) {
+      const o = v * 3;
+      const y = tuckedHeadPositions[o + 1];
+      const tuckW = smoothstep(neckInfo.baseY + 0.032, neckInfo.baseY + 0.008, y);
+      if (tuckW > 0.001) {
+        const scale = lerp(1.0, 0.72, tuckW);
+        tuckedHeadPositions[o] *= scale;
+        tuckedHeadPositions[o + 2] = lerp(neckInfo.centerZ, tuckedHeadPositions[o + 2], scale);
+      }
+    }
+
     if (!showHair) {
-      const fixedCenter = [0, 0.5 * (frame.neckBaseY + frame.crownY), -0.18 * frame.cheekHalfW];
-      const fixedSpan = Math.max(2.35 * frame.cheekHalfW, (frame.crownY - frame.neckBaseY) * 1.12);
+      const totalV = hvCount + collar.vCount;
+      const positions = new Float32Array(totalV * 3);
+      const normals = new Float32Array(totalV * 3);
+      const tangents = new Float32Array(totalV * 3);
+      const attribs = new Float32Array(totalV * 4);
+      const uvs = new Float32Array(totalV * 2);
+      const indices = new Uint32Array(head.indices.length + collar.indices.length);
+
+      positions.set(tuckedHeadPositions, 0);
+      positions.set(collar.positions, hvCount * 3);
+      normals.set(headNormals, 0);
+      normals.set(collar.normals, hvCount * 3);
+      tangents.set(headTangents, 0);
+      tangents.set(collar.tangents, hvCount * 3);
+      attribs.set(headAttribs, 0);
+      attribs.set(collar.attribs, hvCount * 4);
+      uvs.set(headUVs, 0);
+      uvs.set(collar.uvs, hvCount * 2);
+      indices.set(head.indices, 0);
+      for (let i = 0; i < collar.indices.length; i++) {
+        indices[head.indices.length + i] = collar.indices[i] + hvCount;
+      }
+
+      const fixedCenter = [0, 0.5 * (chestMinY + frame.crownY), -0.18 * frame.cheekHalfW];
+      const fixedSpan = Math.max(3.15 * frame.cheekHalfW, (frame.crownY - chestMinY) * 1.06);
       return {
-        positions: outHeadPositions,
-        normals: headNormals,
-        tangents: headTangents,
-        attribs: headAttribs,
-        uvs: headUVs,
-        indices: head.indices,
+        positions,
+        normals,
+        tangents,
+        attribs,
+        uvs,
+        indices,
         fixedCenter,
         fixedSpan,
         hasHairAlpha: false,
         hairTexKey: null,
         stats: {
-          vertices: hvCount,
-          faces: head.fCount,
-          headFaces: head.fCount,
+          vertices: totalV,
+          faces: indices.length / 3,
+          headFaces: head.fCount + collar.fCount,
           hairFaces: 0,
         },
       };
@@ -1310,35 +1502,46 @@ const Hair3D = (() => {
     const recomputedHairNormals = computeSmoothNormals(hairPos, hairIdx);
     hairNrm.set(recomputedHairNormals);
 
-    // Merge head + hair buffers
-    const totalV = hvCount + cvCount;
+    // Merge head + mock-neck bust + hair buffers
+    const totalV = hvCount + collar.vCount + cvCount;
     const positions = new Float32Array(totalV * 3);
     const normals = new Float32Array(totalV * 3);
     const tangents = new Float32Array(totalV * 3);
     const attribs = new Float32Array(totalV * 4);
     const uvs = new Float32Array(totalV * 2);
-    const indices = new Uint32Array(head.indices.length + hairIdx.length);
+    const indices = new Uint32Array(head.indices.length + collar.indices.length + hairIdx.length);
 
-    positions.set(outHeadPositions, 0);
-    positions.set(hairPos, hvCount * 3);
+    const collarVOff = hvCount;
+    const hairVOff = hvCount + collar.vCount;
+    positions.set(tuckedHeadPositions, 0);
+    positions.set(collar.positions, collarVOff * 3);
+    positions.set(hairPos, hairVOff * 3);
     normals.set(headNormals, 0);
-    normals.set(hairNrm, hvCount * 3);
+    normals.set(collar.normals, collarVOff * 3);
+    normals.set(hairNrm, hairVOff * 3);
     tangents.set(headTangents, 0);
-    tangents.set(hairTan, hvCount * 3);
+    tangents.set(collar.tangents, collarVOff * 3);
+    tangents.set(hairTan, hairVOff * 3);
     attribs.set(headAttribs, 0);
-    attribs.set(hairAtr, hvCount * 4);
+    attribs.set(collar.attribs, collarVOff * 4);
+    attribs.set(hairAtr, hairVOff * 4);
     uvs.set(headUVs, 0);
-    uvs.set(hairUV, hvCount * 2);
+    uvs.set(collar.uvs, collarVOff * 2);
+    uvs.set(hairUV, hairVOff * 2);
 
     indices.set(head.indices, 0);
-    const idxOff = head.indices.length;
+    const collarIdxOff = head.indices.length;
+    for (let i = 0; i < collar.indices.length; i++) {
+      indices[collarIdxOff + i] = collar.indices[i] + collarVOff;
+    }
+    const hairIdxOff = collarIdxOff + collar.indices.length;
     for (let i = 0; i < hairIdx.length; i++) {
-      indices[idxOff + i] = hairIdx[i] + hvCount;
+      indices[hairIdxOff + i] = hairIdx[i] + hairVOff;
     }
 
-    // Consistent studio framing across styles on the same person
-    const fixedCenter = [0, 0.5 * (frame.neckBaseY + frame.crownY) + 0.008, -0.18 * frame.cheekHalfW];
-    const fixedSpan = Math.max(2.45 * frame.cheekHalfW, (frame.crownY - frame.neckBaseY) * 1.15);
+    // Consistent studio bust framing across styles on the same person
+    const fixedCenter = [0, 0.5 * (chestMinY + frame.crownY) + 0.012, -0.18 * frame.cheekHalfW];
+    const fixedSpan = Math.max(3.35 * frame.cheekHalfW, (frame.crownY - chestMinY) * 1.04);
 
     return {
       positions,
@@ -1355,7 +1558,7 @@ const Hair3D = (() => {
       stats: {
         vertices: totalV,
         faces: indices.length / 3,
-        headFaces: head.fCount,
+        headFaces: head.fCount + collar.fCount,
         hairFaces: fCountHair,
       },
     };
@@ -1371,9 +1574,10 @@ const Hair3D = (() => {
     depthFeatures = null,
     style = null,
     showHair = true,
+    faceUVs = null,
   } = {}) {
     const frame = buildHeadFrame(points, frontDimensions, depthFeatures);
-    const head = buildCompletedHead(faceBuffer, frame, points);
+    const head = buildCompletedHead(faceBuffer, frame, points, { faceUVs });
     return buildHairstyleMesh(frame, style, { head, showHair });
   }
 

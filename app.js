@@ -48,6 +48,9 @@ let pointer = null;
 let panMode = false;
 let current = null;
 let latestMeshBuffer = null;
+let latestFaceTexture = null;
+let latestFaceUVs = null;
+let latestSkinTone = null;
 let samples = [];
 let sourceRequest = 0;
 let analysisRequest = 0;
@@ -342,6 +345,9 @@ async function loadMesh(file) {
     if (requestId !== sourceRequest) return;
     const stats = viewer.load(buffer);
     latestMeshBuffer = buffer;
+    latestFaceTexture = null;
+    latestFaceUVs = null;
+    latestSkinTone = null;
     setSource("mesh", file?.name ?? "合成示例", stats.vertices.toLocaleString() + " 顶点 · " +
       stats.faces.toLocaleString() + " 三角面", !file);
   } catch (error) {
@@ -377,6 +383,9 @@ if (native && offline) {
       const {buffer, points: suggested, measureForehead} = offline.prepareFaceScan(scan);
       const stats = viewer.load(buffer);
       latestMeshBuffer = buffer;
+      latestFaceTexture = typeof scan.faceTexture === "string" && scan.faceTexture.startsWith("data:image/") ? scan.faceTexture : null;
+      latestFaceUVs = Array.isArray(scan.faceUVs) && scan.faceUVs.length >= 2440 ? scan.faceUVs : null;
+      latestSkinTone = Array.isArray(scan.skinTone) && scan.skinTone.length === 3 ? scan.skinTone : null;
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
         ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
@@ -417,6 +426,9 @@ async function loadPhoto(file) {
     if (requestId !== sourceRequest) return;
     photo = image;
     latestMeshBuffer = null;
+    latestFaceTexture = null;
+    latestFaceUVs = null;
+    latestSkinTone = null;
     setSource("photo", file.name, photo.width + " × " + photo.height + " px");
   } catch {
     if (requestId === sourceRequest) status("无法打开这张照片。若为 HEIC，请转换成 JPEG 或 PNG。", true);

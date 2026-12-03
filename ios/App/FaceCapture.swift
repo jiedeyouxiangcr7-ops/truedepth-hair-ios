@@ -1,5 +1,6 @@
 import ARKit
 import AVFoundation
+import CoreImage
 import CoreVideo
 import simd
 import SwiftUI
@@ -13,6 +14,31 @@ struct FaceScan: Identifiable {
     let baseVertexCount: Int
     let baseTriangleCount: Int
     let hairlineCenter: SIMD3<Float>?
+    let faceTexture: String?
+    let faceUVs: [Float]?
+    let skinTone: [Float]?
+
+    init(
+        vertices: [Float],
+        triangles: [Int],
+        depthViews: Int,
+        baseVertexCount: Int,
+        baseTriangleCount: Int,
+        hairlineCenter: SIMD3<Float>?,
+        faceTexture: String? = nil,
+        faceUVs: [Float]? = nil,
+        skinTone: [Float]? = nil
+    ) {
+        self.vertices = vertices
+        self.triangles = triangles
+        self.depthViews = depthViews
+        self.baseVertexCount = baseVertexCount
+        self.baseTriangleCount = baseTriangleCount
+        self.hairlineCenter = hairlineCenter
+        self.faceTexture = faceTexture
+        self.faceUVs = faceUVs
+        self.skinTone = skinTone
+    }
 
     var supportsForeheadRescan: Bool {
         baseVertexCount == 1220 && baseTriangleCount == 2304 &&
@@ -40,7 +66,10 @@ struct FaceScan: Identifiable {
         return FaceScan(
             vertices: newVertices, triangles: newTriangles, depthViews: depthViews,
             baseVertexCount: baseVertexCount, baseTriangleCount: baseTriangleCount,
-            hairlineCenter: center + offset
+            hairlineCenter: center + offset,
+            faceTexture: faceTexture,
+            faceUVs: faceUVs,
+            skinTone: skinTone
         )
     }
 
@@ -51,6 +80,15 @@ struct FaceScan: Identifiable {
         ]
         if let hairlineCenter {
             data["hairlineCenter"] = [hairlineCenter.x, hairlineCenter.y, hairlineCenter.z]
+        }
+        if let faceTexture {
+            data["faceTexture"] = faceTexture
+        }
+        if let faceUVs {
+            data["faceUVs"] = faceUVs
+        }
+        if let skinTone {
+            data["skinTone"] = skinTone
         }
         return data
     }
@@ -450,6 +488,10 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var anchorID: UUID?
     private var frontAngle = SIMD2<Float>.zero
     private var frontDistance: Float?
+    private var frontFaceTexture: String?
+    private var frontFaceUVs: [Float]?
+    private var frontSkinTone: [Float]?
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     private var lastPublishedInstruction = "让发际线、额头和下颌都进入画面。"
     private var lastPublishedAngleFeedback = "等待识别面部"
@@ -662,6 +704,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             triangles = face.geometry.triangleIndices.map(Int.init)
             frontAngle = angle
             frontDistance = distance
+            captureFaceTexture(mesh: face.geometry.vertices, face: face, frame: frame)
         }
         let average = frameSum.map { $0 / Float(frameCount) }
         if let poseDepth, frame.timestamp - poseDepth.frame.timestamp < 0.50,
@@ -839,8 +882,125 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         return FaceScan(
             vertices: vertices, triangles: combinedTriangles, depthViews: depthViews,
             baseVertexCount: baseVertexCount, baseTriangleCount: triangles.count / 3,
-            hairlineCenter: forehead.center
+            hairlineCenter: forehead.center,
+            faceTexture: frontFaceTexture,
+            faceUVs: frontFaceUVs,
+            skinTone: frontSkinTone
         )
+    }
+
+    private func captureFaceTexture(mesh: [SIMD3<Float>], face: ARFaceAnchor, frame: ARFrame) {
+        let count = min(mesh.count, 1220)
+        guard count == 1220 else { return }
+        let projection = CameraProjection(frame: frame, face: face)
+        let imgW = projection.resolution.x
+        let imgH = projection.resolution.y
+        guard imgW > 16, imgH > 16 else { return }
+
+        var projected = [SIMD2<Float>?](repeating: nil, count: count)
+        var minX = Float.greatestFiniteMagnitude
+        var minY = Float.greatestFiniteMagnitude
+        var maxX = -Float.greatestFiniteMagnitude
+        var maxY = -Float.greatestFiniteMagnitude
+        var validCount = 0
+
+        for i in 0..<count {
+            if let ray = projection.project(mesh[i]) {
+                projected[i] = ray.pixel
+                minX = min(minX, ray.pixel.x)
+                maxX = max(maxX, ray.pixel.x)
+                minY = min(minY, ray.pixel.y)
+                maxY = max(maxY, ray.pixel.y)
+                validCount += 1
+            }
+        }
+        guard validCount > 900, maxX > minX + 20, maxY > minY + 20 else { return }
+
+        let padX = (maxX - minX) * 0.22
+        let padY = (maxY - minY) * 0.22
+        let cropMinX = max(0, floor(minX - padX))
+        let cropMaxX = min(imgW, ceil(maxX + padX))
+        let cropMinY = max(0, floor(minY - padY))
+        let cropMaxY = min(imgH, ceil(maxY + padY))
+        let cropW = cropMaxX - cropMinX
+        let cropH = cropMaxY - cropMinY
+        guard cropW > 32, cropH > 32 else { return }
+
+        let ciImage = CIImage(cvPixelBuffer: frame.capturedImage)
+        let ciCrop = CGRect(
+            x: CGFloat(cropMinX),
+            y: CGFloat(imgH - cropMaxY),
+            width: CGFloat(cropW),
+            height: CGFloat(cropH)
+        )
+        let maxSide = max(cropW, cropH)
+        let scale = min(1.0, 512.0 / maxSide)
+        var cropped = ciImage.cropped(to: ciCrop)
+        cropped = cropped.transformed(by: CGAffineTransform(translationX: -ciCrop.origin.x, y: -ciCrop.origin.y))
+        if scale < 0.999 {
+            cropped = cropped.transformed(by: CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale)))
+        }
+        let targetRect = CGRect(
+            x: 0,
+            y: 0,
+            width: max(1, floor(CGFloat(cropW * scale))),
+            height: max(1, floor(CGFloat(cropH * scale)))
+        )
+        guard let cgImage = ciContext.createCGImage(cropped, from: targetRect),
+              let jpegData = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.86)
+        else { return }
+
+        var uvs = [Float](repeating: 0.5, count: count * 2)
+        for i in 0..<count {
+            guard let pt = projected[i] else { continue }
+            let u = max(0, min(1, (pt.x - cropMinX) / cropW))
+            let v = max(0, min(1, (pt.y - cropMinY) / cropH))
+            uvs[i * 2] = (u * 10000).rounded() / 10000
+            uvs[i * 2 + 1] = (v * 10000).rounded() / 10000
+        }
+
+        // Sample interior cheek skin tone median so neck/ears match user's true skin tone
+        var skinTone: [Float]? = nil
+        let outW = cgImage.width
+        let outH = cgImage.height
+        if outW > 8, outH > 8 {
+            var rgba = [UInt8](repeating: 0, count: outW * outH * 4)
+            let cs = CGColorSpaceCreateDeviceRGB()
+            if let ctx = CGContext(
+                data: &rgba,
+                width: outW,
+                height: outH,
+                bitsPerComponent: 8,
+                bytesPerRow: outW * 4,
+                space: cs,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) {
+                ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: outW, height: outH))
+                let cheekIndices = [118, 123, 147, 187, 205, 567, 572, 596, 636, 654]
+                var rs: [Float] = [], gs: [Float] = [], bs: [Float] = []
+                for idx in cheekIndices where idx < count {
+                    let px = max(0, min(outW - 1, Int(uvs[idx * 2] * Float(outW - 1))))
+                    let py = max(0, min(outH - 1, Int(uvs[idx * 2 + 1] * Float(outH - 1))))
+                    let off = (py * outW + px) * 4
+                    rs.append(Float(rgba[off]) / 255.0)
+                    gs.append(Float(rgba[off + 1]) / 255.0)
+                    bs.append(Float(rgba[off + 2]) / 255.0)
+                }
+                if rs.count >= 3 {
+                    rs.sort(); gs.sort(); bs.sort()
+                    let mid = rs.count / 2
+                    skinTone = [
+                        (rs[mid] * 1000).rounded() / 1000,
+                        (gs[mid] * 1000).rounded() / 1000,
+                        (bs[mid] * 1000).rounded() / 1000
+                    ]
+                }
+            }
+        }
+
+        frontFaceTexture = "data:image/jpeg;base64," + jpegData.base64EncodedString()
+        frontFaceUVs = uvs
+        frontSkinTone = skinTone
     }
 
     private func clearSamples() {
@@ -860,6 +1020,9 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         forehead.reset()
         frontAngle = .zero
         frontDistance = nil
+        frontFaceTexture = nil
+        frontFaceUVs = nil
+        frontSkinTone = nil
         depthViews = 0
         anchorID = nil
         lastForeheadAttempt = nil

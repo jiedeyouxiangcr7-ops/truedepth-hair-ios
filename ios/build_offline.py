@@ -2,6 +2,7 @@
 
 import base64
 import json
+import sys
 from pathlib import Path
 
 
@@ -9,13 +10,18 @@ IOS = Path(__file__).resolve().parent
 ROOT = IOS.parent
 
 
-def build():
+def build(original=False):
+    ui_dir = IOS if original else (IOS / "impeccable")
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    css = (ROOT / "style.css").read_text(encoding="utf-8") + "\n" + (IOS / "flow.css").read_text(encoding="utf-8")
-    flow = (IOS / "flow.js").read_text(encoding="utf-8")
+    css = (ROOT / "style.css").read_text(encoding="utf-8") + "\n" + (ui_dir / "flow.css").read_text(encoding="utf-8")
+    flow = (ui_dir / "flow.js").read_text(encoding="utf-8")
     icon = IOS / "App" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
     icon_data = base64.b64encode(icon.read_bytes()).decode("ascii")
-    screens = (IOS / "flow.html").read_text(encoding="utf-8").replace("__HAIR_ICON__", "data:image/png;base64," + icon_data)
+    screens = (ui_dir / "flow.html").read_text(encoding="utf-8").replace("__HAIR_ICON__", "data:image/png;base64," + icon_data)
+    if "__WELCOME_MODEL__" in screens:
+        welcome_img = ui_dir / "welcome_model.jpg"
+        welcome_data = base64.b64encode(welcome_img.read_bytes()).decode("ascii")
+        screens = screens.replace("__WELCOME_MODEL__", "data:image/jpeg;base64," + welcome_data)
     core = (IOS / "offline_core.js").read_text(encoding="utf-8")
     hair3d_assets = (IOS / "hair3d_assets.js").read_text(encoding="utf-8")
     hair3d = (IOS / "hair3d.js").read_text(encoding="utf-8")
@@ -67,4 +73,4 @@ globalThis.TrueDepthOffline = {{
 
 
 if __name__ == "__main__":
-    build()
+    build(original=("--original" in sys.argv[1:]))

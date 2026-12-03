@@ -65,6 +65,9 @@ function program(gl) {
     uniform int uRenderPass;
     uniform bool uHasHairAlpha;
     uniform sampler2D uHairTex;
+    uniform sampler2D uFaceTex;
+    uniform bool uHasFaceTex;
+    uniform vec3 uSkinBaseColor;
     uniform vec3 hairBaseColor;
     uniform vec3 hairSheenColor;
 
@@ -89,32 +92,35 @@ function program(gl) {
       return fract((p.x + p.y) * p.z);
     }
 
-    vec3 shadeSkin(vec3 N, vec3 L, vec3 L2, vec3 V, float rim, float matId, float ao) {
+    vec3 shadeSkin(vec3 N, vec3 L, vec3 L2, vec3 V, float rim, float matId, float ao, vec3 photoCol, float photoW) {
       vec3 H = normalize(L + V);
       if (skinMode == 1) {
-        vec3 jade = vec3(0.85, 0.90, 0.87);
+        vec3 alabaster = vec3(0.915, 0.898, 0.876);
         float keyDiff = max(0.0, dot(N, L));
         float fillDiff = max(0.0, dot(N, L2));
-        float spec = pow(max(0.0, dot(N, H)), 36.0) * 0.14;
-        vec3 lit = jade * (0.29 + 0.61 * keyDiff + 0.22 * fillDiff)
-                 + vec3(0.95, 0.98, 0.96) * spec
-                 + vec3(0.88, 0.94, 0.91) * rim * 0.18;
+        float spec = pow(max(0.0, dot(N, H)), 38.0) * 0.14;
+        vec3 lit = alabaster * (0.31 + 0.59 * keyDiff + 0.21 * fillDiff)
+                 + vec3(0.99, 0.98, 0.96) * spec
+                 + vec3(0.96, 0.94, 0.90) * rim * 0.18;
         return lit * ao;
       }
 
-      float faceWarmth = 1.0 - smoothstep(0.18, 0.28, matId);
-      vec3 skinBase = mix(vec3(0.89, 0.73, 0.65), vec3(0.90, 0.73, 0.65), faceWarmth);
       float ndl = dot(N, L);
       float wrapDiff = clamp((ndl + 0.36) / 1.36, 0.0, 1.0);
       float fillDiff = max(0.0, dot(N, L2));
-      vec3 sss = vec3(0.95, 0.44, 0.30) * pow(max(1e-4, 1.0 - abs(ndl)), 2.2) * 0.15;
-      float spec = pow(max(0.0, dot(N, H)), 28.0) * 0.10;
-      vec3 rimCol = vec3(0.96, 0.88, 0.84) * rim * 0.15;
-      vec3 lit = skinBase * (0.25 + 0.64 * wrapDiff + 0.24 * fillDiff)
-               + sss
-               + vec3(1.0, 0.96, 0.92) * spec
-               + rimCol;
-      return lit * ao;
+      vec3 sss = vec3(0.95, 0.44, 0.30) * pow(max(1e-4, 1.0 - abs(ndl)), 2.2) * 0.13;
+      float spec = pow(max(0.0, dot(N, H)), 28.0) * 0.09;
+      vec3 rimCol = vec3(0.96, 0.88, 0.84) * rim * 0.14;
+      vec3 litProc = uSkinBaseColor * (0.25 + 0.64 * wrapDiff + 0.24 * fillDiff)
+                   + sss
+                   + vec3(1.0, 0.96, 0.92) * spec
+                   + rimCol;
+      if (uHasFaceTex && matId > 0.15 && photoW > 0.01) {
+        // Real TrueDepth photo face texture subtly relit by studio key/fill + feathered edge into neck/ears
+        vec3 photoLit = photoCol * (0.72 + 0.28 * wrapDiff + 0.12 * fillDiff) + rimCol * 0.45;
+        return mix(litProc, photoLit, clamp(photoW, 0.0, 1.0)) * ao;
+      }
+      return litProc * ao;
     }
 
     void main() {
@@ -125,7 +131,7 @@ function program(gl) {
       vec4 hairTex = texture(uHairTex, vUV);
 
       if (picking) {
-        if (matId >= 1.5 && uHasHairAlpha && hairTex.a < 0.35) discard;
+        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairTex.a < 0.35) discard;
         uint n = uint(round(gl_FragCoord.z * 16777215.0));
         color = vec4(float(n & 255u), float((n >> 8) & 255u),
                      float((n >> 16) & 255u), 255.0) / 255.0;
@@ -134,9 +140,9 @@ function program(gl) {
 
       float outAlpha = 1.0;
       if (uRenderPass == 0) {
-        if (matId >= 1.5 && uHasHairAlpha && hairTex.a < 0.45) discard;
+        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairTex.a < 0.45) discard;
       } else {
-        if (matId < 1.5 || !uHasHairAlpha) discard;
+        if (matId < 1.5 || matId >= 2.5 || !uHasHairAlpha) discard;
         if (hairTex.a < 0.06 || hairTex.a >= 0.62) discard;
         outAlpha = smoothstep(0.06, 0.56, hairTex.a) * 0.92;
       }
@@ -152,10 +158,11 @@ function program(gl) {
       vec3 col;
       if (matId < 0.8) {
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.8);
-        col = shadeSkin(N, L, L2, V, rim, matId, ao);
+        vec3 facePhoto = uHasFaceTex ? texture(uFaceTex, vUV).rgb : uSkinBaseColor;
+        col = shadeSkin(N, L, L2, V, rim, matId, ao, facePhoto, param);
       } else if (matId < 1.5) {
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.8);
-        vec3 skinCol = shadeSkin(N, L, L2, V, rim, 0.0, 1.0);
+        vec3 skinCol = shadeSkin(N, L, L2, V, rim, 0.0, 1.0, uSkinBaseColor, 0.0);
         vec3 gridPos = vModelPos * 140.0;
         vec3 cell = floor(gridPos);
         vec3 local = fract(gridPos) - 0.5;
@@ -164,11 +171,11 @@ function program(gl) {
         float dotMask = smoothstep(0.54, 0.18, length(local));
         float follicle = dotMask * step(1.0 - density * 0.88, h);
         float blend = clamp(density * 0.46 + follicle * 0.46 * density, 0.0, 0.88);
-        vec3 stubbleTint = skinMode == 1 ? mix(vec3(0.32, 0.36, 0.35), hairBaseColor, 0.45) : hairBaseColor;
+        vec3 stubbleTint = skinMode == 1 ? mix(vec3(0.32, 0.35, 0.36), hairBaseColor, 0.45) : hairBaseColor;
         float stubbleLit = 0.36 + 0.54 * max(0.0, dot(N, L)) + 0.16 * max(0.0, dot(N, L2));
         vec3 stubbleCol = stubbleTint * stubbleLit + hairSheenColor * rim * 0.12;
         col = mix(skinCol, stubbleCol, blend) * ao;
-      } else {
+      } else if (matId < 2.5) {
         vec3 domeN = safeNormalize(domeNormalInView, N);
         N = safeNormalize(mix(N, domeN, 0.48), N);
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.5);
@@ -193,6 +200,16 @@ function program(gl) {
                       * (0.40 + 0.60 * fiberLum) * ao;
         vec3 hairRim = mix(hairBaseColor, hairSheenColor, 0.56) * rim * 0.28 * ao;
         col = baseCol + specCol + hairRim;
+      } else {
+        // Matte charcoal-slate ribbed knit mock-neck collar & shoulders
+        float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.3);
+        float rib = 0.93 + 0.07 * sin(vUV.x * 260.0) * (0.60 + 0.40 * sin(vUV.y * 120.0));
+        float wrapDiff = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
+        float fillDiff = max(0.0, dot(N, L2));
+        vec3 knitBase = skinMode == 1 ? vec3(0.24, 0.25, 0.27) : vec3(0.185, 0.195, 0.215);
+        float ribBlend = mix(0.97, rib, clamp(param, 0.0, 1.0));
+        col = knitBase * ribBlend * (0.34 + 0.64 * wrapDiff + 0.20 * fillDiff) * ao
+            + vec3(0.46, 0.48, 0.52) * rim * 0.24;
       }
 
       col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 1.08));
@@ -301,6 +318,10 @@ export class MeshView {
     this.domeCenterNorm = [0, 0.15, -0.15];
     this.hasHairAlpha = false;
     this.hairTexKey = null;
+    this.faceTexture = null;
+    this.hasFaceTex = false;
+    this.faceTexUrl = null;
+    this.skinBaseColor = [0.89, 0.73, 0.65];
     this._animFrame = null;
     this.reset();
     this.count = 0;
@@ -327,6 +348,9 @@ export class MeshView {
         "uRenderPass",
         "uHasHairAlpha",
         "uHairTex",
+        "uFaceTex",
+        "uHasFaceTex",
+        "uSkinBaseColor",
         "uDomeCenter",
         "hairBaseColor",
         "hairSheenColor",
@@ -361,7 +385,44 @@ export class MeshView {
     this.textures = new Map();
     this.fallbackTex = this.createFallbackTexture();
     gl.uniform1i(this.uniforms.uHairTex, 0);
+    gl.uniform1i(this.uniforms.uFaceTex, 1);
     this.preloadHairTextures();
+  }
+
+  setFaceTexture(dataUrl, skinTone) {
+    this.prepare();
+    if (Array.isArray(skinTone) && skinTone.length === 3 && skinTone.every(Number.isFinite)) {
+      this.skinBaseColor = skinTone.slice();
+    } else {
+      this.skinBaseColor = [0.89, 0.73, 0.65];
+    }
+    if (!dataUrl || typeof dataUrl !== "string") {
+      this.hasFaceTex = false;
+      this.faceTexUrl = null;
+      return;
+    }
+    if (this.faceTexUrl === dataUrl && this.faceTexture) {
+      this.hasFaceTex = true;
+      return;
+    }
+    this.faceTexUrl = dataUrl;
+    this.hasFaceTex = false;
+    const gl = this.gl;
+    if (!gl) return;
+    const img = new Image();
+    img.onload = () => {
+      if (!this.gl || this.faceTexUrl !== dataUrl) return;
+      if (!this.faceTexture) this.faceTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.faceTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.hasFaceTex = true;
+      if (this.count > 0) this.draw();
+    };
+    img.src = dataUrl;
   }
 
   createFallbackTexture() {
@@ -704,6 +765,8 @@ export class MeshView {
     const hasAlpha = this.hasHairAlpha && Boolean(this.hairTexKey && this.textures?.get(this.hairTexKey));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, (this.hasFaceTex && this.faceTexture) ? this.faceTexture : this.fallbackTex);
     gl.uniformMatrix3fv(u.rotation, false, this.matrix);
     gl.uniform2fv(u.screenScale, this.scale());
     gl.uniform2fv(u.pan, this.pan);
@@ -711,6 +774,8 @@ export class MeshView {
     gl.uniform1i(u.picking, Number(picking));
     gl.uniform1i(u.skinMode, this.skinMode);
     gl.uniform1i(u.uHasHairAlpha, Number(hasAlpha));
+    gl.uniform1i(u.uHasFaceTex, Number(this.hasFaceTex && Boolean(this.faceTexture)));
+    gl.uniform3fv(u.uSkinBaseColor, this.skinBaseColor);
     gl.uniform3fv(u.uDomeCenter, this.domeCenterNorm);
     gl.uniform3fv(u.hairBaseColor, hair.base);
     gl.uniform3fv(u.hairSheenColor, hair.sheen);
@@ -730,6 +795,127 @@ export class MeshView {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.depthFunc(gl.LESS);
+    }
+  }
+
+  renderPoster({
+    width = 1080,
+    height = 1440,
+    yaw = -0.30,
+    pitch = -0.04,
+    styleName = "Hair X 造型推荐",
+    shapeName = "",
+    note = "",
+    colorLabel = "",
+  } = {}) {
+    if (!this.gl || !this.count) return null;
+    this.cancelAnimation();
+    const prevW = this.canvas.width;
+    const prevH = this.canvas.height;
+    const prevYaw = this.yaw;
+    const prevPitch = this.pitch;
+    const prevZoom = this.zoom;
+    const prevPan = [this.pan[0], this.pan[1]];
+    const prevMat = [...this.matrix];
+
+    try {
+      this.canvas.width = width;
+      this.canvas.height = height;
+      this.zoom = 1.32;
+      this.setViewAngle(yaw, pitch);
+      this.pan = [0, -0.05];
+      this.draw();
+
+      const out = document.createElement("canvas");
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext("2d");
+
+      // Warm gallery alabaster studio backdrop matching Atelier aesthetic
+      const bgGrad = ctx.createRadialGradient(width * 0.48, height * 0.36, width * 0.06, width * 0.5, height * 0.45, height * 0.72);
+      bgGrad.addColorStop(0, "#F5F2EC");
+      bgGrad.addColorStop(0.62, "#EAE5DC");
+      bgGrad.addColorStop(1, "#DCD5C9");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      const spot = ctx.createRadialGradient(width * 0.28, height * 0.20, 20, width * 0.42, height * 0.38, width * 0.72);
+      spot.addColorStop(0, "rgba(255,255,255,0.45)");
+      spot.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = spot;
+      ctx.fillRect(0, 0, width, height);
+
+      // Composite high-res 3D head + charcoal mock-neck bust
+      ctx.drawImage(this.canvas, 0, 0, width, height);
+
+      // Soft bottom editorial scrim
+      const scrim = ctx.createLinearGradient(0, height * 0.64, 0, height);
+      scrim.addColorStop(0, "rgba(20,21,23,0)");
+      scrim.addColorStop(0.55, "rgba(20,21,23,0.34)");
+      scrim.addColorStop(1, "rgba(20,21,23,0.74)");
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, height * 0.64, width, height * 0.36);
+
+      // Top minimal gallery watermark
+      const pad = 56;
+      ctx.fillStyle = "#141517";
+      ctx.font = '600 30px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+      ctx.textBaseline = "middle";
+      ctx.fillText("Hair X", pad, 62);
+
+      const tagText = this.hasFaceTex && this.skinMode === 0 ? "TrueDepth 真人实景 3D" : "TrueDepth 3D 建模";
+      ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
+      const tw = ctx.measureText(tagText).width + 38;
+      const pillX = width - pad - tw;
+      const pillY = 40;
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, tw, 44, 22);
+      ctx.fill();
+      ctx.fillStyle = "#1E4D45";
+      ctx.fillText(tagText, pillX + 19, 62);
+
+      // Bottom editorial typography
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = '700 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+      ctx.fillText(styleName, pad, height - 134);
+
+      const metaParts = [shapeName, colorLabel ? `发色：${colorLabel}` : ""].filter(Boolean);
+      if (metaParts.length) {
+        ctx.fillStyle = "rgba(255,255,255,0.86)";
+        ctx.font = '500 25px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
+        ctx.fillText(metaParts.join(" · "), pad, height - 88);
+      }
+
+      if (note) {
+        ctx.fillStyle = "rgba(255,255,255,0.70)";
+        ctx.font = '400 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
+        const maxTextW = width - pad * 2 - 190;
+        let line = note;
+        while (line.length > 4 && ctx.measureText(line).width > maxTextW) {
+          line = line.slice(0, -1);
+        }
+        if (line !== note) line += "…";
+        ctx.fillText(line, pad, height - 48);
+      }
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(255,255,255,0.68)";
+      ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
+      ctx.fillText("3D 影棚定妆照", width - pad, height - 48);
+      ctx.textAlign = "left";
+
+      return out.toDataURL("image/jpeg", 0.93);
+    } finally {
+      this.canvas.width = prevW;
+      this.canvas.height = prevH;
+      this.yaw = prevYaw;
+      this.pitch = prevPitch;
+      this.zoom = prevZoom;
+      this.pan = prevPan;
+      this.matrix = prevMat;
+      this.draw();
     }
   }
 
