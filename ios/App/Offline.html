@@ -475,7 +475,19 @@ html:has(.hair-x){background:#f4f2ee}
   padding:12px 15px;font-size:13px;line-height:1.58;color:var(--hair-secondary);
 }
 .hair-studio-note strong{color:var(--hair-ink)}
-.hair-poster-cta{margin-top:2px}
+.hair-studio-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:2px}
+.hair-poster-cta{margin-top:0}
+.hair-x .hair-secondary-cta{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:50px;padding:12px 14px;border-radius:14px;
+  border:1px solid var(--hair-line);background:var(--hair-surface);color:var(--hair-ink);
+  font-size:15px;font-weight:600;letter-spacing:-.01em;
+  transition:transform .26s var(--ease-spring),background-color .22s ease;
+}
+.hair-x .hair-secondary-cta:hover:not(:disabled){background:var(--hair-recessed);color:var(--hair-ink)}
+.hair-x .hair-secondary-cta:active:not(:disabled){transform:scale(.97);background:var(--hair-recessed)}
+.hair-poster-actions{display:grid;gap:8px}
+.hair-poster-frame.is-rendering img{opacity:.72;transition:opacity .25s ease}
 
 /* Studio Poster Export Sheet */
 @keyframes hairSheetUp{
@@ -911,10 +923,17 @@ html:has(.hair-x){background:#f4f2ee}
         </div>
       </div>
       <div id="hair-studio-note" class="hair-studio-note" hidden></div>
-      <button id="hair-export-poster" class="primary hair-primary hair-poster-cta" type="button">
-        <svg class="hair-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M8.5 5l1-2h5l1 2"/></svg>
-        <span>生成 3D 影棚定妆照</span>
-      </button>
+      <div class="hair-studio-actions">
+        <button id="hair-export-poster" class="primary hair-primary hair-poster-cta" type="button">
+          <svg class="hair-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M8.5 5l1-2h5l1 2"/></svg>
+          <span>生成定妆照</span>
+        </button>
+        <button id="hair-ar-tryon" class="hair-secondary-cta" type="button">
+          <svg class="hair-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V6.5A2.5 2.5 0 016.5 4H9M15 4h2.5A2.5 2.5 0 0120 6.5V9M20 15v2.5a2.5 2.5 0 01-2.5 2.5H15M9 20H6.5A2.5 2.5 0 014 17.5V15"/><path d="M12 8.2l3.8 2.2v4.4L12 17l-3.8-2.2v-4.4L12 8.2z"/></svg>
+          <span>AR 实时试戴</span>
+        </button>
+      </div>
+      <p id="hair-studio-feedback" class="hair-auth-feedback" role="status" hidden></p>
     </div>
   </section>
   <div id="hair-poster-sheet" class="hair-poster-sheet" role="dialog" aria-modal="true" aria-labelledby="hair-poster-title" hidden>
@@ -927,7 +946,7 @@ html:has(.hair-x){background:#f4f2ee}
         </div>
         <button id="hair-poster-close" class="hair-link" type="button">关闭</button>
       </div>
-      <div class="hair-poster-frame">
+      <div id="hair-poster-frame" class="hair-poster-frame">
         <img id="hair-poster-img" alt="3D 影棚定妆照预览">
       </div>
       <div id="hair-poster-poses" class="hair-poster-poses" aria-label="切换定妆照视角">
@@ -936,10 +955,16 @@ html:has(.hair-x){background:#f4f2ee}
         <button type="button" class="hair-chip" data-pose="current">当前旋转视角</button>
       </div>
       <p id="hair-poster-status" class="hair-auth-feedback" role="status" hidden></p>
-      <button id="hair-poster-save" class="primary hair-primary" type="button">
-        <span>保存 / 分享定妆照</span>
-        <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 15v1.5A1.5 1.5 0 005.5 18h9a1.5 1.5 0 001.5-1.5V15"/></svg>
-      </button>
+      <div class="hair-poster-actions">
+        <button id="hair-poster-save" class="primary hair-primary" type="button">
+          <span>保存 / 分享定妆照</span>
+          <svg class="hair-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 15v1.5A1.5 1.5 0 005.5 18h9a1.5 1.5 0 001.5-1.5V15"/></svg>
+        </button>
+        <button id="hair-poster-usdz" class="hair-secondary-cta" type="button">
+          <svg class="hair-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3z"/><path d="M12 12l7.5-4.3M12 12v9M12 12L4.5 7.7"/></svg>
+          <span>导出 3D 模型 (.usdz)</span>
+        </button>
+      </div>
     </div>
   </div>
   <div id="hair-review-heading" class="hair-review-heading" hidden>
@@ -1914,6 +1939,7 @@ const Hair3D = (() => {
         bridgeZ: 0.064,
         hairlineZ: 0.048,
         transformToHead: (p) => [p[0], p[1], p[2]],
+        headToAnchor: (p) => [p[0], p[1] - 0.012, p[2] - 0.015],
       };
     } else {
       const across = vSub(points.cheek_l, points.cheek_r);
@@ -2031,6 +2057,11 @@ const Hair3D = (() => {
         bridgeZ: bridge[2],
         hairlineZ,
         transformToHead,
+        headToAnchor: (p) => [
+          origin[0] + p[0] * uX[0] + p[1] * uY[0] + p[2] * uZ[0],
+          origin[1] + p[0] * uX[1] + p[1] * uY[1] + p[2] * uZ[1],
+          origin[2] + p[0] * uX[2] + p[1] * uY[2] + p[2] * uZ[2],
+        ],
       };
     }
 
@@ -2174,6 +2205,36 @@ const Hair3D = (() => {
       }
     }
     return nrm;
+  }
+
+  function weldCoincidentNormals(positions, normals) {
+    const sums = new Map();
+    const vCount = positions.length / 3;
+    const keys = new Array(vCount);
+    for (let v = 0; v < vCount; v++) {
+      const o = v * 3;
+      const key =
+        Math.round(positions[o] * 5000) + "," +
+        Math.round(positions[o + 1] * 5000) + "," +
+        Math.round(positions[o + 2] * 5000);
+      keys[v] = key;
+      let acc = sums.get(key);
+      if (!acc) {
+        acc = [0, 0, 0];
+        sums.set(key, acc);
+      }
+      acc[0] += normals[o];
+      acc[1] += normals[o + 1];
+      acc[2] += normals[o + 2];
+    }
+    for (let v = 0; v < vCount; v++) {
+      const acc = sums.get(keys[v]);
+      const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+      const o = v * 3;
+      normals[o] = acc[0] / len;
+      normals[o + 1] = acc[1] / len;
+      normals[o + 2] = acc[2] / len;
+    }
   }
 
   function computeBounds(positions) {
@@ -2611,6 +2672,7 @@ const Hair3D = (() => {
     const neckInfo = measureNeckCrossSection(basePos, hvCount, frame);
     const baseTris = rawHead.indices;
     const baseNormals = computeSmoothNormals(basePos, baseTris);
+    weldCoincidentNormals(basePos, baseNormals);
 
     const parsed = faceBuffer ? parseValidFaceBuffer(faceBuffer, frame) : null;
     if (!parsed) {
@@ -2878,7 +2940,7 @@ const Hair3D = (() => {
 
     side_part: { asset: "short01", topLoft: 0.002, sideTuck: 0.985, fringeDrop: 0.000, mirrorX: false },
     side_part_pomade: { asset: "mhair02", topLoft: 0.006, sideTuck: 0.975, fringeDrop: -0.003, mirrorX: false },
-    korean_comma_part: { asset: "short03", topLoft: 0.004, sideTuck: 0.945, fringeDrop: -0.022, mirrorX: false },
+    korean_comma_part: { asset: "short03", topLoft: 0.004, sideTuck: 0.960, fringeDrop: -0.014, mirrorX: false },
 
     soft_french: { asset: "short02", topLoft: 0.000, sideTuck: 0.970, fringeDrop: 0.004, mirrorX: false },
     caesar_crop: { asset: "short02", topLoft: -0.003, sideTuck: 0.960, fringeDrop: 0.000, mirrorX: true },
@@ -2958,6 +3020,168 @@ const Hair3D = (() => {
     }
   }
 
+  function resolveHairHeadCollision(
+    hairPos,
+    hairIdx,
+    cvCount,
+    headPositions,
+    headIndices,
+    headCenter,
+    frame,
+    isBuzz
+  ) {
+    const NT = 72;
+    const NP = 48;
+    const maxR = new Float32Array(NT * NP);
+    const cx = headCenter[0], cy = headCenter[1], cz = headCenter[2];
+
+    const recordSample = (px, py, pz) => {
+      // Skip outer ear pinna protrusions so side hair drapes cleanly around ears
+      if (
+        Math.abs(px) > 0.95 * frame.cheekHalfW &&
+        py >= frame.jawY - 0.015 &&
+        py <= frame.bridgeY + 0.032 &&
+        pz >= -0.078 &&
+        pz <= -0.022
+      ) {
+        return;
+      }
+      const dx = px - cx, dy = py - cy, dz = pz - cz;
+      const r = Math.hypot(dx, dy, dz);
+      if (r < 0.02) return;
+      const theta = Math.atan2(dx, dz); // [-pi, pi]
+      const phi = Math.asin(clamp(dy / r, -1, 1)); // [-pi/2, pi/2]
+      const it = Math.min(NT - 1, Math.max(0, Math.floor(((theta + Math.PI) / (2 * Math.PI)) * NT)));
+      const ip = Math.min(NP - 1, Math.max(0, Math.floor(((phi + Math.PI * 0.5) / Math.PI) * NP)));
+      const idx = ip * NT + it;
+      if (r > maxR[idx]) maxR[idx] = r;
+    };
+
+    for (let f = 0; f < headIndices.length; f += 3) {
+      const i0 = headIndices[f] * 3;
+      const i1 = headIndices[f + 1] * 3;
+      const i2 = headIndices[f + 2] * 3;
+      const x0 = headPositions[i0], y0 = headPositions[i0 + 1], z0 = headPositions[i0 + 2];
+      const x1 = headPositions[i1], y1 = headPositions[i1 + 1], z1 = headPositions[i1 + 2];
+      const x2 = headPositions[i2], y2 = headPositions[i2 + 1], z2 = headPositions[i2 + 2];
+      recordSample(x0, y0, z0);
+      recordSample(x1, y1, z1);
+      recordSample(x2, y2, z2);
+      recordSample(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1));
+      recordSample(0.5 * (x1 + x2), 0.5 * (y1 + y2), 0.5 * (z1 + z2));
+      recordSample(0.5 * (x2 + x0), 0.5 * (y2 + y0), 0.5 * (z2 + z0));
+      recordSample((x0 + x1 + x2) / 3, (y0 + y1 + y2) / 3, (z0 + z1 + z2) / 3);
+    }
+
+    // Fill only empty angular cells from immediate neighbors (do not dilate large jaw/brow radii into sleek areas)
+    let work = maxR;
+    for (let pass = 0; pass < 2; pass++) {
+      const next = new Float32Array(work);
+      for (let ip = 0; ip < NP; ip++) {
+        for (let it = 0; it < NT; it++) {
+          if (work[ip * NT + it] > 0) continue;
+          let sum = 0, cnt = 0;
+          for (let dp = -1; dp <= 1; dp++) {
+            const np = clamp(ip + dp, 0, NP - 1);
+            for (let dt = -1; dt <= 1; dt++) {
+              const nt = (it + dt + NT) % NT;
+              const val = work[np * NT + nt];
+              if (val > 0) { sum += val; cnt++; }
+            }
+          }
+          if (cnt > 0) next[ip * NT + it] = sum / cnt;
+        }
+      }
+      work = next;
+    }
+
+    const sampleScalpR = (dx, dy, dz, r) => {
+      const theta = Math.atan2(dx, dz);
+      const phi = Math.asin(clamp(dy / r, -1, 1));
+      const ft = ((theta + Math.PI) / (2 * Math.PI)) * NT - 0.5;
+      const fp = ((phi + Math.PI * 0.5) / Math.PI) * NP - 0.5;
+      const t0 = Math.floor(ft);
+      const p0 = clamp(Math.floor(fp), 0, NP - 1);
+      const t1 = ((t0 + 1) % NT + NT) % NT;
+      const t0w = ((t0 % NT) + NT) % NT;
+      const p1 = clamp(p0 + 1, 0, NP - 1);
+      const ut = clamp(ft - t0, 0, 1);
+      const up = clamp(fp - p0, 0, 1);
+      const r00 = work[p0 * NT + t0w] || 0;
+      const r10 = work[p0 * NT + t1] || r00;
+      const r01 = work[p1 * NT + t0w] || r00;
+      const r11 = work[p1 * NT + t1] || r10;
+      return lerp(lerp(r00, r10, ut), lerp(r01, r11, ut), up);
+    };
+
+    const pushed = new Float32Array(cvCount);
+    const minYClamp = frame.bridgeY - 0.012;
+    for (let v = 0; v < cvCount; v++) {
+      const o = v * 3;
+      const px = hairPos[o], py = hairPos[o + 1], pz = hairPos[o + 2];
+      if (py < minYClamp) continue;
+      const dx = px - cx, dy = py - cy, dz = pz - cz;
+      const r = Math.hypot(dx, dy, dz);
+      if (r < 0.02) continue;
+      const scalpR = sampleScalpR(dx, dy, dz, r);
+      if (scalpR <= 0.02) continue;
+      const clr = isBuzz ? 0.0014 : (pz > 0 && py > frame.bridgeY ? 0.0038 : 0.0032);
+      const reqR = scalpR + clr;
+      if (r < reqR) {
+        const s = reqR / r;
+        hairPos[o] = cx + dx * s;
+        hairPos[o + 1] = cy + dy * s;
+        hairPos[o + 2] = cz + dz * s;
+        pushed[v] = reqR - r;
+      }
+    }
+
+    // One pass of tangential Laplacian smoothing on pushed vertices, then re-clamp
+    const adj = Array.from({ length: cvCount }, () => []);
+    for (let f = 0; f < hairIdx.length; f += 3) {
+      const a = hairIdx[f], b = hairIdx[f + 1], c = hairIdx[f + 2];
+      if (!adj[a].includes(b)) adj[a].push(b);
+      if (!adj[a].includes(c)) adj[a].push(c);
+      if (!adj[b].includes(a)) adj[b].push(a);
+      if (!adj[b].includes(c)) adj[b].push(c);
+      if (!adj[c].includes(a)) adj[c].push(a);
+      if (!adj[c].includes(b)) adj[c].push(b);
+    }
+    const smoothed = new Float32Array(hairPos);
+    for (let v = 0; v < cvCount; v++) {
+      if (pushed[v] <= 0.0005) continue;
+      const nbs = adj[v];
+      if (!nbs.length) continue;
+      let ax = 0, ay = 0, az = 0;
+      for (const nb of nbs) {
+        ax += hairPos[nb * 3];
+        ay += hairPos[nb * 3 + 1];
+        az += hairPos[nb * 3 + 2];
+      }
+      const inv = 1 / nbs.length;
+      const o = v * 3;
+      let sx = lerp(hairPos[o], ax * inv, 0.35);
+      let sy = lerp(hairPos[o + 1], ay * inv, 0.35);
+      let sz = lerp(hairPos[o + 2], az * inv, 0.35);
+      const dx = sx - cx, dy = sy - cy, dz = sz - cz;
+      const r = Math.hypot(dx, dy, dz);
+      if (r > 0.02) {
+        const scalpR = sampleScalpR(dx, dy, dz, r);
+        const clr = isBuzz ? 0.0014 : (sz > 0 && sy > frame.bridgeY ? 0.0038 : 0.0032);
+        if (scalpR > 0.02 && r < scalpR + clr) {
+          const k = (scalpR + clr) / r;
+          sx = cx + dx * k;
+          sy = cy + dy * k;
+          sz = cz + dz * k;
+        }
+      }
+      smoothed[o] = sx;
+      smoothed[o + 1] = sy;
+      smoothed[o + 2] = sz;
+    }
+    hairPos.set(smoothed);
+  }
+
   function buildHairstyleMesh(frame, style, { head, showHair = true } = {}) {
     if (!Assets) throw new Error("Hair3DAssets unavailable");
     const spec = resolveStyleSpec(style);
@@ -3011,18 +3235,36 @@ const Hair3D = (() => {
     const headOnlyCenter = [0, 0.5 * (frame.neckBaseY + frame.crownY) + 0.008, -0.22 * frame.cheekHalfW];
     const headOnlySpan = Math.max(2.65 * frame.cheekHalfW, (frame.crownY - frame.neckBaseY) * 1.18);
 
+    const arTransform = frame.has3D
+      ? { has3D: true, origin: frame.origin, uX: frame.uX, uY: frame.uY, uZ: frame.uZ }
+      : { has3D: false, origin: [0, -0.012, -0.015], uX: [1, 0, 0], uY: [0, 1, 0], uZ: [0, 0, 1] };
+
     if (!showHair) {
+      const headPosCopy = new Float32Array(outHeadPositions);
+      const headNrmCopy = new Float32Array(headNormals);
+      const headUVCopy = new Float32Array(headUVs);
+      const headIdxCopy = new Uint32Array(head.indices);
       return {
-        positions: new Float32Array(outHeadPositions),
-        normals: new Float32Array(headNormals),
+        positions: headPosCopy,
+        normals: headNrmCopy,
         tangents: headTangents,
         attribs: headAttribs,
-        uvs: new Float32Array(headUVs),
-        indices: new Uint32Array(head.indices),
+        uvs: headUVCopy,
+        indices: headIdxCopy,
         fixedCenter: headOnlyCenter,
         fixedSpan: headOnlySpan,
         hasHairAlpha: false,
         hairTexKey: null,
+        parts: {
+          head: {
+            positions: headPosCopy,
+            normals: headNrmCopy,
+            uvs: headUVCopy,
+            indices: headIdxCopy,
+          },
+          hair: null,
+          arTransform,
+        },
         stats: {
           vertices: hvCount,
           faces: head.fCount,
@@ -3129,6 +3371,18 @@ const Hair3D = (() => {
       hairIdx.set(rawIdx);
     }
 
+    // Push any inward-penetrating forehead/bangs/temple vertices cleanly outside sculpted head + clearance
+    resolveHairHeadCollision(
+      hairPos,
+      hairIdx,
+      cvCount,
+      outHeadPositions,
+      head.indices,
+      headCenter,
+      frame,
+      spec.asset === "buzz"
+    );
+
     // Recompute smooth vertex normals on deformed hair triangles so deformed card curves match exactly
     const recomputedHairNormals = computeSmoothNormals(hairPos, hairIdx);
     hairNrm.set(recomputedHairNormals);
@@ -3172,6 +3426,23 @@ const Hair3D = (() => {
       domeCenter: headCenter,
       hasHairAlpha: Boolean(asset.hasAlpha),
       hairTexKey: asset.tex,
+      parts: {
+        head: {
+          positions: new Float32Array(outHeadPositions),
+          normals: new Float32Array(headNormals),
+          uvs: new Float32Array(headUVs),
+          indices: new Uint32Array(head.indices),
+        },
+        hair: {
+          positions: hairPos,
+          normals: hairNrm,
+          uvs: hairUV,
+          indices: hairIdx,
+          hasAlpha: Boolean(asset.hasAlpha),
+          texKey: asset.tex,
+        },
+        arTransform,
+      },
       stats: {
         vertices: totalV,
         faces: indices.length / 3,
@@ -4187,6 +4458,9 @@ function createHairFlow(startScan) {
   let welcomeAmbientCtrl = null;
   let currentFaceShapeName = "";
   let currentPosterDataUrl = null;
+  let lastBuiltScene = null;
+  let posterRequestSeq = 0;
+  let activePosterRequestId = "";
 
   function makeChevronRight(cls = "hair-ico-sm") {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -4826,6 +5100,8 @@ function createHairFlow(startScan) {
       style: fullStyle,
       showHair: showHairOnModel,
     });
+    lastBuiltScene = scene;
+    setInlineFeedback(byId("hair-studio-feedback"), "");
     if (typeof mv.setFaceTexture === "function") {
       mv.setFaceTexture(null, null);
     }
@@ -4908,32 +5184,256 @@ function createHairFlow(startScan) {
 
   const COLOR_LABELS = {black: "自然乌黑", espresso: "深咖棕", ash: "冷灰棕"};
 
+  function typedArrayToBase64(arr) {
+    if (!arr) return "";
+    const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    const chunkSize = 0x8000;
+    const chunks = [];
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+      chunks.push(String.fromCharCode.apply(null, sub));
+    }
+    return btoa(chunks.join(""));
+  }
+
+  function encodeMeshPart(part, transformFn = null, normalTransformFn = null) {
+    if (!part) return null;
+    let positions = part.positions;
+    let normals = part.normals;
+    if (typeof transformFn === "function") {
+      positions = new Float32Array(part.positions.length);
+      for (let i = 0; i < part.positions.length; i += 3) {
+        const tp = transformFn([part.positions[i], part.positions[i + 1], part.positions[i + 2]]);
+        positions[i] = tp[0];
+        positions[i + 1] = tp[1];
+        positions[i + 2] = tp[2];
+      }
+    }
+    if (typeof normalTransformFn === "function") {
+      normals = new Float32Array(part.normals.length);
+      for (let i = 0; i < part.normals.length; i += 3) {
+        const tn = normalTransformFn([part.normals[i], part.normals[i + 1], part.normals[i + 2]]);
+        normals[i] = tn[0];
+        normals[i + 1] = tn[1];
+        normals[i + 2] = tn[2];
+      }
+    }
+    const texB64 = part.texKey && typeof Hair3DAssets !== "undefined" && Hair3DAssets.textures
+      ? (Hair3DAssets.textures[part.texKey] || null)
+      : null;
+    return {
+      posB64: typedArrayToBase64(positions),
+      nrmB64: typedArrayToBase64(normals),
+      uvB64: typedArrayToBase64(part.uvs),
+      idxB64: typedArrayToBase64(part.indices),
+      texB64,
+      hasAlpha: Boolean(part.hasAlpha),
+    };
+  }
+
+  function shrinkHeadForAROcclusion(headPart, domeCenter, insetMeters = 0.003) {
+    const out = new Float32Array(headPart.positions);
+    const dc = domeCenter || [0, 0.02, -0.025];
+    for (let i = 0; i < out.length; i += 3) {
+      const dx = out[i] - dc[0];
+      const dy = out[i + 1] - dc[1];
+      const dz = out[i + 2] - dc[2];
+      const r = Math.hypot(dx, dy, dz);
+      if (r > 0.02) {
+        const scale = Math.max(0.5, (r - insetMeters) / r);
+        out[i] = dc[0] + dx * scale;
+        out[i + 1] = dc[1] + dy * scale;
+        out[i + 2] = dc[2] + dz * scale;
+      }
+    }
+    return {
+      positions: out,
+      normals: headPart.normals,
+      uvs: headPart.uvs,
+      indices: headPart.indices,
+    };
+  }
+
+  globalThis.receiveNativePoster = (requestId, dataUrl) => {
+    const frameEl = byId("hair-poster-frame");
+    if (frameEl) frameEl.classList.remove("is-rendering");
+    if (!requestId || requestId !== activePosterRequestId) return;
+    if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
+      currentPosterDataUrl = dataUrl;
+      const img = byId("hair-poster-img");
+      if (img) img.src = dataUrl;
+      setInlineFeedback(byId("hair-poster-status"), "已完成 RealityKit 影棚级光影渲染（1080×1440）。");
+    } else {
+      setInlineFeedback(byId("hair-poster-status"), "");
+    }
+  };
+
   function renderStudioPoster(poseMode = "hero") {
     if (!tryonViewer || typeof tryonViewer.renderPoster !== "function") return null;
     const rec = activeRecommendations[activeStyleIndex] || activeRecommendations[0];
     const yaw = poseMode === "front" ? 0 : poseMode === "current" ? tryonViewer.yaw : -0.30;
     const pitch = poseMode === "current" ? tryonViewer.pitch : -0.04;
+    const styleName = showHairOnModel && rec ? rec.name : "原头模三维档案";
+    const shapeName = currentFaceShapeName || "Hair X 三维测算";
+    const note = rec?.reason || "";
+    const colorLabel = showHairOnModel ? (COLOR_LABELS[hairColor] || "") : "";
     const dataUrl = tryonViewer.renderPoster({
       width: 1080,
       height: 1440,
       yaw,
       pitch,
-      styleName: showHairOnModel && rec ? rec.name : "原头模三维档案",
-      shapeName: currentFaceShapeName || "Hair X 三维测算",
-      note: rec?.reason || "",
-      colorLabel: showHairOnModel ? (COLOR_LABELS[hairColor] || "") : "",
+      styleName,
+      shapeName,
+      note,
+      colorLabel,
     });
     currentPosterDataUrl = dataUrl;
     const img = byId("hair-poster-img");
     if (img && dataUrl) img.src = dataUrl;
+
+    if (native && lastBuiltScene?.parts?.head) {
+      const reqId = `rk_${++posterRequestSeq}`;
+      activePosterRequestId = reqId;
+      const frameEl = byId("hair-poster-frame");
+      if (frameEl) frameEl.classList.add("is-rendering");
+      setInlineFeedback(byId("hair-poster-status"), "正在使用 RealityKit 渲染真实光影（1080×1440）…");
+      try {
+        native.postMessage({
+          action: "renderPoster",
+          text: JSON.stringify({
+            requestId: reqId,
+            head: encodeMeshPart(lastBuiltScene.parts.head),
+            hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
+            fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
+            fixedSpan: Number(lastBuiltScene.fixedSpan) || 0.24,
+            yaw,
+            pitch,
+            skinMode,
+            hairColor,
+            styleName,
+            shapeName,
+            note,
+            colorLabel,
+          }),
+        });
+      } catch {
+        if (frameEl) frameEl.classList.remove("is-rendering");
+        setInlineFeedback(byId("hair-poster-status"), "");
+      }
+    }
     return dataUrl;
   }
 
   function closePosterSheet() {
+    activePosterRequestId = "";
+    const frameEl = byId("hair-poster-frame");
+    if (frameEl) frameEl.classList.remove("is-rendering");
     const sheet = byId("hair-poster-sheet");
     if (sheet) sheet.hidden = true;
     setInlineFeedback(byId("hair-poster-status"), "");
   }
+
+  byId("hair-ar-tryon")?.addEventListener("click", () => {
+    if (!activeTryonContext || !activeRecommendations.length || typeof Hair3D === "undefined") return;
+    if (!native) {
+      triggerHaptic("light");
+      setInlineFeedback(byId("hair-studio-feedback"), "AR 实时试戴需在 iPhone TrueDepth 相机上使用。");
+      return;
+    }
+    triggerHaptic("medium");
+    setInlineFeedback(byId("hair-studio-feedback"), "");
+    try {
+      const frame = Hair3D.buildHeadFrame(
+        activeTryonContext.points,
+        activeTryonContext.frontDimensions,
+        activeTryonContext.depthFeatures
+      );
+      const head = Hair3D.buildCompletedHead(
+        activeTryonContext.faceBuffer,
+        frame,
+        activeTryonContext.points
+      );
+      const firstScene = lastBuiltScene || Hair3D.buildHairstyleMesh(frame, enrichStyle(activeRecommendations[0]), {head, showHair: true});
+      const arT = firstScene.parts?.arTransform || {
+        origin: [0, -0.012, -0.015],
+        uX: [1, 0, 0],
+        uY: [0, 1, 0],
+        uZ: [0, 0, 1],
+      };
+      const posToAnchor = p => [
+        arT.origin[0] + p[0] * arT.uX[0] + p[1] * arT.uY[0] + p[2] * arT.uZ[0],
+        arT.origin[1] + p[0] * arT.uX[1] + p[1] * arT.uY[1] + p[2] * arT.uZ[1],
+        arT.origin[2] + p[0] * arT.uX[2] + p[1] * arT.uY[2] + p[2] * arT.uZ[2],
+      ];
+      const nrmToAnchor = n => [
+        n[0] * arT.uX[0] + n[1] * arT.uY[0] + n[2] * arT.uZ[0],
+        n[0] * arT.uX[1] + n[1] * arT.uY[1] + n[2] * arT.uZ[1],
+        n[0] * arT.uX[2] + n[1] * arT.uY[2] + n[2] * arT.uZ[2],
+      ];
+
+      const baseHeadPart = firstScene.parts?.head || {
+        positions: head.positions,
+        normals: head.normals,
+        uvs: head.uvs,
+        indices: head.indices,
+      };
+      const shrunkHead = shrinkHeadForAROcclusion(baseHeadPart, firstScene.domeCenter, 0.003);
+      const occlusionHead = encodeMeshPart(shrunkHead, posToAnchor, nrmToAnchor);
+
+      const styles = activeRecommendations.map(rec => {
+        const fullStyle = enrichStyle(rec);
+        const built = Hair3D.buildHairstyleMesh(frame, fullStyle, {head, showHair: true});
+        return {
+          id: String(rec.id || rec.name || "style"),
+          name: String(rec.name || "推荐发型"),
+          reason: String(rec.reason || ""),
+          hair: encodeMeshPart(built.parts?.hair, posToAnchor, nrmToAnchor),
+        };
+      }).filter(item => item.hair);
+
+      native.postMessage({
+        action: "arTryOn",
+        text: JSON.stringify({
+          styles,
+          occlusionHead,
+          activeIndex: activeStyleIndex,
+          hairColor,
+        }),
+      });
+    } catch {
+      triggerHaptic("warning");
+      setInlineFeedback(byId("hair-studio-feedback"), "无法准备 AR 试戴网格数据。");
+    }
+  });
+
+  byId("hair-poster-usdz")?.addEventListener("click", () => {
+    if (!lastBuiltScene?.parts?.head) return;
+    if (!native) {
+      triggerHaptic("light");
+      setInlineFeedback(byId("hair-poster-status"), "USDZ 3D 模型导出需在 iPhone App 内使用，导出后可在微信/信息中 360° AR 查看。");
+      return;
+    }
+    triggerHaptic("success");
+    const rec = activeRecommendations[activeStyleIndex] || activeRecommendations[0];
+    const styleName = showHairOnModel && rec ? rec.name : "原头模";
+    try {
+      native.postMessage({
+        action: "exportUSDZ",
+        text: JSON.stringify({
+          head: encodeMeshPart(lastBuiltScene.parts.head),
+          hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
+          fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
+          skinMode,
+          hairColor,
+          styleName,
+        }),
+      });
+      setInlineFeedback(byId("hair-poster-status"), "已生成 .usdz 模型并打开系统分享面板（支持 AR Quick Look）。");
+    } catch {
+      triggerHaptic("warning");
+      setInlineFeedback(byId("hair-poster-status"), "导出 USDZ 模型失败。");
+    }
+  });
 
   byId("hair-export-poster")?.addEventListener("click", () => {
     const sheet = byId("hair-poster-sheet");

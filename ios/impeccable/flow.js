@@ -51,6 +51,9 @@ function createHairFlow(startScan) {
   let welcomeAmbientCtrl = null;
   let currentFaceShapeName = "";
   let currentPosterDataUrl = null;
+  let lastBuiltScene = null;
+  let posterRequestSeq = 0;
+  let activePosterRequestId = "";
 
   function makeChevronRight(cls = "hair-ico-sm") {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -690,6 +693,8 @@ function createHairFlow(startScan) {
       style: fullStyle,
       showHair: showHairOnModel,
     });
+    lastBuiltScene = scene;
+    setInlineFeedback(byId("hair-studio-feedback"), "");
     if (typeof mv.setFaceTexture === "function") {
       mv.setFaceTexture(null, null);
     }
@@ -772,32 +777,256 @@ function createHairFlow(startScan) {
 
   const COLOR_LABELS = {black: "自然乌黑", espresso: "深咖棕", ash: "冷灰棕"};
 
+  function typedArrayToBase64(arr) {
+    if (!arr) return "";
+    const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    const chunkSize = 0x8000;
+    const chunks = [];
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+      chunks.push(String.fromCharCode.apply(null, sub));
+    }
+    return btoa(chunks.join(""));
+  }
+
+  function encodeMeshPart(part, transformFn = null, normalTransformFn = null) {
+    if (!part) return null;
+    let positions = part.positions;
+    let normals = part.normals;
+    if (typeof transformFn === "function") {
+      positions = new Float32Array(part.positions.length);
+      for (let i = 0; i < part.positions.length; i += 3) {
+        const tp = transformFn([part.positions[i], part.positions[i + 1], part.positions[i + 2]]);
+        positions[i] = tp[0];
+        positions[i + 1] = tp[1];
+        positions[i + 2] = tp[2];
+      }
+    }
+    if (typeof normalTransformFn === "function") {
+      normals = new Float32Array(part.normals.length);
+      for (let i = 0; i < part.normals.length; i += 3) {
+        const tn = normalTransformFn([part.normals[i], part.normals[i + 1], part.normals[i + 2]]);
+        normals[i] = tn[0];
+        normals[i + 1] = tn[1];
+        normals[i + 2] = tn[2];
+      }
+    }
+    const texB64 = part.texKey && typeof Hair3DAssets !== "undefined" && Hair3DAssets.textures
+      ? (Hair3DAssets.textures[part.texKey] || null)
+      : null;
+    return {
+      posB64: typedArrayToBase64(positions),
+      nrmB64: typedArrayToBase64(normals),
+      uvB64: typedArrayToBase64(part.uvs),
+      idxB64: typedArrayToBase64(part.indices),
+      texB64,
+      hasAlpha: Boolean(part.hasAlpha),
+    };
+  }
+
+  function shrinkHeadForAROcclusion(headPart, domeCenter, insetMeters = 0.003) {
+    const out = new Float32Array(headPart.positions);
+    const dc = domeCenter || [0, 0.02, -0.025];
+    for (let i = 0; i < out.length; i += 3) {
+      const dx = out[i] - dc[0];
+      const dy = out[i + 1] - dc[1];
+      const dz = out[i + 2] - dc[2];
+      const r = Math.hypot(dx, dy, dz);
+      if (r > 0.02) {
+        const scale = Math.max(0.5, (r - insetMeters) / r);
+        out[i] = dc[0] + dx * scale;
+        out[i + 1] = dc[1] + dy * scale;
+        out[i + 2] = dc[2] + dz * scale;
+      }
+    }
+    return {
+      positions: out,
+      normals: headPart.normals,
+      uvs: headPart.uvs,
+      indices: headPart.indices,
+    };
+  }
+
+  globalThis.receiveNativePoster = (requestId, dataUrl) => {
+    const frameEl = byId("hair-poster-frame");
+    if (frameEl) frameEl.classList.remove("is-rendering");
+    if (!requestId || requestId !== activePosterRequestId) return;
+    if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
+      currentPosterDataUrl = dataUrl;
+      const img = byId("hair-poster-img");
+      if (img) img.src = dataUrl;
+      setInlineFeedback(byId("hair-poster-status"), "已完成 RealityKit 影棚级光影渲染（1080×1440）。");
+    } else {
+      setInlineFeedback(byId("hair-poster-status"), "");
+    }
+  };
+
   function renderStudioPoster(poseMode = "hero") {
     if (!tryonViewer || typeof tryonViewer.renderPoster !== "function") return null;
     const rec = activeRecommendations[activeStyleIndex] || activeRecommendations[0];
     const yaw = poseMode === "front" ? 0 : poseMode === "current" ? tryonViewer.yaw : -0.30;
     const pitch = poseMode === "current" ? tryonViewer.pitch : -0.04;
+    const styleName = showHairOnModel && rec ? rec.name : "原头模三维档案";
+    const shapeName = currentFaceShapeName || "Hair X 三维测算";
+    const note = rec?.reason || "";
+    const colorLabel = showHairOnModel ? (COLOR_LABELS[hairColor] || "") : "";
     const dataUrl = tryonViewer.renderPoster({
       width: 1080,
       height: 1440,
       yaw,
       pitch,
-      styleName: showHairOnModel && rec ? rec.name : "原头模三维档案",
-      shapeName: currentFaceShapeName || "Hair X 三维测算",
-      note: rec?.reason || "",
-      colorLabel: showHairOnModel ? (COLOR_LABELS[hairColor] || "") : "",
+      styleName,
+      shapeName,
+      note,
+      colorLabel,
     });
     currentPosterDataUrl = dataUrl;
     const img = byId("hair-poster-img");
     if (img && dataUrl) img.src = dataUrl;
+
+    if (native && lastBuiltScene?.parts?.head) {
+      const reqId = `rk_${++posterRequestSeq}`;
+      activePosterRequestId = reqId;
+      const frameEl = byId("hair-poster-frame");
+      if (frameEl) frameEl.classList.add("is-rendering");
+      setInlineFeedback(byId("hair-poster-status"), "正在使用 RealityKit 渲染真实光影（1080×1440）…");
+      try {
+        native.postMessage({
+          action: "renderPoster",
+          text: JSON.stringify({
+            requestId: reqId,
+            head: encodeMeshPart(lastBuiltScene.parts.head),
+            hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
+            fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
+            fixedSpan: Number(lastBuiltScene.fixedSpan) || 0.24,
+            yaw,
+            pitch,
+            skinMode,
+            hairColor,
+            styleName,
+            shapeName,
+            note,
+            colorLabel,
+          }),
+        });
+      } catch {
+        if (frameEl) frameEl.classList.remove("is-rendering");
+        setInlineFeedback(byId("hair-poster-status"), "");
+      }
+    }
     return dataUrl;
   }
 
   function closePosterSheet() {
+    activePosterRequestId = "";
+    const frameEl = byId("hair-poster-frame");
+    if (frameEl) frameEl.classList.remove("is-rendering");
     const sheet = byId("hair-poster-sheet");
     if (sheet) sheet.hidden = true;
     setInlineFeedback(byId("hair-poster-status"), "");
   }
+
+  byId("hair-ar-tryon")?.addEventListener("click", () => {
+    if (!activeTryonContext || !activeRecommendations.length || typeof Hair3D === "undefined") return;
+    if (!native) {
+      triggerHaptic("light");
+      setInlineFeedback(byId("hair-studio-feedback"), "AR 实时试戴需在 iPhone TrueDepth 相机上使用。");
+      return;
+    }
+    triggerHaptic("medium");
+    setInlineFeedback(byId("hair-studio-feedback"), "");
+    try {
+      const frame = Hair3D.buildHeadFrame(
+        activeTryonContext.points,
+        activeTryonContext.frontDimensions,
+        activeTryonContext.depthFeatures
+      );
+      const head = Hair3D.buildCompletedHead(
+        activeTryonContext.faceBuffer,
+        frame,
+        activeTryonContext.points
+      );
+      const firstScene = lastBuiltScene || Hair3D.buildHairstyleMesh(frame, enrichStyle(activeRecommendations[0]), {head, showHair: true});
+      const arT = firstScene.parts?.arTransform || {
+        origin: [0, -0.012, -0.015],
+        uX: [1, 0, 0],
+        uY: [0, 1, 0],
+        uZ: [0, 0, 1],
+      };
+      const posToAnchor = p => [
+        arT.origin[0] + p[0] * arT.uX[0] + p[1] * arT.uY[0] + p[2] * arT.uZ[0],
+        arT.origin[1] + p[0] * arT.uX[1] + p[1] * arT.uY[1] + p[2] * arT.uZ[1],
+        arT.origin[2] + p[0] * arT.uX[2] + p[1] * arT.uY[2] + p[2] * arT.uZ[2],
+      ];
+      const nrmToAnchor = n => [
+        n[0] * arT.uX[0] + n[1] * arT.uY[0] + n[2] * arT.uZ[0],
+        n[0] * arT.uX[1] + n[1] * arT.uY[1] + n[2] * arT.uZ[1],
+        n[0] * arT.uX[2] + n[1] * arT.uY[2] + n[2] * arT.uZ[2],
+      ];
+
+      const baseHeadPart = firstScene.parts?.head || {
+        positions: head.positions,
+        normals: head.normals,
+        uvs: head.uvs,
+        indices: head.indices,
+      };
+      const shrunkHead = shrinkHeadForAROcclusion(baseHeadPart, firstScene.domeCenter, 0.003);
+      const occlusionHead = encodeMeshPart(shrunkHead, posToAnchor, nrmToAnchor);
+
+      const styles = activeRecommendations.map(rec => {
+        const fullStyle = enrichStyle(rec);
+        const built = Hair3D.buildHairstyleMesh(frame, fullStyle, {head, showHair: true});
+        return {
+          id: String(rec.id || rec.name || "style"),
+          name: String(rec.name || "推荐发型"),
+          reason: String(rec.reason || ""),
+          hair: encodeMeshPart(built.parts?.hair, posToAnchor, nrmToAnchor),
+        };
+      }).filter(item => item.hair);
+
+      native.postMessage({
+        action: "arTryOn",
+        text: JSON.stringify({
+          styles,
+          occlusionHead,
+          activeIndex: activeStyleIndex,
+          hairColor,
+        }),
+      });
+    } catch {
+      triggerHaptic("warning");
+      setInlineFeedback(byId("hair-studio-feedback"), "无法准备 AR 试戴网格数据。");
+    }
+  });
+
+  byId("hair-poster-usdz")?.addEventListener("click", () => {
+    if (!lastBuiltScene?.parts?.head) return;
+    if (!native) {
+      triggerHaptic("light");
+      setInlineFeedback(byId("hair-poster-status"), "USDZ 3D 模型导出需在 iPhone App 内使用，导出后可在微信/信息中 360° AR 查看。");
+      return;
+    }
+    triggerHaptic("success");
+    const rec = activeRecommendations[activeStyleIndex] || activeRecommendations[0];
+    const styleName = showHairOnModel && rec ? rec.name : "原头模";
+    try {
+      native.postMessage({
+        action: "exportUSDZ",
+        text: JSON.stringify({
+          head: encodeMeshPart(lastBuiltScene.parts.head),
+          hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
+          fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
+          skinMode,
+          hairColor,
+          styleName,
+        }),
+      });
+      setInlineFeedback(byId("hair-poster-status"), "已生成 .usdz 模型并打开系统分享面板（支持 AR Quick Look）。");
+    } catch {
+      triggerHaptic("warning");
+      setInlineFeedback(byId("hair-poster-status"), "导出 USDZ 模型失败。");
+    }
+  });
 
   byId("hair-export-poster")?.addEventListener("click", () => {
     const sheet = byId("hair-poster-sheet");

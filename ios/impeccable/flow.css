@@ -374,7 +374,19 @@ html:has(.hair-x){background:#f4f2ee}
   padding:12px 15px;font-size:13px;line-height:1.58;color:var(--hair-secondary);
 }
 .hair-studio-note strong{color:var(--hair-ink)}
-.hair-poster-cta{margin-top:2px}
+.hair-studio-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:2px}
+.hair-poster-cta{margin-top:0}
+.hair-x .hair-secondary-cta{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:50px;padding:12px 14px;border-radius:14px;
+  border:1px solid var(--hair-line);background:var(--hair-surface);color:var(--hair-ink);
+  font-size:15px;font-weight:600;letter-spacing:-.01em;
+  transition:transform .26s var(--ease-spring),background-color .22s ease;
+}
+.hair-x .hair-secondary-cta:hover:not(:disabled){background:var(--hair-recessed);color:var(--hair-ink)}
+.hair-x .hair-secondary-cta:active:not(:disabled){transform:scale(.97);background:var(--hair-recessed)}
+.hair-poster-actions{display:grid;gap:8px}
+.hair-poster-frame.is-rendering img{opacity:.72;transition:opacity .25s ease}
 
 /* Studio Poster Export Sheet */
 @keyframes hairSheetUp{

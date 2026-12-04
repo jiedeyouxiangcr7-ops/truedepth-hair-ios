@@ -20,6 +20,7 @@ struct OfflineAppView: View {
     @State private var export: ExportFile?
     @State private var exportError = false
     @State private var captureRequest: CaptureRequest?
+    @State private var arRequest: ARTryOnRequest?
     @State private var latestScan: FaceScan?
     @State private var scanError = false
 
@@ -30,11 +31,17 @@ struct OfflineAppView: View {
                 scan: latestScan,
                 onExport: exportReport,
                 onExportImage: exportImage,
+                onRenderPoster: handleRenderPoster,
+                onStartARTryOn: handleStartARTryOn,
+                onExportUSDZ: handleExportUSDZ,
                 onCapture: startCapture,
                 onScanError: { scanError = true }
             )
                 .fullScreenCover(item: $captureRequest) { request in
                     FaceCaptureView(reference: request.reference) { latestScan = $0 }
+                }
+                .fullScreenCover(item: $arRequest) { request in
+                    ARHairTryOnView(request: request)
                 }
                 .sheet(item: $export) { report in
                     ShareReport(url: report.url)
@@ -99,6 +106,40 @@ struct OfflineAppView: View {
         } catch {
             exportError = true
         }
+    }
+
+    @MainActor
+    private func handleRenderPoster(_ text: String, webView: WKWebView?) {
+        guard let jsonData = text.data(using: .utf8),
+              let req = try? JSONDecoder().decode(StudioRenderRequest.self, from: jsonData)
+        else { return }
+        RealityKitPosterRenderer.render(request: req) { dataUrl in
+            guard let webView else { return }
+            webView.callAsyncJavaScript(
+                "globalThis.receiveNativePoster?.(requestId, dataUrl)",
+                arguments: ["requestId": req.requestId, "dataUrl": dataUrl ?? ""],
+                in: nil,
+                in: .page
+            ) { _ in }
+        }
+    }
+
+    private func handleStartARTryOn(_ text: String) {
+        guard let jsonData = text.data(using: .utf8),
+              let req = try? JSONDecoder().decode(ARTryOnRequest.self, from: jsonData)
+        else { return }
+        arRequest = req
+    }
+
+    private func handleExportUSDZ(_ text: String) {
+        guard let jsonData = text.data(using: .utf8),
+              let req = try? JSONDecoder().decode(USDZExportRequest.self, from: jsonData),
+              let url = USDZExporter.export(request: req)
+        else {
+            exportError = true
+            return
+        }
+        export = ExportFile(url: url)
     }
 }
 
@@ -250,6 +291,9 @@ struct OfflineWebView: UIViewRepresentable {
     let scan: FaceScan?
     let onExport: (String) -> Void
     let onExportImage: (String) -> Void
+    let onRenderPoster: (String, WKWebView?) -> Void
+    let onStartARTryOn: (String) -> Void
+    let onExportUSDZ: (String) -> Void
     let onCapture: (Bool) -> Void
     let onScanError: () -> Void
 
@@ -379,7 +423,7 @@ struct OfflineWebView: UIViewRepresentable {
                 }
                 return
             }
-            guard let text = value["text"], text.utf8.count <= HistoryStore.maxBytes else { return }
+            guard let text = value["text"], text.utf8.count <= 24 * 1024 * 1024 else { return }
             switch value["action"] {
             case "copy":
                 UIPasteboard.general.string = text
@@ -387,6 +431,15 @@ struct OfflineWebView: UIViewRepresentable {
                 parent.onExport(text)
             case "shareImage":
                 parent.onExportImage(text)
+            case "renderPoster":
+                let webView = message.webView
+                Task { @MainActor in
+                    parent.onRenderPoster(text, webView)
+                }
+            case "arTryOn":
+                parent.onStartARTryOn(text)
+            case "exportUSDZ":
+                parent.onExportUSDZ(text)
             case "saveHistory":
                 HistoryStore.save(text)
             case "saveAccount":
