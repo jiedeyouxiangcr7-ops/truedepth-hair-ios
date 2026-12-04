@@ -119,9 +119,11 @@ function program(gl) {
       float param = vMeta.z;
       float strandV = vMeta.w;
       vec4 hairTex = texture(uHairTex, vUV);
+      float hairA = hairTex.a;
+      float hairAW = max(fwidth(hairA), 1e-4);
 
       if (picking) {
-        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairTex.a < 0.35) discard;
+        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairA < 0.35) discard;
         uint n = uint(round(gl_FragCoord.z * 16777215.0));
         color = vec4(float(n & 255u), float((n >> 8) & 255u),
                      float((n >> 16) & 255u), 255.0) / 255.0;
@@ -129,12 +131,13 @@ function program(gl) {
       }
 
       float outAlpha = 1.0;
+      float aa = clamp((hairA - 0.5) / hairAW + 0.5, 0.0, 1.0);
       if (uRenderPass == 0) {
-        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairTex.a < 0.45) discard;
+        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && aa < 0.5) discard;
       } else {
         if (matId < 1.5 || matId >= 2.5 || !uHasHairAlpha) discard;
-        if (hairTex.a < 0.06 || hairTex.a >= 0.62) discard;
-        outAlpha = smoothstep(0.06, 0.56, hairTex.a) * 0.92;
+        if (hairA < 0.05 || aa >= 0.5) discard;
+        outAlpha = clamp(smoothstep(0.05, 0.48, hairA) * 0.92, 0.0, 1.0);
       }
 
       vec3 N = safeNormalize(normalInView, vec3(0.0, 0.0, 1.0));
@@ -150,6 +153,13 @@ function program(gl) {
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.8);
         vec3 facePhoto = uHasFaceTex ? texture(uFaceTex, vUV).rgb : uSkinBaseColor;
         col = shadeSkin(N, L, L2, V, rim, matId, ao, facePhoto, param);
+        float scalpW = clamp(strandV, 0.0, 1.0);
+        if (scalpW > 0.001) {
+          float strand = 0.86 + 0.14 * sin(vModelPos.x * 900.0 + vModelPos.y * 260.0);
+          float lit = 0.40 + 0.50 * max(0.0, dot(N, L)) + 0.14 * max(0.0, dot(N, L2));
+          vec3 scalpHair = hairBaseColor * 0.62 * strand * lit * ao;
+          col = mix(col, scalpHair, scalpW);
+        }
       } else if (matId < 1.5) {
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.8);
         vec3 skinCol = shadeSkin(N, L, L2, V, rim, 0.0, 1.0, uSkinBaseColor, 0.0);
@@ -165,6 +175,13 @@ function program(gl) {
         float stubbleLit = 0.36 + 0.54 * max(0.0, dot(N, L)) + 0.16 * max(0.0, dot(N, L2));
         vec3 stubbleCol = stubbleTint * stubbleLit + hairSheenColor * rim * 0.12;
         col = mix(skinCol, stubbleCol, blend) * ao;
+        float scalpW = clamp(strandV, 0.0, 1.0);
+        if (scalpW > 0.001) {
+          float strand = 0.86 + 0.14 * sin(vModelPos.x * 900.0 + vModelPos.y * 260.0);
+          float lit = 0.40 + 0.50 * max(0.0, dot(N, L)) + 0.14 * max(0.0, dot(N, L2));
+          vec3 scalpHair = hairBaseColor * 0.62 * strand * lit * ao;
+          col = mix(col, scalpHair, scalpW);
+        }
       } else if (matId < 2.5) {
         vec3 domeN = safeNormalize(domeNormalInView, N);
         N = safeNormalize(mix(N, domeN, 0.48), N);
@@ -742,7 +759,7 @@ export class MeshView {
     gl.uniform3fv(u.hairBaseColor, hair.base);
     gl.uniform3fv(u.hairSheenColor, hair.sheen);
 
-    // Pass 0: Opaque head + hair cutout (depth write ON)
+    // Pass 0: Opaque head + crisp derivative hair cutout (depth write ON, keeps dstAlpha=1.0)
     gl.uniform1i(u.uRenderPass, 0);
     gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
 
@@ -769,6 +786,7 @@ export class MeshView {
     shapeName = "",
     note = "",
     colorLabel = "",
+    supersample = 1,
   } = {}) {
     if (!this.gl || !this.count) return null;
     this.cancelAnimation();
@@ -781,8 +799,10 @@ export class MeshView {
     const prevMat = [...this.matrix];
 
     try {
-      this.canvas.width = width;
-      this.canvas.height = height;
+      const maxRb = this.gl.getParameter(this.gl.MAX_RENDERBUFFER_SIZE) || height;
+      const ss = Math.max(1, Math.min(Number(supersample) || 1, Math.floor(maxRb / height)));
+      this.canvas.width = width * ss;
+      this.canvas.height = height * ss;
       this.zoom = 1.06;
       this.setViewAngle(yaw, pitch);
       this.pan = [0, 0.06];
@@ -792,6 +812,8 @@ export class MeshView {
       out.width = width;
       out.height = height;
       const ctx = out.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       // Clean neutral grey-white studio backdrop for sculptural head & hair preview
       const bgGrad = ctx.createRadialGradient(width * 0.48, height * 0.36, width * 0.06, width * 0.5, height * 0.45, height * 0.72);

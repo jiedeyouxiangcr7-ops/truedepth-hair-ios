@@ -847,6 +847,53 @@ function createHairFlow(startScan) {
     };
   }
 
+  function buildScalpPart(headPart) {
+    if (!headPart || !headPart.scalpCover || !headPart.positions || !headPart.indices) return null;
+    const cover = headPart.scalpCover;
+    const srcPos = headPart.positions;
+    const srcNrm = headPart.normals;
+    const srcIdx = headPart.indices;
+    const keptTris = [];
+    for (let f = 0; f < srcIdx.length; f += 3) {
+      const i0 = srcIdx[f], i1 = srcIdx[f + 1], i2 = srcIdx[f + 2];
+      const avg = (cover[i0] + cover[i1] + cover[i2]) / 3;
+      if (avg >= 0.45) {
+        keptTris.push(i0, i1, i2);
+      }
+    }
+    if (!keptTris.length) return null;
+
+    const oldToNew = new Int32Array(srcPos.length / 3).fill(-1);
+    let nv = 0;
+    for (let i = 0; i < keptTris.length; i++) {
+      const v = keptTris[i];
+      if (oldToNew[v] < 0) oldToNew[v] = nv++;
+    }
+
+    const positions = new Float32Array(nv * 3);
+    const normals = new Float32Array(nv * 3);
+    const uvs = new Float32Array(nv * 2);
+    const indices = new Uint32Array(keptTris.length);
+
+    for (let v = 0; v < oldToNew.length; v++) {
+      const mapped = oldToNew[v];
+      if (mapped < 0) continue;
+      const o = v * 3;
+      const no = mapped * 3;
+      const nx = srcNrm[o], ny = srcNrm[o + 1], nz = srcNrm[o + 2];
+      positions[no] = srcPos[o] + nx * 0.0006;
+      positions[no + 1] = srcPos[o + 1] + ny * 0.0006;
+      positions[no + 2] = srcPos[o + 2] + nz * 0.0006;
+      normals[no] = nx;
+      normals[no + 1] = ny;
+      normals[no + 2] = nz;
+    }
+    for (let i = 0; i < keptTris.length; i++) {
+      indices[i] = oldToNew[keptTris[i]];
+    }
+    return {positions, normals, uvs, indices};
+  }
+
   globalThis.receiveNativePoster = (requestId, dataUrl) => {
     const frameEl = byId("hair-poster-frame");
     if (frameEl) frameEl.classList.remove("is-rendering");
@@ -879,6 +926,7 @@ function createHairFlow(startScan) {
       shapeName,
       note,
       colorLabel,
+      supersample: native ? 1 : 2,
     });
     currentPosterDataUrl = dataUrl;
     const img = byId("hair-poster-img");
@@ -891,11 +939,13 @@ function createHairFlow(startScan) {
       if (frameEl) frameEl.classList.add("is-rendering");
       setInlineFeedback(byId("hair-poster-status"), "正在使用 RealityKit 渲染真实光影（1080×1440）…");
       try {
+        const scalpPart = showHairOnModel ? buildScalpPart(lastBuiltScene.parts.head) : null;
         native.postMessage({
           action: "renderPoster",
           text: JSON.stringify({
             requestId: reqId,
             head: encodeMeshPart(lastBuiltScene.parts.head),
+            scalp: scalpPart ? encodeMeshPart(scalpPart) : null,
             hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
             fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
             fixedSpan: Number(lastBuiltScene.fixedSpan) || 0.24,
@@ -1010,10 +1060,12 @@ function createHairFlow(startScan) {
     const rec = activeRecommendations[activeStyleIndex] || activeRecommendations[0];
     const styleName = showHairOnModel && rec ? rec.name : "原头模";
     try {
+      const scalpPart = showHairOnModel ? buildScalpPart(lastBuiltScene.parts.head) : null;
       native.postMessage({
         action: "exportUSDZ",
         text: JSON.stringify({
           head: encodeMeshPart(lastBuiltScene.parts.head),
+          scalp: scalpPart ? encodeMeshPart(scalpPart) : null,
           hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
           fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
           skinMode,

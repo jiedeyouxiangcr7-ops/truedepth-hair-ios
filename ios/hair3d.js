@@ -1474,6 +1474,72 @@ const Hair3D = (() => {
     hairPos.set(smoothed);
   }
 
+  function computeScalpCover(headPositions, hvCount, hairPos, cvCount, frame) {
+    const cover = new Float32Array(hvCount);
+    const cellSize = 0.008;
+    const invCell = 1 / cellSize;
+    const grid = new Map();
+    for (let v = 0; v < cvCount; v++) {
+      const o = v * 3;
+      const ix = Math.floor(hairPos[o] * invCell);
+      const iy = Math.floor(hairPos[o + 1] * invCell);
+      const iz = Math.floor(hairPos[o + 2] * invCell);
+      const key = ix + "," + iy + "," + iz;
+      let list = grid.get(key);
+      if (!list) {
+        list = [];
+        grid.set(key, list);
+      }
+      list.push(v);
+    }
+
+    const earRadiusW = 0.95 * frame.cheekHalfW;
+    for (let v = 0; v < hvCount; v++) {
+      const o = v * 3;
+      const x = headPositions[o], y = headPositions[o + 1], z = headPositions[o + 2];
+      // Exclude outer ear pinna
+      if (
+        Math.abs(x) > earRadiusW &&
+        y >= frame.jawY - 0.015 &&
+        y <= frame.bridgeY + 0.032 &&
+        z >= -0.078 &&
+        z <= -0.022
+      ) {
+        continue;
+      }
+      const front = smoothstep(frame.hairAnchorY - 0.010, frame.hairAnchorY + 0.005, y);
+      const backSide = smoothstep(-0.008, -0.035, z) * smoothstep(frame.jawY - 0.01, frame.jawY + 0.025, y);
+      const region = Math.max(front, backSide);
+      if (region <= 0.001) continue;
+
+      const ix = Math.floor(x * invCell);
+      const iy = Math.floor(y * invCell);
+      const iz = Math.floor(z * invCell);
+      let minD2 = Infinity;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const list = grid.get((ix + dx) + "," + (iy + dy) + "," + (iz + dz));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const hv = list[k] * 3;
+              const ddx = hairPos[hv] - x;
+              const ddy = hairPos[hv + 1] - y;
+              const ddz = hairPos[hv + 2] - z;
+              const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (d2 < minD2) minD2 = d2;
+            }
+          }
+        }
+      }
+      if (!Number.isFinite(minD2)) continue;
+      const d = Math.sqrt(minD2);
+      const prox = 1 - smoothstep(0.003, 0.011, d);
+      cover[v] = prox * region;
+    }
+    return cover;
+  }
+
   function buildHairstyleMesh(frame, style, { head, showHair = true } = {}) {
     if (!Assets) throw new Error("Hair3DAssets unavailable");
     const spec = resolveStyleSpec(style);
@@ -1516,7 +1582,7 @@ const Hair3D = (() => {
         if (coverW > 0.01) {
           const dx = x - headCenter[0], dy = y - headCenter[1], dz = z - headCenter[2];
           const dLen = Math.hypot(dx, dy, dz) || 1;
-          const tuck = -0.0038 * coverW;
+          const tuck = -0.0010 * coverW;
           outHeadPositions[o] += (dx / dLen) * tuck;
           outHeadPositions[o + 1] += (dy / dLen) * tuck;
           outHeadPositions[o + 2] += (dz / dLen) * tuck;
@@ -1675,6 +1741,13 @@ const Hair3D = (() => {
       spec.asset === "buzz"
     );
 
+    const scalpCover = spec.asset === "buzz"
+      ? new Float32Array(hvCount)
+      : computeScalpCover(outHeadPositions, hvCount, hairPos, cvCount, frame);
+    for (let v = 0; v < hvCount; v++) {
+      headAttribs[v * 4 + 3] = scalpCover[v];
+    }
+
     // Recompute smooth vertex normals on deformed hair triangles so deformed card curves match exactly
     const recomputedHairNormals = computeSmoothNormals(hairPos, hairIdx);
     hairNrm.set(recomputedHairNormals);
@@ -1724,6 +1797,7 @@ const Hair3D = (() => {
           normals: new Float32Array(headNormals),
           uvs: new Float32Array(headUVs),
           indices: new Uint32Array(head.indices),
+          scalpCover,
         },
         hair: {
           positions: hairPos,

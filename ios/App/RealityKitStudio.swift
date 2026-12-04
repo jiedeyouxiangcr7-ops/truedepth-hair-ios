@@ -17,6 +17,7 @@ struct HairMeshPart: Decodable {
 struct StudioRenderRequest: Decodable {
     let requestId: String
     let head: HairMeshPart
+    let scalp: HairMeshPart?
     let hair: HairMeshPart?
     let fixedCenter: [Float]
     let fixedSpan: Float
@@ -32,6 +33,7 @@ struct StudioRenderRequest: Decodable {
 
 struct USDZExportRequest: Decodable {
     let head: HairMeshPart
+    let scalp: HairMeshPart?
     let hair: HairMeshPart?
     let fixedCenter: [Float]
     let skinMode: Int
@@ -208,10 +210,28 @@ enum HairStudioKit {
         return ctx.makeImage() ?? cgImage
     }
 
+    static func scalpColor(hairColor: String) -> UIColor {
+        let base = hairTintColor(key: hairColor)
+        var r: CGFloat = 0.14
+        var g: CGFloat = 0.15
+        var b: CGFloat = 0.18
+        var a: CGFloat = 1.0
+        base.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return UIColor(red: r * 0.62, green: g * 0.62, blue: b * 0.62, alpha: 1.0)
+    }
+
     static func makeHeadMaterial(skinMode: Int) -> PhysicallyBasedMaterial {
         var mat = PhysicallyBasedMaterial()
         mat.baseColor = .init(tint: headColor(skinMode: skinMode))
         mat.roughness = .init(floatLiteral: 0.64)
+        mat.metallic = .init(floatLiteral: 0.0)
+        return mat
+    }
+
+    static func makeScalpMaterial(hairColor: String) -> PhysicallyBasedMaterial {
+        var mat = PhysicallyBasedMaterial()
+        mat.baseColor = .init(tint: scalpColor(hairColor: hairColor))
+        mat.roughness = .init(floatLiteral: 0.72)
         mat.metallic = .init(floatLiteral: 0.0)
         return mat
     }
@@ -266,6 +286,20 @@ enum RealityKitPosterRenderer {
             return
         }
 
+        var scalpEntity: ModelEntity?
+        if let scalpPart = request.scalp,
+           let scalpMesh = try? HairStudioKit.makeMeshResource(
+               part: scalpPart,
+               name: "ScalpStudio",
+               offset: center,
+               scale: scale
+           ) {
+            scalpEntity = ModelEntity(
+                mesh: scalpMesh,
+                materials: [HairStudioKit.makeScalpMaterial(hairColor: request.hairColor)]
+            )
+        }
+
         var hairEntity: ModelEntity?
         if let hairPart = request.hair {
             if let hairMesh = try? HairStudioKit.makeMeshResource(
@@ -313,6 +347,9 @@ enum RealityKitPosterRenderer {
         let modelRoot = Entity()
         let headEntity = ModelEntity(mesh: headMesh, materials: [HairStudioKit.makeHeadMaterial(skinMode: request.skinMode)])
         modelRoot.addChild(headEntity)
+        if let scalpEntity {
+            modelRoot.addChild(scalpEntity)
+        }
         if let hairEntity {
             modelRoot.addChild(hairEntity)
         }
@@ -522,6 +559,17 @@ enum USDZExporter {
         headMat.metalness.contents = NSNumber(value: 0.0)
         headNode.geometry?.materials = [headMat]
         scene.rootNode.addChildNode(headNode)
+
+        if let scalpPart = request.scalp,
+           let scalpNode = makeSCNNode(part: scalpPart, offset: center) {
+            let scalpMat = SCNMaterial()
+            scalpMat.lightingModel = .physicallyBased
+            scalpMat.diffuse.contents = HairStudioKit.scalpColor(hairColor: request.hairColor)
+            scalpMat.roughness.contents = NSNumber(value: 0.72)
+            scalpMat.metalness.contents = NSNumber(value: 0.0)
+            scalpNode.geometry?.materials = [scalpMat]
+            scene.rootNode.addChildNode(scalpNode)
+        }
 
         if let hairPart = request.hair,
            let hairNode = makeSCNNode(part: hairPart, offset: center) {

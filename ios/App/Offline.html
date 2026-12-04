@@ -3182,6 +3182,72 @@ const Hair3D = (() => {
     hairPos.set(smoothed);
   }
 
+  function computeScalpCover(headPositions, hvCount, hairPos, cvCount, frame) {
+    const cover = new Float32Array(hvCount);
+    const cellSize = 0.008;
+    const invCell = 1 / cellSize;
+    const grid = new Map();
+    for (let v = 0; v < cvCount; v++) {
+      const o = v * 3;
+      const ix = Math.floor(hairPos[o] * invCell);
+      const iy = Math.floor(hairPos[o + 1] * invCell);
+      const iz = Math.floor(hairPos[o + 2] * invCell);
+      const key = ix + "," + iy + "," + iz;
+      let list = grid.get(key);
+      if (!list) {
+        list = [];
+        grid.set(key, list);
+      }
+      list.push(v);
+    }
+
+    const earRadiusW = 0.95 * frame.cheekHalfW;
+    for (let v = 0; v < hvCount; v++) {
+      const o = v * 3;
+      const x = headPositions[o], y = headPositions[o + 1], z = headPositions[o + 2];
+      // Exclude outer ear pinna
+      if (
+        Math.abs(x) > earRadiusW &&
+        y >= frame.jawY - 0.015 &&
+        y <= frame.bridgeY + 0.032 &&
+        z >= -0.078 &&
+        z <= -0.022
+      ) {
+        continue;
+      }
+      const front = smoothstep(frame.hairAnchorY - 0.010, frame.hairAnchorY + 0.005, y);
+      const backSide = smoothstep(-0.008, -0.035, z) * smoothstep(frame.jawY - 0.01, frame.jawY + 0.025, y);
+      const region = Math.max(front, backSide);
+      if (region <= 0.001) continue;
+
+      const ix = Math.floor(x * invCell);
+      const iy = Math.floor(y * invCell);
+      const iz = Math.floor(z * invCell);
+      let minD2 = Infinity;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const list = grid.get((ix + dx) + "," + (iy + dy) + "," + (iz + dz));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const hv = list[k] * 3;
+              const ddx = hairPos[hv] - x;
+              const ddy = hairPos[hv + 1] - y;
+              const ddz = hairPos[hv + 2] - z;
+              const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (d2 < minD2) minD2 = d2;
+            }
+          }
+        }
+      }
+      if (!Number.isFinite(minD2)) continue;
+      const d = Math.sqrt(minD2);
+      const prox = 1 - smoothstep(0.003, 0.011, d);
+      cover[v] = prox * region;
+    }
+    return cover;
+  }
+
   function buildHairstyleMesh(frame, style, { head, showHair = true } = {}) {
     if (!Assets) throw new Error("Hair3DAssets unavailable");
     const spec = resolveStyleSpec(style);
@@ -3224,7 +3290,7 @@ const Hair3D = (() => {
         if (coverW > 0.01) {
           const dx = x - headCenter[0], dy = y - headCenter[1], dz = z - headCenter[2];
           const dLen = Math.hypot(dx, dy, dz) || 1;
-          const tuck = -0.0038 * coverW;
+          const tuck = -0.0010 * coverW;
           outHeadPositions[o] += (dx / dLen) * tuck;
           outHeadPositions[o + 1] += (dy / dLen) * tuck;
           outHeadPositions[o + 2] += (dz / dLen) * tuck;
@@ -3383,6 +3449,13 @@ const Hair3D = (() => {
       spec.asset === "buzz"
     );
 
+    const scalpCover = spec.asset === "buzz"
+      ? new Float32Array(hvCount)
+      : computeScalpCover(outHeadPositions, hvCount, hairPos, cvCount, frame);
+    for (let v = 0; v < hvCount; v++) {
+      headAttribs[v * 4 + 3] = scalpCover[v];
+    }
+
     // Recompute smooth vertex normals on deformed hair triangles so deformed card curves match exactly
     const recomputedHairNormals = computeSmoothNormals(hairPos, hairIdx);
     hairNrm.set(recomputedHairNormals);
@@ -3432,6 +3505,7 @@ const Hair3D = (() => {
           normals: new Float32Array(headNormals),
           uvs: new Float32Array(headUVs),
           indices: new Uint32Array(head.indices),
+          scalpCover,
         },
         hair: {
           positions: hairPos,
@@ -3613,9 +3687,11 @@ function program(gl) {
       float param = vMeta.z;
       float strandV = vMeta.w;
       vec4 hairTex = texture(uHairTex, vUV);
+      float hairA = hairTex.a;
+      float hairAW = max(fwidth(hairA), 1e-4);
 
       if (picking) {
-        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairTex.a < 0.35) discard;
+        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairA < 0.35) discard;
         uint n = uint(round(gl_FragCoord.z * 16777215.0));
         color = vec4(float(n & 255u), float((n >> 8) & 255u),
                      float((n >> 16) & 255u), 255.0) / 255.0;
@@ -3623,12 +3699,13 @@ function program(gl) {
       }
 
       float outAlpha = 1.0;
+      float aa = clamp((hairA - 0.5) / hairAW + 0.5, 0.0, 1.0);
       if (uRenderPass == 0) {
-        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && hairTex.a < 0.45) discard;
+        if (matId >= 1.5 && matId < 2.5 && uHasHairAlpha && aa < 0.5) discard;
       } else {
         if (matId < 1.5 || matId >= 2.5 || !uHasHairAlpha) discard;
-        if (hairTex.a < 0.06 || hairTex.a >= 0.62) discard;
-        outAlpha = smoothstep(0.06, 0.56, hairTex.a) * 0.92;
+        if (hairA < 0.05 || aa >= 0.5) discard;
+        outAlpha = clamp(smoothstep(0.05, 0.48, hairA) * 0.92, 0.0, 1.0);
       }
 
       vec3 N = safeNormalize(normalInView, vec3(0.0, 0.0, 1.0));
@@ -3644,6 +3721,13 @@ function program(gl) {
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.8);
         vec3 facePhoto = uHasFaceTex ? texture(uFaceTex, vUV).rgb : uSkinBaseColor;
         col = shadeSkin(N, L, L2, V, rim, matId, ao, facePhoto, param);
+        float scalpW = clamp(strandV, 0.0, 1.0);
+        if (scalpW > 0.001) {
+          float strand = 0.86 + 0.14 * sin(vModelPos.x * 900.0 + vModelPos.y * 260.0);
+          float lit = 0.40 + 0.50 * max(0.0, dot(N, L)) + 0.14 * max(0.0, dot(N, L2));
+          vec3 scalpHair = hairBaseColor * 0.62 * strand * lit * ao;
+          col = mix(col, scalpHair, scalpW);
+        }
       } else if (matId < 1.5) {
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.8);
         vec3 skinCol = shadeSkin(N, L, L2, V, rim, 0.0, 1.0, uSkinBaseColor, 0.0);
@@ -3659,6 +3743,13 @@ function program(gl) {
         float stubbleLit = 0.36 + 0.54 * max(0.0, dot(N, L)) + 0.16 * max(0.0, dot(N, L2));
         vec3 stubbleCol = stubbleTint * stubbleLit + hairSheenColor * rim * 0.12;
         col = mix(skinCol, stubbleCol, blend) * ao;
+        float scalpW = clamp(strandV, 0.0, 1.0);
+        if (scalpW > 0.001) {
+          float strand = 0.86 + 0.14 * sin(vModelPos.x * 900.0 + vModelPos.y * 260.0);
+          float lit = 0.40 + 0.50 * max(0.0, dot(N, L)) + 0.14 * max(0.0, dot(N, L2));
+          vec3 scalpHair = hairBaseColor * 0.62 * strand * lit * ao;
+          col = mix(col, scalpHair, scalpW);
+        }
       } else if (matId < 2.5) {
         vec3 domeN = safeNormalize(domeNormalInView, N);
         N = safeNormalize(mix(N, domeN, 0.48), N);
@@ -4236,7 +4327,7 @@ class MeshView {
     gl.uniform3fv(u.hairBaseColor, hair.base);
     gl.uniform3fv(u.hairSheenColor, hair.sheen);
 
-    // Pass 0: Opaque head + hair cutout (depth write ON)
+    // Pass 0: Opaque head + crisp derivative hair cutout (depth write ON, keeps dstAlpha=1.0)
     gl.uniform1i(u.uRenderPass, 0);
     gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
 
@@ -4263,6 +4354,7 @@ class MeshView {
     shapeName = "",
     note = "",
     colorLabel = "",
+    supersample = 1,
   } = {}) {
     if (!this.gl || !this.count) return null;
     this.cancelAnimation();
@@ -4275,8 +4367,10 @@ class MeshView {
     const prevMat = [...this.matrix];
 
     try {
-      this.canvas.width = width;
-      this.canvas.height = height;
+      const maxRb = this.gl.getParameter(this.gl.MAX_RENDERBUFFER_SIZE) || height;
+      const ss = Math.max(1, Math.min(Number(supersample) || 1, Math.floor(maxRb / height)));
+      this.canvas.width = width * ss;
+      this.canvas.height = height * ss;
       this.zoom = 1.06;
       this.setViewAngle(yaw, pitch);
       this.pan = [0, 0.06];
@@ -4286,6 +4380,8 @@ class MeshView {
       out.width = width;
       out.height = height;
       const ctx = out.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       // Clean neutral grey-white studio backdrop for sculptural head & hair preview
       const bgGrad = ctx.createRadialGradient(width * 0.48, height * 0.36, width * 0.06, width * 0.5, height * 0.45, height * 0.72);
@@ -5254,6 +5350,53 @@ function createHairFlow(startScan) {
     };
   }
 
+  function buildScalpPart(headPart) {
+    if (!headPart || !headPart.scalpCover || !headPart.positions || !headPart.indices) return null;
+    const cover = headPart.scalpCover;
+    const srcPos = headPart.positions;
+    const srcNrm = headPart.normals;
+    const srcIdx = headPart.indices;
+    const keptTris = [];
+    for (let f = 0; f < srcIdx.length; f += 3) {
+      const i0 = srcIdx[f], i1 = srcIdx[f + 1], i2 = srcIdx[f + 2];
+      const avg = (cover[i0] + cover[i1] + cover[i2]) / 3;
+      if (avg >= 0.45) {
+        keptTris.push(i0, i1, i2);
+      }
+    }
+    if (!keptTris.length) return null;
+
+    const oldToNew = new Int32Array(srcPos.length / 3).fill(-1);
+    let nv = 0;
+    for (let i = 0; i < keptTris.length; i++) {
+      const v = keptTris[i];
+      if (oldToNew[v] < 0) oldToNew[v] = nv++;
+    }
+
+    const positions = new Float32Array(nv * 3);
+    const normals = new Float32Array(nv * 3);
+    const uvs = new Float32Array(nv * 2);
+    const indices = new Uint32Array(keptTris.length);
+
+    for (let v = 0; v < oldToNew.length; v++) {
+      const mapped = oldToNew[v];
+      if (mapped < 0) continue;
+      const o = v * 3;
+      const no = mapped * 3;
+      const nx = srcNrm[o], ny = srcNrm[o + 1], nz = srcNrm[o + 2];
+      positions[no] = srcPos[o] + nx * 0.0006;
+      positions[no + 1] = srcPos[o + 1] + ny * 0.0006;
+      positions[no + 2] = srcPos[o + 2] + nz * 0.0006;
+      normals[no] = nx;
+      normals[no + 1] = ny;
+      normals[no + 2] = nz;
+    }
+    for (let i = 0; i < keptTris.length; i++) {
+      indices[i] = oldToNew[keptTris[i]];
+    }
+    return {positions, normals, uvs, indices};
+  }
+
   globalThis.receiveNativePoster = (requestId, dataUrl) => {
     const frameEl = byId("hair-poster-frame");
     if (frameEl) frameEl.classList.remove("is-rendering");
@@ -5286,6 +5429,7 @@ function createHairFlow(startScan) {
       shapeName,
       note,
       colorLabel,
+      supersample: native ? 1 : 2,
     });
     currentPosterDataUrl = dataUrl;
     const img = byId("hair-poster-img");
@@ -5298,11 +5442,13 @@ function createHairFlow(startScan) {
       if (frameEl) frameEl.classList.add("is-rendering");
       setInlineFeedback(byId("hair-poster-status"), "正在使用 RealityKit 渲染真实光影（1080×1440）…");
       try {
+        const scalpPart = showHairOnModel ? buildScalpPart(lastBuiltScene.parts.head) : null;
         native.postMessage({
           action: "renderPoster",
           text: JSON.stringify({
             requestId: reqId,
             head: encodeMeshPart(lastBuiltScene.parts.head),
+            scalp: scalpPart ? encodeMeshPart(scalpPart) : null,
             hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
             fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
             fixedSpan: Number(lastBuiltScene.fixedSpan) || 0.24,
@@ -5417,10 +5563,12 @@ function createHairFlow(startScan) {
     const rec = activeRecommendations[activeStyleIndex] || activeRecommendations[0];
     const styleName = showHairOnModel && rec ? rec.name : "原头模";
     try {
+      const scalpPart = showHairOnModel ? buildScalpPart(lastBuiltScene.parts.head) : null;
       native.postMessage({
         action: "exportUSDZ",
         text: JSON.stringify({
           head: encodeMeshPart(lastBuiltScene.parts.head),
+          scalp: scalpPart ? encodeMeshPart(scalpPart) : null,
           hair: showHairOnModel && lastBuiltScene.parts.hair ? encodeMeshPart(lastBuiltScene.parts.hair) : null,
           fixedCenter: Array.from(lastBuiltScene.fixedCenter || [0, 0, 0]),
           skinMode,
