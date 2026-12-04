@@ -1,0 +1,129 @@
+name: Upload Hair X to TestFlight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hairx-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      APPLE_TEAM_ID: M5F4N2HSN7
+      APP_BUNDLE_ID: com.truedepthhair.offlineprototype.M5F4N2HSN7
+      ASC_KEY_ID: WF6FR27D59
+      ASC_ISSUER_ID: 97a552e3-6cbd-4f49-8ebd-dc484ae20a7a
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Prepare signing files
+        env:
+          DISTRIBUTION_P12: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.APPLE_PROFILE_BASE64 }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$DISTRIBUTION_P12"
+          test -n "$P12_PASSWORD"
+          test -n "$PROVISIONING_PROFILE"
+          test -n "$ASC_PRIVATE_KEY"
+          xcodebuild -version
+          printf '%s' "$DISTRIBUTION_P12" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
+          printf '%s' "$PROVISIONING_PROFILE" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          keychain="$RUNNER_TEMP/hairx-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$keychain_password"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/distribution.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import plistlib
+          import shutil
+
+          temp = pathlib.Path(os.environ['RUNNER_TEMP'])
+          profile = plistlib.loads((temp / 'profile.plist').read_bytes())
+          bundle_id = os.environ['APP_BUNDLE_ID']
+          team_id = os.environ['APPLE_TEAM_ID']
+          assert profile['TeamIdentifier'] == [team_id], 'Wrong signing team'
+          assert profile['Entitlements']['application-identifier'] == f'{team_id}.{bundle_id}', 'Wrong application identifier'
+          assert not profile['Entitlements'].get('get-task-allow', False), 'Distribution profile required'
+          directory = pathlib.Path.home() / 'Library/MobileDevice/Provisioning Profiles'
+          directory.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(temp / 'profile.mobileprovision', directory / f"{profile['UUID']}.mobileprovision")
+          options = {
+              'method': 'app-store-connect',
+              'destination': 'export',
+              'teamID': team_id,
+              'signingStyle': 'manual',
+              'signingCertificate': 'Apple Distribution',
+              'provisioningProfiles': {bundle_id: profile['Name']},
+              'manageAppVersionAndBuildNumber': False,
+              'uploadSymbols': True,
+          }
+          (temp / 'ExportOptions.plist').write_bytes(plistlib.dumps(options))
+          with open(os.environ['GITHUB_ENV'], 'a') as environment:
+              environment.write(f"PROFILE_UUID={profile['UUID']}\n")
+              environment.write(f"PROFILE_NAME={profile['Name']}\n")
+          PY
+
+      - name: Build offline resources
+        run: python3 ios/build_offline.py
+
+      - name: Archive signed iPhone app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/TrueDepthHair.xcodeproj \
+            -scheme TrueDepthHair \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/HairX.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            PRODUCT_BUNDLE_IDENTIFIER="$APP_BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="$((GITHUB_RUN_NUMBER + 1000))" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY='Apple Distribution' \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+
+      - name: Export and upload to App Store Connect
+        run: |
+          set -euo pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/HairX.xcarchive" \
+            -exportPath "$RUNNER_TEMP/hairx-export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+          ipa="$RUNNER_TEMP/hairx-export/TrueDepthHair.ipa"
+          test -s "$ipa"
+          xcrun altool --upload-app --type ios --file "$ipa" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Clean up signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/hairx-signing.keychain-db" || true
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          if [ -n "${PROFILE_UUID:-}" ]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+          rm -f "$RUNNER_TEMP/distribution.p12" "$RUNNER_TEMP/profile.mobileprovision"
