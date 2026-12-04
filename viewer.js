@@ -94,33 +94,23 @@ function program(gl) {
 
     vec3 shadeSkin(vec3 N, vec3 L, vec3 L2, vec3 V, float rim, float matId, float ao, vec3 photoCol, float photoW) {
       vec3 H = normalize(L + V);
+      float keyDiff = max(0.0, dot(N, L));
+      float fillDiff = max(0.0, dot(N, L2));
       if (skinMode == 1) {
-        vec3 alabaster = vec3(0.915, 0.898, 0.876);
-        float keyDiff = max(0.0, dot(N, L));
-        float fillDiff = max(0.0, dot(N, L2));
-        float spec = pow(max(0.0, dot(N, H)), 38.0) * 0.14;
-        vec3 lit = alabaster * (0.31 + 0.59 * keyDiff + 0.21 * fillDiff)
-                 + vec3(0.99, 0.98, 0.96) * spec
-                 + vec3(0.96, 0.94, 0.90) * rim * 0.18;
+        vec3 plaster = vec3(0.84, 0.85, 0.87);
+        float spec = pow(max(0.0, dot(N, H)), 38.0) * 0.13;
+        vec3 lit = plaster * (0.31 + 0.57 * keyDiff + 0.21 * fillDiff)
+                 + vec3(0.98, 0.98, 0.99) * spec
+                 + vec3(0.92, 0.93, 0.95) * rim * 0.16;
         return lit * ao;
       }
 
-      float ndl = dot(N, L);
-      float wrapDiff = clamp((ndl + 0.36) / 1.36, 0.0, 1.0);
-      float fillDiff = max(0.0, dot(N, L2));
-      vec3 sss = vec3(0.95, 0.44, 0.30) * pow(max(1e-4, 1.0 - abs(ndl)), 2.2) * 0.13;
-      float spec = pow(max(0.0, dot(N, H)), 28.0) * 0.09;
-      vec3 rimCol = vec3(0.96, 0.88, 0.84) * rim * 0.14;
-      vec3 litProc = uSkinBaseColor * (0.25 + 0.64 * wrapDiff + 0.24 * fillDiff)
-                   + sss
-                   + vec3(1.0, 0.96, 0.92) * spec
-                   + rimCol;
-      if (uHasFaceTex && matId > 0.15 && photoW > 0.01) {
-        // Real TrueDepth photo face texture subtly relit by studio key/fill + feathered edge into neck/ears
-        vec3 photoLit = photoCol * (0.72 + 0.28 * wrapDiff + 0.12 * fillDiff) + rimCol * 0.45;
-        return mix(litProc, photoLit, clamp(photoW, 0.0, 1.0)) * ao;
-      }
-      return litProc * ao;
+      vec3 baseGrey = vec3(0.67, 0.68, 0.70);
+      float spec = pow(max(0.0, dot(N, H)), 34.0) * 0.11;
+      vec3 lit = baseGrey * (0.30 + 0.58 * keyDiff + 0.21 * fillDiff)
+               + vec3(0.95, 0.96, 0.98) * spec
+               + vec3(0.86, 0.88, 0.91) * rim * 0.16;
+      return lit * ao;
     }
 
     void main() {
@@ -171,7 +161,7 @@ function program(gl) {
         float dotMask = smoothstep(0.54, 0.18, length(local));
         float follicle = dotMask * step(1.0 - density * 0.88, h);
         float blend = clamp(density * 0.46 + follicle * 0.46 * density, 0.0, 0.88);
-        vec3 stubbleTint = skinMode == 1 ? mix(vec3(0.32, 0.35, 0.36), hairBaseColor, 0.45) : hairBaseColor;
+        vec3 stubbleTint = mix(vec3(0.28, 0.29, 0.31), hairBaseColor, 0.55);
         float stubbleLit = 0.36 + 0.54 * max(0.0, dot(N, L)) + 0.16 * max(0.0, dot(N, L2));
         vec3 stubbleCol = stubbleTint * stubbleLit + hairSheenColor * rim * 0.12;
         col = mix(skinCol, stubbleCol, blend) * ao;
@@ -391,38 +381,10 @@ export class MeshView {
 
   setFaceTexture(dataUrl, skinTone) {
     this.prepare();
-    if (Array.isArray(skinTone) && skinTone.length === 3 && skinTone.every(Number.isFinite)) {
-      this.skinBaseColor = skinTone.slice();
-    } else {
-      this.skinBaseColor = [0.89, 0.73, 0.65];
-    }
-    if (!dataUrl || typeof dataUrl !== "string") {
-      this.hasFaceTex = false;
-      this.faceTexUrl = null;
-      return;
-    }
-    if (this.faceTexUrl === dataUrl && this.faceTexture) {
-      this.hasFaceTex = true;
-      return;
-    }
-    this.faceTexUrl = dataUrl;
     this.hasFaceTex = false;
-    const gl = this.gl;
-    if (!gl) return;
-    const img = new Image();
-    img.onload = () => {
-      if (!this.gl || this.faceTexUrl !== dataUrl) return;
-      if (!this.faceTexture) this.faceTexture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, this.faceTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.hasFaceTex = true;
-      if (this.count > 0) this.draw();
-    };
-    img.src = dataUrl;
+    this.faceTexUrl = null;
+    this.skinBaseColor = [0.67, 0.68, 0.70];
+    return;
   }
 
   createFallbackTexture() {
@@ -766,7 +728,7 @@ export class MeshView {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, (this.hasFaceTex && this.faceTexture) ? this.faceTexture : this.fallbackTex);
+    gl.bindTexture(gl.TEXTURE_2D, this.fallbackTex);
     gl.uniformMatrix3fv(u.rotation, false, this.matrix);
     gl.uniform2fv(u.screenScale, this.scale());
     gl.uniform2fv(u.pan, this.pan);
@@ -774,7 +736,7 @@ export class MeshView {
     gl.uniform1i(u.picking, Number(picking));
     gl.uniform1i(u.skinMode, this.skinMode);
     gl.uniform1i(u.uHasHairAlpha, Number(hasAlpha));
-    gl.uniform1i(u.uHasFaceTex, Number(this.hasFaceTex && Boolean(this.faceTexture)));
+    gl.uniform1i(u.uHasFaceTex, 0);
     gl.uniform3fv(u.uSkinBaseColor, this.skinBaseColor);
     gl.uniform3fv(u.uDomeCenter, this.domeCenterNorm);
     gl.uniform3fv(u.hairBaseColor, hair.base);
@@ -821,9 +783,9 @@ export class MeshView {
     try {
       this.canvas.width = width;
       this.canvas.height = height;
-      this.zoom = 1.32;
+      this.zoom = 1.06;
       this.setViewAngle(yaw, pitch);
-      this.pan = [0, -0.05];
+      this.pan = [0, 0.06];
       this.draw();
 
       const out = document.createElement("canvas");
@@ -831,30 +793,30 @@ export class MeshView {
       out.height = height;
       const ctx = out.getContext("2d");
 
-      // Warm gallery alabaster studio backdrop matching Atelier aesthetic
+      // Clean neutral grey-white studio backdrop for sculptural head & hair preview
       const bgGrad = ctx.createRadialGradient(width * 0.48, height * 0.36, width * 0.06, width * 0.5, height * 0.45, height * 0.72);
-      bgGrad.addColorStop(0, "#F5F2EC");
-      bgGrad.addColorStop(0.62, "#EAE5DC");
-      bgGrad.addColorStop(1, "#DCD5C9");
+      bgGrad.addColorStop(0, "#F2F3F5");
+      bgGrad.addColorStop(0.62, "#E6E7EB");
+      bgGrad.addColorStop(1, "#D8DBE0");
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
       const spot = ctx.createRadialGradient(width * 0.28, height * 0.20, 20, width * 0.42, height * 0.38, width * 0.72);
-      spot.addColorStop(0, "rgba(255,255,255,0.45)");
+      spot.addColorStop(0, "rgba(255,255,255,0.48)");
       spot.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = spot;
       ctx.fillRect(0, 0, width, height);
 
-      // Composite high-res 3D head + charcoal mock-neck bust
+      // Composite high-res grey 3D head + hairstyle
       ctx.drawImage(this.canvas, 0, 0, width, height);
 
       // Soft bottom editorial scrim
-      const scrim = ctx.createLinearGradient(0, height * 0.64, 0, height);
+      const scrim = ctx.createLinearGradient(0, height * 0.68, 0, height);
       scrim.addColorStop(0, "rgba(20,21,23,0)");
-      scrim.addColorStop(0.55, "rgba(20,21,23,0.34)");
-      scrim.addColorStop(1, "rgba(20,21,23,0.74)");
+      scrim.addColorStop(0.55, "rgba(20,21,23,0.28)");
+      scrim.addColorStop(1, "rgba(20,21,23,0.64)");
       ctx.fillStyle = scrim;
-      ctx.fillRect(0, height * 0.64, width, height * 0.36);
+      ctx.fillRect(0, height * 0.68, width, height * 0.32);
 
       // Top minimal gallery watermark
       const pad = 56;
@@ -863,7 +825,7 @@ export class MeshView {
       ctx.textBaseline = "middle";
       ctx.fillText("Hair X", pad, 62);
 
-      const tagText = this.hasFaceTex && this.skinMode === 0 ? "TrueDepth 真人实景 3D" : "TrueDepth 3D 建模";
+      const tagText = "TrueDepth 3D 建模";
       ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
       const tw = ctx.measureText(tagText).width + 38;
       const pillX = width - pad - tw;

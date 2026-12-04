@@ -1151,27 +1151,14 @@ const Hair3D = (() => {
       attribs[a + 3] = 0.0;
     }
 
-    const hasPhotoUVs = Array.isArray(faceUVs) && faceUVs.length >= 2440;
     positions.set(scanPos, keptBaseVCount * 3);
     normals.set(scanNormals, keptBaseVCount * 3);
     for (let v = 0; v < svCount; v++) {
       const a = (keptBaseVCount + v) * 4;
-      const uvIdx = (keptBaseVCount + v) * 2;
-      if (hasPhotoUVs && v < 1220) {
-        uvs[uvIdx] = clamp(faceUVs[v * 2], 0.0, 1.0);
-        uvs[uvIdx + 1] = clamp(faceUVs[v * 2 + 1], 0.0, 1.0);
-        const rimW = smoothstep(0.02 * frame.cheekHalfW, 0.28 * frame.cheekHalfW, rimDist[v]);
-        const fhFade = 1.0 - smoothstep(frame.hairAnchorY - 0.02 * frame.cheekHalfW, frame.hairAnchorY + 0.04 * frame.cheekHalfW, scanPos[v * 3 + 1]);
-        attribs[a] = 0.25; // Photo-mapped front face
-        attribs[a + 1] = 1.0;
-        attribs[a + 2] = rimW * fhFade;
-        attribs[a + 3] = 0.0;
-      } else {
-        attribs[a] = 0.0;
-        attribs[a + 1] = 1.0;
-        attribs[a + 2] = 0.0;
-        attribs[a + 3] = 0.0;
-      }
+      attribs[a] = 0.0;
+      attribs[a + 1] = 1.0;
+      attribs[a + 2] = 0.0;
+      attribs[a + 3] = 0.0;
     }
 
     for (let i = 0; i < keptBaseTris.length; i++) {
@@ -1338,64 +1325,25 @@ const Hair3D = (() => {
       }
     }
 
-    const neckInfo = head.neckInfo || measureNeckCrossSection(outHeadPositions, hvCount, frame);
-    const collar = buildMockNeckCollar(frame, neckInfo);
-    const chestMinY = neckInfo.baseY - 0.142;
-
-    // Tuck lower neck stump vertices cleanly inside the mock-neck collar so beveled cap never pokes through knit fabric
-    const tuckedHeadPositions = new Float32Array(outHeadPositions);
-    for (let v = 0; v < hvCount; v++) {
-      const o = v * 3;
-      const y = tuckedHeadPositions[o + 1];
-      const tuckW = smoothstep(neckInfo.baseY + 0.032, neckInfo.baseY + 0.008, y);
-      if (tuckW > 0.001) {
-        const scale = lerp(1.0, 0.72, tuckW);
-        tuckedHeadPositions[o] *= scale;
-        tuckedHeadPositions[o + 2] = lerp(neckInfo.centerZ, tuckedHeadPositions[o + 2], scale);
-      }
-    }
+    const headOnlyCenter = [0, 0.5 * (frame.neckBaseY + frame.crownY) + 0.008, -0.22 * frame.cheekHalfW];
+    const headOnlySpan = Math.max(2.65 * frame.cheekHalfW, (frame.crownY - frame.neckBaseY) * 1.18);
 
     if (!showHair) {
-      const totalV = hvCount + collar.vCount;
-      const positions = new Float32Array(totalV * 3);
-      const normals = new Float32Array(totalV * 3);
-      const tangents = new Float32Array(totalV * 3);
-      const attribs = new Float32Array(totalV * 4);
-      const uvs = new Float32Array(totalV * 2);
-      const indices = new Uint32Array(head.indices.length + collar.indices.length);
-
-      positions.set(tuckedHeadPositions, 0);
-      positions.set(collar.positions, hvCount * 3);
-      normals.set(headNormals, 0);
-      normals.set(collar.normals, hvCount * 3);
-      tangents.set(headTangents, 0);
-      tangents.set(collar.tangents, hvCount * 3);
-      attribs.set(headAttribs, 0);
-      attribs.set(collar.attribs, hvCount * 4);
-      uvs.set(headUVs, 0);
-      uvs.set(collar.uvs, hvCount * 2);
-      indices.set(head.indices, 0);
-      for (let i = 0; i < collar.indices.length; i++) {
-        indices[head.indices.length + i] = collar.indices[i] + hvCount;
-      }
-
-      const fixedCenter = [0, 0.5 * (chestMinY + frame.crownY), -0.18 * frame.cheekHalfW];
-      const fixedSpan = Math.max(3.15 * frame.cheekHalfW, (frame.crownY - chestMinY) * 1.06);
       return {
-        positions,
-        normals,
-        tangents,
-        attribs,
-        uvs,
-        indices,
-        fixedCenter,
-        fixedSpan,
+        positions: new Float32Array(outHeadPositions),
+        normals: new Float32Array(headNormals),
+        tangents: headTangents,
+        attribs: headAttribs,
+        uvs: new Float32Array(headUVs),
+        indices: new Uint32Array(head.indices),
+        fixedCenter: headOnlyCenter,
+        fixedSpan: headOnlySpan,
         hasHairAlpha: false,
         hairTexKey: null,
         stats: {
-          vertices: totalV,
-          faces: indices.length / 3,
-          headFaces: head.fCount + collar.fCount,
+          vertices: hvCount,
+          faces: head.fCount,
+          headFaces: head.fCount,
           hairFaces: 0,
         },
       };
@@ -1502,46 +1450,32 @@ const Hair3D = (() => {
     const recomputedHairNormals = computeSmoothNormals(hairPos, hairIdx);
     hairNrm.set(recomputedHairNormals);
 
-    // Merge head + mock-neck bust + hair buffers
-    const totalV = hvCount + collar.vCount + cvCount;
+    // Merge head + hair buffers
+    const totalV = hvCount + cvCount;
     const positions = new Float32Array(totalV * 3);
     const normals = new Float32Array(totalV * 3);
     const tangents = new Float32Array(totalV * 3);
     const attribs = new Float32Array(totalV * 4);
     const uvs = new Float32Array(totalV * 2);
-    const indices = new Uint32Array(head.indices.length + collar.indices.length + hairIdx.length);
+    const indices = new Uint32Array(head.indices.length + hairIdx.length);
 
-    const collarVOff = hvCount;
-    const hairVOff = hvCount + collar.vCount;
-    positions.set(tuckedHeadPositions, 0);
-    positions.set(collar.positions, collarVOff * 3);
+    const hairVOff = hvCount;
+    positions.set(outHeadPositions, 0);
     positions.set(hairPos, hairVOff * 3);
     normals.set(headNormals, 0);
-    normals.set(collar.normals, collarVOff * 3);
     normals.set(hairNrm, hairVOff * 3);
     tangents.set(headTangents, 0);
-    tangents.set(collar.tangents, collarVOff * 3);
     tangents.set(hairTan, hairVOff * 3);
     attribs.set(headAttribs, 0);
-    attribs.set(collar.attribs, collarVOff * 4);
     attribs.set(hairAtr, hairVOff * 4);
     uvs.set(headUVs, 0);
-    uvs.set(collar.uvs, collarVOff * 2);
     uvs.set(hairUV, hairVOff * 2);
 
     indices.set(head.indices, 0);
-    const collarIdxOff = head.indices.length;
-    for (let i = 0; i < collar.indices.length; i++) {
-      indices[collarIdxOff + i] = collar.indices[i] + collarVOff;
-    }
-    const hairIdxOff = collarIdxOff + collar.indices.length;
+    const hairIdxOff = head.indices.length;
     for (let i = 0; i < hairIdx.length; i++) {
       indices[hairIdxOff + i] = hairIdx[i] + hairVOff;
     }
-
-    // Consistent studio bust framing across styles on the same person
-    const fixedCenter = [0, 0.5 * (chestMinY + frame.crownY) + 0.012, -0.18 * frame.cheekHalfW];
-    const fixedSpan = Math.max(3.35 * frame.cheekHalfW, (frame.crownY - chestMinY) * 1.04);
 
     return {
       positions,
@@ -1550,15 +1484,15 @@ const Hair3D = (() => {
       attribs,
       uvs,
       indices,
-      fixedCenter,
-      fixedSpan,
+      fixedCenter: headOnlyCenter,
+      fixedSpan: headOnlySpan,
       domeCenter: headCenter,
       hasHairAlpha: Boolean(asset.hasAlpha),
       hairTexKey: asset.tex,
       stats: {
         vertices: totalV,
         faces: indices.length / 3,
-        headFaces: head.fCount + collar.fCount,
+        headFaces: head.fCount,
         hairFaces: fCountHair,
       },
     };

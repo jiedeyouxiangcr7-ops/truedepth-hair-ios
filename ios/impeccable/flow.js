@@ -689,10 +689,9 @@ function createHairFlow(startScan) {
       depthFeatures: activeTryonContext.depthFeatures,
       style: fullStyle,
       showHair: showHairOnModel,
-      faceUVs: activeTryonContext.faceUVs || null,
     });
     if (typeof mv.setFaceTexture === "function") {
-      mv.setFaceTexture(activeTryonContext.faceTexture || null, activeTryonContext.skinTone || null);
+      mv.setFaceTexture(null, null);
     }
     mv.setAppearance({skinMode, hairColor});
     mv.loadScene(scene, {keepView});

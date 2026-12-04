@@ -704,7 +704,6 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             triangles = face.geometry.triangleIndices.map(Int.init)
             frontAngle = angle
             frontDistance = distance
-            captureFaceTexture(mesh: face.geometry.vertices, face: face, frame: frame)
         }
         let average = frameSum.map { $0 / Float(frameCount) }
         if let poseDepth, frame.timestamp - poseDepth.frame.timestamp < 0.50,
