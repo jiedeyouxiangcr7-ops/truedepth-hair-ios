@@ -987,6 +987,8 @@ const Hair3D = (() => {
         uvs,
         attribs,
         indices: new Uint32Array(baseTris),
+        fittedBasePos: basePos,
+        fittedBaseNormals: baseNormals,
         hasScan: false,
         neckInfo,
         fixedCenter: bounds.fixedCenter,
@@ -1117,6 +1119,8 @@ const Hair3D = (() => {
     // 3) Evaluate signed XY distance of base.obj front vertices to scan outer perimeter;
     //    tuck overlap ring strictly behind scan & cull ALL interior front-face base.obj folds (including lips/chin).
     const evalScanAtXY = buildSurfaceXYGrid(scanPos, scanNormals, scanTris, { filterFront: false });
+    const fittedBasePos = new Float32Array(basePos);
+    const scanSnapWeight = new Float32Array(hvCount);
     const baseSD = new Float32Array(hvCount);
     const baseFrontCull = new Uint8Array(hvCount);
     const cullThresh = 0.08 * frame.cheekHalfW;
@@ -1134,6 +1138,11 @@ const Hair3D = (() => {
       if (sd > -0.06 * frame.cheekHalfW) {
         const hit = evalScanAtXY(bx, by);
         if (hit) {
+          if (sd > -0.025 * frame.cheekHalfW) {
+            const wSnap = smoothstep(-0.025 * frame.cheekHalfW, 0.035 * frame.cheekHalfW, sd);
+            fittedBasePos[o + 2] = lerp(bz, hit.z, wSnap);
+            scanSnapWeight[v] = wSnap;
+          }
           const pull = smoothstep(-0.05 * frame.cheekHalfW, 0.02 * frame.cheekHalfW, sd);
           const inset = 0.0012 + 0.0025 * smoothstep(0, cullThresh, Math.max(0, sd));
           const maxAllowedZ = hit.z - inset;
@@ -1144,6 +1153,41 @@ const Hair3D = (() => {
         baseFrontCull[v] = 1;
       }
     }
+
+    // Smooth scan-to-skull seam transition on fittedBasePos so .mhclo bindings follow forehead contours seamlessly
+    const baseAdj = Array.from({ length: hvCount }, () => []);
+    for (let f = 0; f < baseTris.length; f += 3) {
+      const a = baseTris[f], b = baseTris[f + 1], c = baseTris[f + 2];
+      if (!baseAdj[a].includes(b)) baseAdj[a].push(b);
+      if (!baseAdj[a].includes(c)) baseAdj[a].push(c);
+      if (!baseAdj[b].includes(a)) baseAdj[b].push(a);
+      if (!baseAdj[b].includes(c)) baseAdj[b].push(c);
+      if (!baseAdj[c].includes(a)) baseAdj[c].push(a);
+      if (!baseAdj[c].includes(b)) baseAdj[c].push(b);
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const nextFB = new Float32Array(fittedBasePos);
+      for (let v = 0; v < hvCount; v++) {
+        const sw = scanSnapWeight[v];
+        if (sw <= 0.01 || sw >= 0.99) continue;
+        const nbs = baseAdj[v];
+        if (!nbs.length) continue;
+        let ax = 0, ay = 0, az = 0;
+        for (const nb of nbs) {
+          ax += fittedBasePos[nb * 3];
+          ay += fittedBasePos[nb * 3 + 1];
+          az += fittedBasePos[nb * 3 + 2];
+        }
+        const inv = 1 / nbs.length;
+        const o = v * 3;
+        nextFB[o] = lerp(fittedBasePos[o], ax * inv, 0.35);
+        nextFB[o + 1] = lerp(fittedBasePos[o + 1], ay * inv, 0.35);
+        nextFB[o + 2] = lerp(fittedBasePos[o + 2], az * inv, 0.45);
+      }
+      fittedBasePos.set(nextFB);
+    }
+    const fittedBaseNormals = computeSmoothNormals(fittedBasePos, baseTris);
+    weldCoincidentNormals(fittedBasePos, fittedBaseNormals);
 
     // Compact remaining base.obj vertices + scan vertices cleanly into unified head mesh
     const keptBaseTris = [];
@@ -1215,6 +1259,8 @@ const Hair3D = (() => {
       uvs,
       attribs,
       indices,
+      fittedBasePos,
+      fittedBaseNormals,
       hasScan: true,
       neckInfo,
       fixedCenter: bounds.fixedCenter,
@@ -1312,25 +1358,25 @@ const Hair3D = (() => {
     }
   }
 
-  function resolveHairHeadCollision(
+  function enforceScalpClearanceSmooth(
     hairPos,
     hairIdx,
     cvCount,
     headPositions,
+    headNormals,
     headIndices,
-    headCenter,
     frame,
     isBuzz
   ) {
-    const NT = 72;
-    const NP = 48;
-    const maxR = new Float32Array(NT * NP);
-    const cx = headCenter[0], cy = headCenter[1], cz = headCenter[2];
+    const cellSize = 0.010;
+    const invCell = 1 / cellSize;
+    const grid = new Map();
+    const earRadiusW = 0.95 * frame.cheekHalfW;
 
-    const recordSample = (px, py, pz) => {
-      // Skip outer ear pinna protrusions so side hair drapes cleanly around ears
+    const sx = [], sy = [], sz = [], snx = [], sny = [], snz = [];
+    const addSample = (px, py, pz, nx, ny, nz) => {
       if (
-        Math.abs(px) > 0.95 * frame.cheekHalfW &&
+        Math.abs(px) > earRadiusW &&
         py >= frame.jawY - 0.015 &&
         py <= frame.bridgeY + 0.032 &&
         pz >= -0.078 &&
@@ -1338,97 +1384,84 @@ const Hair3D = (() => {
       ) {
         return;
       }
-      const dx = px - cx, dy = py - cy, dz = pz - cz;
-      const r = Math.hypot(dx, dy, dz);
-      if (r < 0.02) return;
-      const theta = Math.atan2(dx, dz); // [-pi, pi]
-      const phi = Math.asin(clamp(dy / r, -1, 1)); // [-pi/2, pi/2]
-      const it = Math.min(NT - 1, Math.max(0, Math.floor(((theta + Math.PI) / (2 * Math.PI)) * NT)));
-      const ip = Math.min(NP - 1, Math.max(0, Math.floor(((phi + Math.PI * 0.5) / Math.PI) * NP)));
-      const idx = ip * NT + it;
-      if (r > maxR[idx]) maxR[idx] = r;
+      if (py < frame.bridgeY - 0.025) return;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      const idx = sx.length;
+      sx.push(px); sy.push(py); sz.push(pz);
+      snx.push(nx / nLen); sny.push(ny / nLen); snz.push(nz / nLen);
+      const key = Math.floor(px * invCell) + "," + Math.floor(py * invCell) + "," + Math.floor(pz * invCell);
+      let list = grid.get(key);
+      if (!list) {
+        list = [];
+        grid.set(key, list);
+      }
+      list.push(idx);
     };
 
     for (let f = 0; f < headIndices.length; f += 3) {
-      const i0 = headIndices[f] * 3;
-      const i1 = headIndices[f + 1] * 3;
-      const i2 = headIndices[f + 2] * 3;
-      const x0 = headPositions[i0], y0 = headPositions[i0 + 1], z0 = headPositions[i0 + 2];
-      const x1 = headPositions[i1], y1 = headPositions[i1 + 1], z1 = headPositions[i1 + 2];
-      const x2 = headPositions[i2], y2 = headPositions[i2 + 1], z2 = headPositions[i2 + 2];
-      recordSample(x0, y0, z0);
-      recordSample(x1, y1, z1);
-      recordSample(x2, y2, z2);
-      recordSample(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1));
-      recordSample(0.5 * (x1 + x2), 0.5 * (y1 + y2), 0.5 * (z1 + z2));
-      recordSample(0.5 * (x2 + x0), 0.5 * (y2 + y0), 0.5 * (z2 + z0));
-      recordSample((x0 + x1 + x2) / 3, (y0 + y1 + y2) / 3, (z0 + z1 + z2) / 3);
+      const a = headIndices[f] * 3, b = headIndices[f + 1] * 3, c = headIndices[f + 2] * 3;
+      const x0 = headPositions[a], y0 = headPositions[a + 1], z0 = headPositions[a + 2];
+      const x1 = headPositions[b], y1 = headPositions[b + 1], z1 = headPositions[b + 2];
+      const x2 = headPositions[c], y2 = headPositions[c + 1], z2 = headPositions[c + 2];
+      const nx0 = headNormals[a], ny0 = headNormals[a + 1], nz0 = headNormals[a + 2];
+      const nx1 = headNormals[b], ny1 = headNormals[b + 1], nz1 = headNormals[b + 2];
+      const nx2 = headNormals[c], ny2 = headNormals[c + 1], nz2 = headNormals[c + 2];
+      addSample(x0, y0, z0, nx0, ny0, nz0);
+      addSample(x1, y1, z1, nx1, ny1, nz1);
+      addSample(x2, y2, z2, nx2, ny2, nz2);
+      addSample(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1), nx0 + nx1, ny0 + ny1, nz0 + nz1);
+      addSample(0.5 * (x1 + x2), 0.5 * (y1 + y2), 0.5 * (z1 + z2), nx1 + nx2, ny1 + ny2, nz1 + nz2);
+      addSample(0.5 * (x2 + x0), 0.5 * (y2 + y0), 0.5 * (z2 + z0), nx2 + nx0, ny2 + ny0, nz2 + nz0);
+      addSample((x0 + x1 + x2) / 3, (y0 + y1 + y2) / 3, (z0 + z1 + z2) / 3, nx0 + nx1 + nx2, ny0 + ny1 + ny2, nz0 + nz1 + nz2);
     }
 
-    // Fill only empty angular cells from immediate neighbors (do not dilate large jaw/brow radii into sleek areas)
-    let work = maxR;
-    for (let pass = 0; pass < 2; pass++) {
-      const next = new Float32Array(work);
-      for (let ip = 0; ip < NP; ip++) {
-        for (let it = 0; it < NT; it++) {
-          if (work[ip * NT + it] > 0) continue;
-          let sum = 0, cnt = 0;
-          for (let dp = -1; dp <= 1; dp++) {
-            const np = clamp(ip + dp, 0, NP - 1);
-            for (let dt = -1; dt <= 1; dt++) {
-              const nt = (it + dt + NT) % NT;
-              const val = work[np * NT + nt];
-              if (val > 0) { sum += val; cnt++; }
+    const queryNearest = (px, py, pz) => {
+      const ix = Math.floor(px * invCell);
+      const iy = Math.floor(py * invCell);
+      const iz = Math.floor(pz * invCell);
+      let bestIdx = -1;
+      let bestD2 = 0.025 * 0.025;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const list = grid.get((ix + dx) + "," + (iy + dy) + "," + (iz + dz));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const s = list[k];
+              const ddx = px - sx[s];
+              const ddy = py - sy[s];
+              const ddz = pz - sz[s];
+              const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (d2 < bestD2) {
+                bestD2 = d2;
+                bestIdx = s;
+              }
             }
           }
-          if (cnt > 0) next[ip * NT + it] = sum / cnt;
         }
       }
-      work = next;
-    }
-
-    const sampleScalpR = (dx, dy, dz, r) => {
-      const theta = Math.atan2(dx, dz);
-      const phi = Math.asin(clamp(dy / r, -1, 1));
-      const ft = ((theta + Math.PI) / (2 * Math.PI)) * NT - 0.5;
-      const fp = ((phi + Math.PI * 0.5) / Math.PI) * NP - 0.5;
-      const t0 = Math.floor(ft);
-      const p0 = clamp(Math.floor(fp), 0, NP - 1);
-      const t1 = ((t0 + 1) % NT + NT) % NT;
-      const t0w = ((t0 % NT) + NT) % NT;
-      const p1 = clamp(p0 + 1, 0, NP - 1);
-      const ut = clamp(ft - t0, 0, 1);
-      const up = clamp(fp - p0, 0, 1);
-      const r00 = work[p0 * NT + t0w] || 0;
-      const r10 = work[p0 * NT + t1] || r00;
-      const r01 = work[p1 * NT + t0w] || r00;
-      const r11 = work[p1 * NT + t1] || r10;
-      return lerp(lerp(r00, r10, ut), lerp(r01, r11, ut), up);
+      return bestIdx;
     };
 
-    const pushed = new Float32Array(cvCount);
+    const disp = new Float32Array(cvCount * 3);
     const minYClamp = frame.bridgeY - 0.012;
     for (let v = 0; v < cvCount; v++) {
       const o = v * 3;
       const px = hairPos[o], py = hairPos[o + 1], pz = hairPos[o + 2];
       if (py < minYClamp) continue;
-      const dx = px - cx, dy = py - cy, dz = pz - cz;
-      const r = Math.hypot(dx, dy, dz);
-      if (r < 0.02) continue;
-      const scalpR = sampleScalpR(dx, dy, dz, r);
-      if (scalpR <= 0.02) continue;
-      const clr = isBuzz ? 0.0014 : (pz > 0 && py > frame.bridgeY ? 0.0038 : 0.0032);
-      const reqR = scalpR + clr;
-      if (r < reqR) {
-        const s = reqR / r;
-        hairPos[o] = cx + dx * s;
-        hairPos[o + 1] = cy + dy * s;
-        hairPos[o + 2] = cz + dz * s;
-        pushed[v] = reqR - r;
+      const s = queryNearest(px, py, pz);
+      if (s < 0) continue;
+      const signedGap = (px - sx[s]) * snx[s] + (py - sy[s]) * sny[s] + (pz - sz[s]) * snz[s];
+      const minGap = isBuzz ? 0.0010 : (pz > 0 && py > frame.bridgeY ? 0.0016 : 0.0014);
+      if (signedGap < minGap) {
+        const push = minGap - signedGap;
+        disp[o] = push * snx[s];
+        disp[o + 1] = push * sny[s];
+        disp[o + 2] = push * snz[s];
       }
     }
 
-    // One pass of tangential Laplacian smoothing on pushed vertices, then re-clamp
+    // 3 passes of displacement smoothing along hair connectivity
     const adj = Array.from({ length: cvCount }, () => []);
     for (let f = 0; f < hairIdx.length; f += 3) {
       const a = hairIdx[f], b = hairIdx[f + 1], c = hairIdx[f + 2];
@@ -1439,39 +1472,47 @@ const Hair3D = (() => {
       if (!adj[c].includes(a)) adj[c].push(a);
       if (!adj[c].includes(b)) adj[c].push(b);
     }
-    const smoothed = new Float32Array(hairPos);
-    for (let v = 0; v < cvCount; v++) {
-      if (pushed[v] <= 0.0005) continue;
-      const nbs = adj[v];
-      if (!nbs.length) continue;
-      let ax = 0, ay = 0, az = 0;
-      for (const nb of nbs) {
-        ax += hairPos[nb * 3];
-        ay += hairPos[nb * 3 + 1];
-        az += hairPos[nb * 3 + 2];
-      }
-      const inv = 1 / nbs.length;
-      const o = v * 3;
-      let sx = lerp(hairPos[o], ax * inv, 0.35);
-      let sy = lerp(hairPos[o + 1], ay * inv, 0.35);
-      let sz = lerp(hairPos[o + 2], az * inv, 0.35);
-      const dx = sx - cx, dy = sy - cy, dz = sz - cz;
-      const r = Math.hypot(dx, dy, dz);
-      if (r > 0.02) {
-        const scalpR = sampleScalpR(dx, dy, dz, r);
-        const clr = isBuzz ? 0.0014 : (sz > 0 && sy > frame.bridgeY ? 0.0038 : 0.0032);
-        if (scalpR > 0.02 && r < scalpR + clr) {
-          const k = (scalpR + clr) / r;
-          sx = cx + dx * k;
-          sy = cy + dy * k;
-          sz = cz + dz * k;
+
+    for (let pass = 0; pass < 3; pass++) {
+      const next = new Float32Array(disp);
+      for (let v = 0; v < cvCount; v++) {
+        const nbs = adj[v];
+        if (!nbs.length) continue;
+        let ax = 0, ay = 0, az = 0;
+        for (const nb of nbs) {
+          ax += disp[nb * 3];
+          ay += disp[nb * 3 + 1];
+          az += disp[nb * 3 + 2];
         }
+        const inv = 1 / nbs.length;
+        const o = v * 3;
+        next[o] = 0.45 * disp[o] + 0.55 * (ax * inv);
+        next[o + 1] = 0.45 * disp[o + 1] + 0.55 * (ay * inv);
+        next[o + 2] = 0.45 * disp[o + 2] + 0.55 * (az * inv);
       }
-      smoothed[o] = sx;
-      smoothed[o + 1] = sy;
-      smoothed[o + 2] = sz;
+      disp.set(next);
     }
-    hairPos.set(smoothed);
+
+    for (let i = 0; i < hairPos.length; i++) {
+      hairPos[i] += disp[i];
+    }
+
+    // Final hard floor so smoothed vertex displacements never dip below 1.2mm
+    const minResGap = isBuzz ? 0.0009 : 0.0012;
+    for (let v = 0; v < cvCount; v++) {
+      const o = v * 3;
+      const px = hairPos[o], py = hairPos[o + 1], pz = hairPos[o + 2];
+      if (py < minYClamp) continue;
+      const s = queryNearest(px, py, pz);
+      if (s < 0) continue;
+      const signedGap = (px - sx[s]) * snx[s] + (py - sy[s]) * sny[s] + (pz - sz[s]) * snz[s];
+      if (signedGap < minResGap) {
+        const push = minResGap - signedGap;
+        hairPos[o] += push * snx[s];
+        hairPos[o + 1] += push * sny[s];
+        hairPos[o + 2] += push * snz[s];
+      }
+    }
   }
 
   function computeScalpCover(headPositions, hvCount, hairPos, cvCount, frame) {
@@ -1648,45 +1689,113 @@ const Hair3D = (() => {
     const fringeDrop = spec.fringeDrop ?? 0.0;
     const backLen = spec.backLen ?? 1.0;
 
-    // Deform each canonical artist vertex onto user HeadFrame + gentle barber tailoring
+    const canonHead = Assets.getHead();
+    const srcHeadPos = head.fittedBasePos || head.positions;
+    const srcHeadNrm = head.fittedBaseNormals || head.normals;
+    let targetPos = srcHeadPos;
+    let targetNrm = srcHeadNrm;
+    if (spec.mirrorX && canonHead.mirror && srcHeadPos.length === canonHead.vCount * 3) {
+      targetPos = new Float32Array(canonHead.vCount * 3);
+      targetNrm = new Float32Array(canonHead.vCount * 3);
+      for (let v = 0; v < canonHead.vCount; v++) {
+        const mv = canonHead.mirror[v] * 3;
+        const o = v * 3;
+        targetPos[o] = -srcHeadPos[mv];
+        targetPos[o + 1] = srcHeadPos[mv + 1];
+        targetPos[o + 2] = srcHeadPos[mv + 2];
+        targetNrm[o] = -srcHeadNrm[mv];
+        targetNrm[o + 1] = srcHeadNrm[mv + 1];
+        targetNrm[o + 2] = srcHeadNrm[mv + 2];
+      }
+    }
+
+    const triPerim = (posArr, a, b, c) => {
+      const a0 = a * 3, b0 = b * 3, c0 = c * 3;
+      return (
+        Math.hypot(posArr[b0] - posArr[a0], posArr[b0 + 1] - posArr[a0 + 1], posArr[b0 + 2] - posArr[a0 + 2]) +
+        Math.hypot(posArr[c0] - posArr[b0], posArr[c0 + 1] - posArr[b0 + 1], posArr[c0 + 2] - posArr[b0 + 2]) +
+        Math.hypot(posArr[a0] - posArr[c0], posArr[a0 + 1] - posArr[c0 + 1], posArr[a0 + 2] - posArr[c0 + 2])
+      );
+    };
+
+    const canUseMhclo = Boolean(asset.bindIdx && asset.bindW && asset.bindOff && targetPos.length >= canonHead.vCount * 3);
+    const tailScaleY = frame.skullHeight / Math.max(1e-5, Assets.canon.crownY - Assets.canon.chinY);
+
+    // Deform each artist vertex onto user's scan-merged HeadFrame via .mhclo surface binding + barber tailoring
     for (let v = 0; v < cvCount; v++) {
       const o = v * 3;
-      let cx = asset.positions[o] * signX;
-      let cy = asset.positions[o + 1];
-      let cz = asset.positions[o + 2];
+      const acx = asset.positions[o];
+      const acy = asset.positions[o + 1];
+      const acz = asset.positions[o + 2];
 
-      // Subtle barber tailoring in canonical meters around scalp dome
-      const topW = smoothstep(Assets.canon.trichionY - 0.025, Assets.canon.crownY + 0.010, cy);
-      const sideW = smoothstep(0.035, 0.080, Math.abs(cx)) * (1 - topW * 0.7);
-      const frontW = smoothstep(0.020, 0.070, cz) * (1 - topW * 0.5);
+      const topW = smoothstep(Assets.canon.trichionY - 0.025, Assets.canon.crownY + 0.010, acy);
+      const sideW = smoothstep(0.035, 0.080, Math.abs(acx)) * (1 - topW * 0.7);
+      const frontW = smoothstep(0.020, 0.070, acz) * (1 - topW * 0.5);
       const lowNapeW = Math.max(
-        smoothstep(Assets.canon.jawY + 0.02, Assets.canon.neckBaseY, cy),
-        smoothstep(Assets.canon.cheekY, Assets.canon.jawY - 0.01, cy) * smoothstep(0.0, -0.055, cz)
+        smoothstep(Assets.canon.jawY + 0.02, Assets.canon.neckBaseY, acy),
+        smoothstep(Assets.canon.cheekY, Assets.canon.jawY - 0.01, acy) * smoothstep(0.0, -0.055, acz)
       );
 
-      cx = cx * lerp(1.0, sideTuck, sideW);
-      cy += topLoft * topW - fringeDrop * frontW - (backLen - 1.0) * 0.040 * lowNapeW;
+      let wp;
+      if (canUseMhclo) {
+        const bi = v * 3;
+        const wi = v * 2;
+        const b0 = asset.bindIdx[bi], b1 = asset.bindIdx[bi + 1], b2 = asset.bindIdx[bi + 2];
+        const w0 = asset.bindW[wi], w1 = asset.bindW[wi + 1];
+        const w2 = Math.max(0.0, 1.0 - w0 - w1);
+        const i0 = b0 * 3, i1 = b1 * 3, i2 = b2 * 3;
 
-      const wp = deform(cx, cy, cz);
-      // Slight radial clearance on crown/temple cap so hair cards never intersect scalp skin
-      const domeClr = spec.asset === "buzz"
-        ? 0.0014
-        : 0.0022 * Math.max(
-            smoothstep(Assets.canon.trichionY - 0.025, Assets.canon.trichionY + 0.015, cy),
-            smoothstep(Assets.canon.bridgeY + 0.010, Assets.canon.bridgeY + 0.032, cy) * smoothstep(0.01, -0.02, cz)
-          );
-      if (domeClr > 0) {
-        const dx = wp[0] - headCenter[0], dy = wp[1] - headCenter[1], dz = wp[2] - headCenter[2];
-        const dLen = Math.hypot(dx, dy, dz) || 1;
-        wp[0] += (dx / dLen) * domeClr;
-        wp[1] += (dy / dLen) * domeClr;
-        wp[2] += (dz / dLen) * domeClr;
+        const bx = w0 * targetPos[i0] + w1 * targetPos[i1] + w2 * targetPos[i2];
+        const by = w0 * targetPos[i0 + 1] + w1 * targetPos[i1 + 1] + w2 * targetPos[i2 + 1];
+        const bz = w0 * targetPos[i0 + 2] + w1 * targetPos[i1 + 2] + w2 * targetPos[i2 + 2];
+
+        const sScale = clamp(
+          triPerim(targetPos, b0, b1, b2) / Math.max(1e-5, triPerim(canonHead.positions, b0, b1, b2)),
+          0.80,
+          1.25
+        );
+
+        let nx = w0 * targetNrm[i0] + w1 * targetNrm[i1] + w2 * targetNrm[i2];
+        let ny = w0 * targetNrm[i0 + 1] + w1 * targetNrm[i1 + 1] + w2 * targetNrm[i2 + 1];
+        let nz = w0 * targetNrm[i0 + 2] + w1 * targetNrm[i1 + 2] + w2 * targetNrm[i2 + 2];
+        const nL = Math.hypot(nx, ny, nz) || 1;
+        nx /= nL; ny /= nL; nz /= nL;
+
+        const rx = Math.abs(ny) < 0.92 ? 0.0 : 1.0;
+        const ry = Math.abs(ny) < 0.92 ? 1.0 : 0.0;
+        let tx = ry * nz - 0.0 * ny;
+        let ty = 0.0 * nx - rx * nz;
+        let tz = rx * ny - ry * nx;
+        const tL = Math.hypot(tx, ty, tz) || 1;
+        tx /= tL; ty /= tL; tz /= tL;
+
+        const bbx = ny * tz - nz * ty;
+        const bby = nz * tx - nx * tz;
+        const bbz = nx * ty - ny * tx;
+
+        const dt = asset.bindOff[o] * sScale;
+        const db = asset.bindOff[o + 1] * sScale;
+        const dn = asset.bindOff[o + 2] * sScale;
+
+        let wx = bx + dt * tx + db * bbx + dn * nx;
+        let wy = by + dt * ty + db * bby + dn * ny;
+        const wz = bz + dt * tz + db * bbz + dn * nz;
+
+        wx *= lerp(1.0, sideTuck, sideW);
+        wy += (topLoft * topW - fringeDrop * frontW - (backLen - 1.0) * 0.040 * lowNapeW) * tailScaleY;
+        wp = [wx * signX, wy, wz];
+      } else {
+        let cx = acx * signX;
+        let cy = acy;
+        cx = cx * lerp(1.0, sideTuck, sideW);
+        cy += topLoft * topW - fringeDrop * frontW - (backLen - 1.0) * 0.040 * lowNapeW;
+        wp = deform(cx, cy, acz);
       }
+
       hairPos[o] = wp[0];
       hairPos[o + 1] = wp[1];
       hairPos[o + 2] = wp[2];
 
-      // Transform normals & tangents softly (mirror X if flipped)
       const nx = asset.normals[o] * signX;
       const ny = asset.normals[o + 1];
       const nz = asset.normals[o + 2];
@@ -1708,7 +1817,7 @@ const Hair3D = (() => {
       }
 
       const a = v * 4;
-      const aoCrown = lerp(0.84, 1.0, smoothstep(Assets.canon.jawY, Assets.canon.crownY, cy));
+      const aoCrown = lerp(0.84, 1.0, smoothstep(Assets.canon.jawY, Assets.canon.crownY, acy));
       hairAtr[a] = 2.0; // UV hair material
       hairAtr[a + 1] = aoCrown;
       hairAtr[a + 2] = topW;
@@ -1729,14 +1838,14 @@ const Hair3D = (() => {
       hairIdx.set(rawIdx);
     }
 
-    // Push any inward-penetrating forehead/bangs/temple vertices cleanly outside sculpted head + clearance
-    resolveHairHeadCollision(
+    // Nearest-scalp minimum clearance (>=1.4mm) + 3-pass Laplacian displacement smoothing
+    enforceScalpClearanceSmooth(
       hairPos,
       hairIdx,
       cvCount,
       outHeadPositions,
+      headNormals,
       head.indices,
-      headCenter,
       frame,
       spec.asset === "buzz"
     );

@@ -104,9 +104,18 @@ def pack_indices(tris: np.ndarray) -> str:
     return base64.b64encode(tris.astype("<u2").tobytes()).decode("ascii")
 
 
-def encode_mesh_payload(pos_dm: np.ndarray, tris: np.ndarray, uv: np.ndarray | None = None, compute_tangents: bool = False) -> dict:
+def encode_mesh_payload(
+    pos_dm: np.ndarray,
+    tris: np.ndarray,
+    uv: np.ndarray | None = None,
+    compute_tangents: bool = False,
+    custom_nrm: np.ndarray | None = None,
+    bind_idx: np.ndarray | None = None,
+    bind_w: np.ndarray | None = None,
+    bind_off: np.ndarray | None = None,
+) -> dict:
     pos_m = (pos_dm - ORIGIN_DM) * 0.1
-    nrm = compute_vertex_normals(pos_m, tris)
+    nrm = custom_nrm if custom_nrm is not None else compute_vertex_normals(pos_m, tris)
     pmin = pos_m.min(axis=0)
     pspan = np.maximum(pos_m.max(axis=0) - pmin, 1e-6)
     payload = {
@@ -127,6 +136,14 @@ def encode_mesh_payload(pos_dm: np.ndarray, tris: np.ndarray, uv: np.ndarray | N
     if compute_tangents and uv is not None:
         tan = compute_hair_tangents(pos_m, uv, tris, nrm)
         payload["tan"] = pack_i8_vec(tan)
+    if bind_idx is not None and bind_w is not None and bind_off is not None:
+        omin = bind_off.min(axis=0)
+        ospan = np.maximum(bind_off.max(axis=0) - omin, 1e-6)
+        payload["bIdx"] = pack_indices(bind_idx.astype(np.int32).ravel())
+        payload["bW"] = pack_u16_vec(bind_w.astype(np.float64), np.array([0.0, 0.0]), np.array([1.0, 1.0]))
+        payload["bOffMin"] = [round(float(x), 6) for x in omin]
+        payload["bOffSpan"] = [round(float(x), 6) for x in ospan]
+        payload["bOff"] = pack_u16_vec(bind_off.astype(np.float64), omin, ospan)
     return payload
 
 
@@ -134,12 +151,23 @@ def build():
     meta = json.loads((SRC / "meta.json").read_text(encoding="utf-8"))
     hb = np.load(SRC / "head_and_buzz.npz")
 
-    head_payload = encode_mesh_payload(hb["head_pos"].astype(np.float64), hb["head_tris"].astype(np.int32))
+    head_nrm = hb["head_nrm"].astype(np.float64) if "head_nrm" in hb else None
+    head_payload = encode_mesh_payload(
+        hb["head_pos"].astype(np.float64),
+        hb["head_tris"].astype(np.int32),
+        custom_nrm=head_nrm,
+    )
+    if "head_mirror" in hb:
+        head_payload["mirror"] = pack_indices(hb["head_mirror"].astype(np.int32))
+
     buzz_payload = encode_mesh_payload(
         hb["buzz_pos"].astype(np.float64),
         hb["buzz_tris"].astype(np.int32),
         uv=hb["buzz_uv"].astype(np.float64),
         compute_tangents=True,
+        bind_idx=hb["buzz_bind_idx"] if "buzz_bind_idx" in hb else None,
+        bind_w=hb["buzz_bind_w"] if "buzz_bind_w" in hb else None,
+        bind_off=hb["buzz_bind_off"] if "buzz_bind_off" in hb else None,
     )
     buzz_payload["tex"] = "buzz"
     buzz_payload["hasAlpha"] = False
@@ -157,6 +185,9 @@ def build():
             d["tris"].astype(np.int32),
             uv=d["uv"].astype(np.float64),
             compute_tangents=True,
+            bind_idx=d["bind_idx"] if "bind_idx" in d else None,
+            bind_w=d["bind_w"] if "bind_w" in d else None,
+            bind_off=d["bind_off"] if "bind_off" in d else None,
         )
         mesh_payload["tex"] = key
         mesh_payload["hasAlpha"] = bool(info["hasAlpha"])
@@ -235,6 +266,10 @@ const Hair3DAssets = (() => {{
     const indices = decodeIdxU16(raw.idx);
     const tangents = raw.tan ? decodeVecI8(raw.tan, vCount * 3) : null;
     const uvs = raw.uv ? decodeVecU16(raw.uv, 2, raw.uvMin, raw.uvSpan) : null;
+    const mirror = raw.mirror ? decodeIdxU16(raw.mirror) : null;
+    const bindIdx = raw.bIdx ? decodeIdxU16(raw.bIdx) : null;
+    const bindW = raw.bW ? decodeVecU16(raw.bW, 2, [0, 0], [1, 1]) : null;
+    const bindOff = raw.bOff ? decodeVecU16(raw.bOff, 3, raw.bOffMin, raw.bOffSpan) : null;
     const decoded = {{
       vCount,
       tCount: raw.tCount,
@@ -243,6 +278,10 @@ const Hair3DAssets = (() => {{
       tangents,
       uvs,
       indices,
+      mirror,
+      bindIdx,
+      bindW,
+      bindOff,
       tex: raw.tex || null,
       hasAlpha: Boolean(raw.hasAlpha),
     }};
