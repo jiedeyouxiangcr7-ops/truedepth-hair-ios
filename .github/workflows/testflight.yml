@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   upload:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -25,6 +25,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+
+      - name: Prepare Metal for the RealityKit home and eyewear scenes
+        run: |
+          set -euo pipefail
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --sdk iphoneos metal --version
+          fi
 
       - name: Prepare signing files
         env:
@@ -115,6 +123,13 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
           ipa="$RUNNER_TEMP/hairx-export/TrueDepthHair.ipa"
           test -s "$ipa"
+          app="$RUNNER_TEMP/HairX.xcarchive/Products/Applications/TrueDepthHair.app"
+          test -s "$app/default.metallib"
+          test -s "$app/HomeActor.usdz"
+          test -s "$app/Assets.car"
+          cmp ios/App/Offline.html "$app/Offline.html"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "$APP_BUNDLE_ID"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "$((GITHUB_RUN_NUMBER + 1000))"
           xcrun altool --upload-app --type ios --file "$ipa" \
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
