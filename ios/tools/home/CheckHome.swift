@@ -1,0 +1,100 @@
+// Standalone test, not part of the app. Compile with ios/App/HomeMotion.swift.
+import Foundation
+
+@main
+enum CheckHome {
+    typealias V = HomeMotion.V
+
+    static func dot(_ a: V, _ b: V) -> Float { a.x*b.x + a.y*b.y + a.z*b.z }
+    static func length(_ v: V) -> Float { sqrt(dot(v, v)) }
+    static func unit(_ v: V) -> V { v / length(v) }
+    static func cross(_ a: V, _ b: V) -> V {
+        V(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x)
+    }
+    static func screen(_ x: V, _ cue: HomeMotion) -> SIMD2<Float> {
+        let toward = unit(cue.focus - HomeMotion.eye)
+        let right = unit(cross(toward, V(0, 1, 0)))
+        let up = cross(right, toward)
+        let r = x - HomeMotion.eye
+        let f: Float = 225.5 / (tan(cue.fieldOfView * .pi / 360) * dot(toward, r))
+        return SIMD2(201 + f * dot(r, right), 225.5 - f * dot(r, up))
+    }
+    static func corner(_ p: HomeMotion.Pane, _ x: Float, _ y: Float) -> V {
+        let a = x * HomeMotion.arc
+        let u = sin(a) / HomeMotion.arc
+        let v = (1 - cos(a)) / HomeMotion.arc
+        var r = p.center + p.up * (p.height * y)
+        r += p.right * (p.width * (u + (x - u) * p.unroll))
+        r += p.inward * (p.width * v * (1 - p.unroll))
+        return r
+    }
+
+    static func main() {
+        var clock = HomeClock()
+        clock.advance(to: 10)
+        clock.advance(to: 12.25)
+        clock.pause()
+        clock.advance(to: 7212.25)
+        precondition(clock.elapsed == 2.25 && clock.fps == 60)
+        clock.advance(to: 7214.50)
+        precondition(clock.matched && clock.fps == 24)
+        clock.pause()
+        clock.advance(to: 9000)
+        precondition(clock.elapsed == 4.5)
+        clock.replay()
+        clock.advance(to: 9001)
+        precondition(clock.elapsed == 0 && !clock.matched && clock.fps == 60)
+        print("PASS: suspend, resume, idle and replay")
+        precondition(HomeMotion.portraits.count == 12 && Set(HomeMotion.portraits).count == 12)
+        precondition(HomeMotion.eye.y > 1.26 && HomeMotion.eye.y < 1.49)
+        var prev = HomeMotion(0).ring
+        var worstGap: Float = 0
+        for step in 0...540 {
+            let t = Float(step) / 120
+            let motion = HomeMotion(t)
+            precondition(motion.ring >= prev - 0.000002)
+            prev = motion.ring
+            let panes = HomeMotion.portraits.indices.compactMap { motion.pane($0) }
+            for (i, p) in panes.enumerated() {
+                precondition(length(cross(p.right, p.up) - p.inward) < 0.00001)
+                precondition(p.opacity > 0 && p.opacity <= 1)
+                if t <= 3 {
+                    let center = V(0, 1.49 + 0.014 * sin(t * 1.7), 0)
+                    precondition(panes.count == 12 && p.opacity == 1)
+                    precondition(length(unit(center - p.center) - p.inward) < 0.00001)
+                    for y: Float in [-0.5, 0.5] {
+                        let next = panes[(i+1) % panes.count]
+                        let gap = length(corner(p, 0.5, y) - corner(next, -0.5, y))
+                        worstGap = max(worstGap, gap)
+                    }
+                }
+            }
+            if t >= 4 {
+                precondition(panes.count == 1 && panes[0].unroll == 1)
+                precondition(abs(panes[0].center.z) < 0.00001 && panes[0].center.x > 1)
+                precondition(motion.ring == 0)
+            }
+        }
+        precondition(worstGap < 0.00001)
+        for t: Float in [0, 1.5, 2.41, 3, 4, 4.5, 8, 42, 600] {
+            let cue = HomeMotion(t)
+            let p = cue.pane(0)!
+            let foot = screen(.zero, cue)
+            let head = screen(V(0.045, 1.47, 0), cue)
+            let result = screen(p.center, cue)
+            if t >= 4.5 {
+                precondition(cue.pane(1) == nil && p.opacity == 1 && p.width > 1.60)
+                precondition(foot.x < 150 && foot.y < 451 && result.x > 220 && result.y < head.y)
+                for x: Float in [-0.5, 0.5] {
+                    for y: Float in [-0.5, 0.5] {
+                        let point = screen(corner(p, x, y), cue)
+                        precondition(point.x > head.x && point.x < 402 && point.y > 0 && point.y < foot.y)
+                        precondition((point.y < result.y) == (y > 0))
+                    }
+                }
+            }
+            print("t=\(t) head=\(head) feet=\(foot) match=\(result)")
+        }
+        print("PASS: 541 poses, 12 inward-facing panes, max seam gap \(worstGap) m, single result")
+    }
+}

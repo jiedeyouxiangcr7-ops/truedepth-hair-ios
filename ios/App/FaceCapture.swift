@@ -5,6 +5,8 @@ import CoreVideo
 import simd
 import SwiftUI
 import UIKit
+import Vision
+import ImageIO
 
 struct FaceScan: Identifiable {
     let id = UUID()
@@ -17,6 +19,7 @@ struct FaceScan: Identifiable {
     let faceTexture: String?
     let faceUVs: [Float]?
     let skinTone: [Float]?
+    let opticalMetrics: [String: Float]
 
     init(
         vertices: [Float],
@@ -27,7 +30,8 @@ struct FaceScan: Identifiable {
         hairlineCenter: SIMD3<Float>?,
         faceTexture: String? = nil,
         faceUVs: [Float]? = nil,
-        skinTone: [Float]? = nil
+        skinTone: [Float]? = nil,
+        opticalMetrics: [String: Float] = [:]
     ) {
         self.vertices = vertices
         self.triangles = triangles
@@ -38,6 +42,7 @@ struct FaceScan: Identifiable {
         self.faceTexture = faceTexture
         self.faceUVs = faceUVs
         self.skinTone = skinTone
+        self.opticalMetrics = opticalMetrics
     }
 
     var supportsForeheadRescan: Bool {
@@ -69,7 +74,7 @@ struct FaceScan: Identifiable {
             hairlineCenter: center + offset,
             faceTexture: faceTexture,
             faceUVs: faceUVs,
-            skinTone: skinTone
+            skinTone: skinTone, opticalMetrics: opticalMetrics
         )
     }
 
@@ -78,6 +83,7 @@ struct FaceScan: Identifiable {
             "vertices": vertices, "triangles": triangles, "depthViews": depthViews,
             "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount
         ]
+        if !opticalMetrics.isEmpty { data["opticalMetrics"] = opticalMetrics }
         if let hairlineCenter {
             data["hairlineCenter"] = [hairlineCenter.x, hairlineCenter.y, hairlineCenter.z]
         }
@@ -94,6 +100,8 @@ struct FaceScan: Identifiable {
     }
 }
 
+private let scanTint = Color(red: 0.37, green: 0.78, blue: 1)
+
 struct FaceCaptureView: View {
     let onScan: (FaceScan) -> Void
 
@@ -108,10 +116,38 @@ struct FaceCaptureView: View {
         _capture = StateObject(wrappedValue: FaceCapture(reference: reference))
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var permissionDenied = false
+    @State private var unavailable = false
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
+            VStack(spacing: 0) {
                 if cameraAllowed {
+                    VStack(spacing: 10) {
+                        if !capture.foreheadOnly {
+                            HStack(spacing: 5) {
+                                ForEach(0..<ScanPose.allCases.count, id: \.self) { index in
+                                    Capsule().fill(index < capture.completed ? scanTint : .white.opacity(0.22))
+                                        .frame(height: 4)
+                                }
+                            }
+                            .frame(width: 146)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: capture.completed)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("扫描进度")
+                            .accessibilityValue("已完成 \(capture.completed) 个角度，共 5 个")
+                        }
+                        Text(capture.heading)
+                            .font(.title3.bold())
+                            .multilineTextAlignment(.center)
+                            .contentTransition(.opacity)
+                            .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: capture.heading)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("拨开刘海，让头发和额头的交界完整露出。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal).padding(.vertical, 12)
                     ZStack {
                         FaceCameraPreview(capture: capture)
                         FaceGuideOverlay(
@@ -122,59 +158,75 @@ struct FaceCaptureView: View {
                             holdProgress: capture.holdProgress,
                             isComplete: capture.result != nil
                         )
+                        .transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                    .padding(.horizontal, 10)
+                    VStack(spacing: 10) {
+                        if capture.result == nil {
+                            Text(capture.instruction).font(.headline)
+                                .accessibilityIdentifier("scan-status")
+                            Text(capture.angleFeedback)
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        } else {
+                            Button {
+                                if let scan = capture.result { submitScan(scan) }
+                            } label: {
+                                Label(confirmButtonTitle, systemImage: "checkmark")
+                                    .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
+                            }
+                            .primaryAction()
+                            .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 96)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.32), value: capture.result != nil)
+                } else if unavailable || permissionDenied {
+                    ContentUnavailableView {
+                        Label(permissionDenied ? "需要相机权限" : "无法使用面部扫描",
+                              systemImage: permissionDenied ? "camera" : "faceid")
+                    } description: {
+                        Text(capture.instruction).accessibilityIdentifier("scan-status")
+                    } actions: {
+                        if permissionDenied {
+                            Button("打开设置") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            .primaryAction()
+                        }
+                    }
                 } else {
-                    Spacer()
-                    Image(systemName: "camera.viewfinder")
-                        .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
-                    Spacer()
+                    ProgressView("正在准备相机…").frame(maxHeight: .infinity)
                 }
-
-                if cameraAllowed {
-                    if !capture.foreheadOnly {
-                        ProgressView(value: Double(capture.completed), total: Double(ScanPose.allCases.count))
-                            .tint(.teal)
-                            .accessibilityLabel("扫描进度")
-                    }
-                    Text("拨开刘海，让头发和额头的交界完整露出。")
-                        .font(.footnote)
-                    Text(capture.heading).font(.title3.bold())
-                    Text(capture.angleFeedback)
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                Text(capture.instruction)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("scan-status")
-                Button(confirmButtonTitle) {
-                    if let scan = capture.result {
-                        submitScan(scan)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.teal)
-                .disabled(capture.result == nil)
             }
             .multilineTextAlignment(.center)
-            .padding()
-            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-            .navigationTitle(capture.foreheadOnly ? "补扫额头" : "TrueDepth 多角度扫脸")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.ignoresSafeArea())
+            .navigationTitle(capture.foreheadOnly ? "补扫额头" : "面部扫描")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") {
+                    Button {
                         hasSubmitted = true
                         autoConfirmTask?.cancel()
                         autoConfirmTask = nil
                         capture.setAutoConfirmCountdown(nil)
                         dismiss()
-                    }
+                    } label: { Label("取消扫描", systemImage: "xmark") }
                 }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if permissionDenied && AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
+                permissionDenied = false
+                cameraAllowed = true
             }
         }
         .onChange(of: capture.result?.id) { _, newID in
@@ -201,11 +253,13 @@ struct FaceCaptureView: View {
                       $0.captureDeviceType == .builtInTrueDepthCamera
                   })
             else {
-                capture.setStatus("这台设备没有可用的前置 TrueDepth。可以返回导入 PLY。")
+                unavailable = true
+                capture.setStatus("这台设备未提供 TrueDepth。你仍可在「我的」中导入 PLY 文件。")
                 return
             }
             cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
             if !cameraAllowed {
+                permissionDenied = true
                 capture.setStatus("相机权限未开启。可在 iPhone 设置里给本 App 开启相机权限。")
             }
         }
@@ -247,7 +301,7 @@ private struct FaceGuideOverlay: View {
                 if foreheadOnly {
                     Circle()
                         .stroke(
-                            isComplete ? Color.teal : Color.white.opacity(0.45),
+                            isComplete ? scanTint : Color.white.opacity(0.45),
                             style: StrokeStyle(lineWidth: 5, lineCap: .round)
                         )
                         .frame(width: diameter, height: diameter)
@@ -257,7 +311,7 @@ private struct FaceGuideOverlay: View {
                     let frontDone = poseCompletedFlags[.front] == true
                     Circle()
                         .stroke(
-                            frontDone ? Color.teal.opacity(0.9) : Color.white.opacity(0.32),
+                            frontDone ? scanTint.opacity(0.9) : Color.white.opacity(0.32),
                             style: StrokeStyle(lineWidth: frontDone ? 3.5 : 2.5, lineCap: .round)
                         )
                         .frame(width: innerDiameter, height: innerDiameter)
@@ -266,7 +320,7 @@ private struct FaceGuideOverlay: View {
                     if currentPoseTarget == .front, clampedProgress > 0, !frontDone {
                         Circle()
                             .trim(from: 0, to: clampedProgress)
-                            .stroke(Color.teal, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                            .stroke(scanTint, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .frame(width: innerDiameter, height: innerDiameter)
                             .animation(.linear(duration: 0.08), value: clampedProgress)
@@ -282,7 +336,7 @@ private struct FaceGuideOverlay: View {
                         ArcSegment(startAngle: segment.start, endAngle: segment.end)
                             .stroke(
                                 done
-                                    ? Color.teal
+                                    ? scanTint
                                     : (isActive || isCandidate ? Color.white.opacity(0.75) : Color.white.opacity(0.28)),
                                 style: StrokeStyle(lineWidth: done ? 6 : 5, lineCap: .round)
                             )
@@ -295,7 +349,7 @@ private struct FaceGuideOverlay: View {
                                 startAngle: segment.start,
                                 endAngle: .degrees(segment.start.degrees + span * clampedProgress)
                             )
-                            .stroke(Color.teal, style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
+                            .stroke(scanTint, style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
                             .frame(width: diameter, height: diameter)
                             .animation(.linear(duration: 0.08), value: clampedProgress)
                         }
@@ -310,7 +364,7 @@ private struct FaceGuideOverlay: View {
                 if isComplete {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 54, weight: .semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(scanTint)
                         .background(Circle().fill(Color.black.opacity(0.35)).padding(4))
                         .transition(.scale.combined(with: .opacity))
                 }
@@ -351,7 +405,7 @@ private struct FaceGuideOverlay: View {
             .font(.system(size: 16, weight: .bold))
             .foregroundStyle(.white)
             .padding(8)
-            .background(Circle().fill(Color.teal.opacity(0.85)))
+            .background(Circle().fill(scanTint.opacity(0.85)))
             .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
     }
 
@@ -480,6 +534,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var poseDepth: (frame: ARFrame, face: ARFaceAnchor)?
     private var triangles: [Int] = []
     private var depthViews = 0
+    private var eyeSamples: [SIMD2<Float>] = []
+    private var opticalMetrics: [String: Float] = [:]
     private var frameSum: [SIMD3<Float>] = []
     private var frameCount = 0
     private var firstSample: TimeInterval?
@@ -671,6 +727,15 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             resetCollection()
             return
         }
+        if pose == .front {
+            let left = face.leftEyeTransform.columns.3
+            let right = face.rightEyeTransform.columns.3
+            let span = abs(left.x - right.x) * 1000
+            let level = (left.y + right.y) * 500
+            if (40...85).contains(span), level.isFinite, abs(level) < 80 {
+                eyeSamples.append(SIMD2(span, level))
+            }
+        }
         lastSample = frame.timestamp
         if let firstSample {
             for i in vertices.indices { frameSum[i] += vertices[i] }
@@ -702,6 +767,16 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         }
         if pose == .front {
             triangles = face.geometry.triangleIndices.map(Int.init)
+            if eyeSamples.count >= 3 {
+                let spans = eyeSamples.map { $0.x }.sorted()
+                let levels = eyeSamples.map { $0.y }.sorted()
+                let mid = spans.count / 2
+                if spans[spans.count - 1] - spans[0] <= 2, levels[levels.count - 1] - levels[0] <= 3 {
+                    opticalMetrics["eyeSpan"] = spans[mid]
+                    opticalMetrics["eyeLevel"] = levels[mid]
+                }
+            }
+            measureEyeRegion(frame: frame, face: face)
             frontAngle = angle
             frontDistance = distance
         }
@@ -746,8 +821,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                 self.angleFeedback = ""
                 self.instruction = finalMessage
                 self.result = scan
-                let generator = UINotificationFeedbackGenerator()
-                generator.notificationOccurred(.success)
+                HapticEngine.trigger("success")
             }
         } else {
             let nextTarget = idlePoseTarget
@@ -762,8 +836,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                 self.currentPoseTarget = nextTarget
                 self.holdProgress = 0
                 self.instruction = nextMessage
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
+                HapticEngine.trigger("medium")
             }
         }
     }
@@ -796,8 +869,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                     guard let self else { return }
                     self.instruction = doneMessage
                     self.result = combined
-                    let generator = UINotificationFeedbackGenerator()
-                    generator.notificationOccurred(.success)
+                    HapticEngine.trigger("success")
                 }
             } else {
                 publishStatus("请回到接近第一次扫描的位置，放松面部后保持片刻。")
@@ -884,8 +956,46 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             hairlineCenter: forehead.center,
             faceTexture: frontFaceTexture,
             faceUVs: frontFaceUVs,
-            skinTone: frontSkinTone
+            skinTone: frontSkinTone, opticalMetrics: opticalMetrics
         )
+    }
+
+    // Keep only dimensionless ratios from the accepted front frame.
+    private func measureEyeRegion(frame: ARFrame, face: ARFaceAnchor) {
+        let mesh = face.geometry.vertices
+        guard mesh.count == 1220 else { return }
+        let projection = CameraProjection(frame: frame, face: face)
+        guard let top = projection.project(mesh[36])?.pixel,
+              let bottom = projection.project(mesh[1049])?.pixel else { return }
+        let down = bottom - top
+        let orientation: CGImagePropertyOrientation
+        if abs(down.x) > abs(down.y) {
+            orientation = down.x > 0 ? .right : .left
+        } else {
+            orientation = down.y > 0 ? .up : .down
+        }
+        let request = VNDetectFaceLandmarksRequest()
+        let handler = VNImageRequestHandler(cvPixelBuffer: frame.capturedImage, orientation: orientation, options: [:])
+        guard (try? handler.perform([request])) != nil,
+              let faces = request.results, faces.count == 1,
+              let landmarks = faces.first?.landmarks,
+              let left = landmarks.leftEye, let right = landmarks.rightEye,
+              let browL = landmarks.leftEyebrow, let browR = landmarks.rightEyebrow,
+              let chin = landmarks.faceContour?.normalizedPoints.map({ $0.y }).min()
+        else { return }
+        func meanY(_ region: VNFaceLandmarkRegion2D) -> CGFloat {
+            region.normalizedPoints.reduce(CGFloat.zero) { $0 + $1.y } / CGFloat(max(1, region.pointCount))
+        }
+        let eye = (meanY(left) + meanY(right)) / 2
+        let brow = (meanY(browL) + meanY(browR)) / 2
+        let height = brow - chin
+        guard height > 0.2 else { return }
+        let gap = Float((brow - eye) / height)
+        if (0.03...0.25).contains(gap) { opticalMetrics["browGap"] = gap }
+        if let base = landmarks.nose?.normalizedPoints.map({ $0.y }).min() {
+            let middle = Float((brow - base) / height)
+            if (0.25...0.7).contains(middle) { opticalMetrics["middle"] = middle }
+        }
     }
 
     private func captureFaceTexture(mesh: [SIMD3<Float>], face: ARFaceAnchor, frame: ARFrame) {
@@ -1009,6 +1119,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         lastSample = nil
         frameCount = 0
         frameSum.removeAll(keepingCapacity: true)
+        eyeSamples.removeAll(keepingCapacity: true)
         publishPoseGuide(target: idlePoseTarget, progress: 0)
     }
 
@@ -1017,6 +1128,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         meshes.removeAll()
         poses.removeAll()
         forehead.reset()
+        opticalMetrics.removeAll()
         frontAngle = .zero
         frontDistance = nil
         frontFaceTexture = nil

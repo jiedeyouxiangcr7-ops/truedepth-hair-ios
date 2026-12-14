@@ -813,38 +813,24 @@ const Hair3D = (() => {
   // 5. Completed Head Bust + TrueDepth Scan Fusion + Neck Geometry Probe
   // ---------------------------------------------------------------------------
   function measureNeckCrossSection(basePos, vCount, frame) {
-    const yLo = frame.neckBaseY + 0.010;
-    const yHi = frame.neckBaseY + 0.038;
-    let sumZ = 0, cnt = 0;
-    const pts = [];
-    for (let v = 0; v < vCount; v++) {
-      const o = v * 3;
-      const x = basePos[o], y = basePos[o + 1], z = basePos[o + 2];
-      if (y >= yLo && y <= yHi) {
-        sumZ += z;
-        cnt++;
-        pts.push(x, z);
-      }
+    // Sample the actual cut edge, not the chin above it. The rear of the
+    // canonical nape is substantially farther from the origin than the throat.
+    let floor = Infinity;
+    for (let i = 0; i < vCount; i++) floor = Math.min(floor, basePos[i * 3 + 1]);
+    let width = 0, back = Infinity, front = -Infinity;
+    for (let i = 0; i < vCount; i++) {
+      const at = i * 3;
+      if (basePos[at + 1] > floor + 0.006) continue;
+      width = Math.max(width, Math.abs(basePos[at]));
+      back = Math.min(back, basePos[at + 2]);
+      front = Math.max(front, basePos[at + 2]);
     }
-    if (cnt < 12) {
-      return {
-        centerZ: -0.44 * frame.cheekHalfW,
-        rx: 0.48 * frame.cheekHalfW,
-        rz: 0.50 * frame.cheekHalfW,
-        baseY: frame.neckBaseY,
-      };
-    }
-    const centerZ = sumZ / cnt;
-    let maxRx = 0, maxRz = 0;
-    for (let i = 0; i < pts.length; i += 2) {
-      maxRx = Math.max(maxRx, Math.abs(pts[i]));
-      maxRz = Math.max(maxRz, Math.abs(pts[i + 1] - centerZ));
-    }
+    const unit = frame.cheekHalfW;
     return {
-      centerZ,
-      rx: clamp(maxRx, 0.42 * frame.cheekHalfW, 0.70 * frame.cheekHalfW),
-      rz: clamp(maxRz, 0.42 * frame.cheekHalfW, 0.72 * frame.cheekHalfW),
-      baseY: frame.neckBaseY,
+      centerZ: (front + back) * 0.5,
+      rx: clamp(width + 0.006, 0.42 * unit, 0.80 * unit),
+      rz: clamp((front - back) * 0.5 + 0.007, 0.42 * unit, 1.10 * unit),
+      baseY: floor - 0.016,
     };
   }
 
@@ -1938,10 +1924,33 @@ const Hair3D = (() => {
     style = null,
     showHair = true,
     faceUVs = null,
+    studioPortrait = false,
   } = {}) {
     const frame = buildHeadFrame(points, frontDimensions, depthFeatures);
     const head = buildCompletedHead(faceBuffer, frame, points, { faceUVs });
-    return buildHairstyleMesh(frame, style, { head, showHair });
+    const scene = buildHairstyleMesh(frame, style, {head, showHair});
+    if (!studioPortrait || !head.neckInfo) return scene;
+
+    // Draw the existing mock-neck in the fitting room only. Keep scene.parts
+    // untouched: the face mesh, occlusion head and USDZ stay independent of it.
+    const knit = buildMockNeckCollar(frame, head.neckInfo);
+    const offset = scene.positions.length / 3;
+    for (const key of ["positions", "normals", "tangents", "attribs", "uvs"]) {
+      const combined = new Float32Array(scene[key].length + knit[key].length);
+      combined.set(scene[key]);
+      combined.set(knit[key], scene[key].length);
+      scene[key] = combined;
+    }
+    const indices = new Uint32Array(scene.indices.length + knit.indices.length);
+    indices.set(scene.indices);
+    for (let i = 0; i < knit.indices.length; i++) {
+      indices[scene.indices.length + i] = knit.indices[i] + offset;
+    }
+    scene.indices = indices;
+    scene.stats = {...scene.stats, vertices: scene.positions.length / 3,
+      faces: indices.length / 3, collarFaces: knit.fCount};
+    scene.fixedCenter[1] -= 0.012;
+    return scene;
   }
 
   return {

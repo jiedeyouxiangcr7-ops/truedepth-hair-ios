@@ -2,21 +2,34 @@ import SwiftUI
 import UIKit
 import WebKit
 
-private let offlineBackground = UIColor(red: 244/255, green: 242/255, blue: 238/255, alpha: 1)
+private let offlineBackground = UIColor.systemGroupedBackground
 
 @main
 struct TrueDepthHairApp: App {
     var body: some Scene {
-        WindowGroup {
-            OfflineAppView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(uiColor: offlineBackground).ignoresSafeArea())
-                .preferredColorScheme(.light)
-        }
+        WindowGroup { HairXShell() }
     }
 }
 
 struct OfflineAppView: View {
+    let route: WorkspaceRoute
+    let onScan: (FaceScan) -> Void
+    @EnvironmentObject private var catalog: HairCatalog
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var title = ""
+    @State private var canGoBack = false
+    @State private var backStep = 0
+    @State private var ready = false
+    @State private var failed = false
+    @State private var reload = UUID()
+
+    init(route: WorkspaceRoute, initialScan: FaceScan?, onScan: @escaping (FaceScan) -> Void) {
+        self.route = route
+        self.onScan = onScan
+        _latestScan = State(initialValue: initialScan)
+    }
+
     @State private var export: ExportFile?
     @State private var exportError = false
     @State private var captureRequest: CaptureRequest?
@@ -25,20 +38,66 @@ struct OfflineAppView: View {
     @State private var scanError = false
 
     var body: some View {
-        if let page = Bundle.main.url(forResource: "Offline", withExtension: "html") {
-            OfflineWebView(
-                page: page,
-                scan: latestScan,
-                onExport: exportReport,
-                onExportImage: exportImage,
-                onRenderPoster: handleRenderPoster,
-                onStartARTryOn: handleStartARTryOn,
-                onExportUSDZ: handleExportUSDZ,
-                onCapture: startCapture,
-                onScanError: { scanError = true }
-            )
+        NavigationStack {
+            if let page = Bundle.main.url(forResource: "Offline", withExtension: "html") {
+                ZStack {
+                    Color(uiColor: offlineBackground).ignoresSafeArea()
+                    OfflineWebView(
+                        page: page, route: route.id, backStep: backStep, scan: latestScan, catalog: catalog,
+                        onExport: exportReport,
+                        onExportImage: exportImage,
+                        onRenderPoster: handleRenderPoster,
+                        onStartARTryOn: handleStartARTryOn,
+                        onExportUSDZ: handleExportUSDZ,
+                        onCapture: startCapture,
+                        onScreen: { newTitle, back in
+                            title = newTitle
+                            canGoBack = back
+                            ready = true
+                        },
+                        onDismiss: { dismiss() },
+                        onLoadError: { failed = true },
+                        onScanError: { scanError = true }
+                    )
+                    .id(reload)
+                    .opacity(ready && !failed ? 1 : 0)
+                    .accessibilityHidden(!ready || failed)
+                    if failed {
+                        ContentUnavailableView {
+                            Label("未能打开内容", systemImage: "arrow.clockwise.circle")
+                        } actions: {
+                            Button("重新载入") {
+                                ready = false
+                                failed = false
+                                backStep = 0
+                                reload = UUID()
+                            }
+                        }
+                    } else if !ready {
+                        ProgressView("正在载入…")
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: ready)
+                .navigationTitle(title)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if canGoBack {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { backStep += 1 } label: {
+                                Label("返回", systemImage: "chevron.left")
+                            }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
+                    }
+                }
                 .fullScreenCover(item: $captureRequest) { request in
-                    FaceCaptureView(reference: request.reference) { latestScan = $0 }
+                    FaceCaptureView(reference: request.reference) { value in
+                        latestScan = value
+                        onScan(value)
+                    }
                 }
                 .fullScreenCover(item: $arRequest) { request in
                     ARHairTryOnView(request: request)
@@ -51,12 +110,14 @@ struct OfflineAppView: View {
                     Button("好", role: .cancel) {}
                 }
                 .alert("无法载入这次扫描", isPresented: $scanError) {
-                    Button("好", role: .cancel) {}
+                    Button("好", role: .cancel) { if !ready { dismiss() } }
                 } message: {
-                    Text("请重新扫脸，或导入现有的 PLY。")
+                    Text("请重新扫脸，或在「我的」中导入已有的 PLY。")
                 }
-        } else {
-            ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
+            } else {
+                ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
+                    .toolbar { Button("关闭") { dismiss() } }
+            }
         }
     }
 
@@ -153,7 +214,7 @@ private struct ExportFile: Identifiable {
     var id: URL { url }
 }
 
-private struct HistoryStore {
+struct HistoryStore {
     static let maxBytes = 8 * 1024 * 1024
 
     private static var fileURL: URL? {
@@ -195,7 +256,7 @@ private struct HistoryStore {
     }
 }
 
-private struct AccountStore {
+struct AccountStore {
     static let maxBytes = 64 * 1024
 
     private static var fileURL: URL? {
@@ -242,9 +303,10 @@ private struct AccountStore {
     }
 }
 
-private enum HapticEngine {
+enum HapticEngine {
     @MainActor
     static func trigger(_ style: String) {
+        guard !UserDefaults.standard.bool(forKey: "hairx.disableFeedback") else { return }
         switch style {
         case "light":
             let gen = UIImpactFeedbackGenerator(style: .light)
@@ -286,15 +348,91 @@ private struct ShareReport: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
+// Only choices and a viewport-relative source rectangle cross this bridge.
+// Anchoring a standard action sheet lets iOS provide its own glass and motion.
+@MainActor
+private final class HairPreferencePresenter: NSObject, WKScriptMessageHandlerWithReply,
+                                             UIPopoverPresentationControllerDelegate {
+    private var pending: (@MainActor @Sendable (Any?, String?) -> Void)?
+
+    private func finish(_ index: Int) {
+        let reply = pending
+        pending = nil
+        reply?(index, nil)
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        finish(-1)
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
+        guard pending == nil, message.frameInfo.isMainFrame,
+              let webView = message.webView, webView.window != nil, webView.url?.isFileURL == true,
+              let data = message.body as? [String: Any],
+              let title = data["title"] as? String, title.count <= 16,
+              let labels = data["labels"] as? [String], (2...8).contains(labels.count),
+              labels.allSatisfy({ !$0.isEmpty && $0.count <= 24 }),
+              let selected = data["selected"] as? Int, labels.indices.contains(selected),
+              let rect = data["anchor"] as? [Double], rect.count == 4, rect.allSatisfy({ $0.isFinite })
+        else {
+            replyHandler(nil, "Unavailable preference menu")
+            return
+        }
+        var responder: UIResponder? = webView
+        while let current = responder, !(current is UIViewController) { responder = current.next }
+        guard let presenter = responder as? UIViewController, presenter.presentedViewController == nil,
+              !presenter.isBeingDismissed else {
+            replyHandler(nil, "Unavailable presenter")
+            return
+        }
+        let bounds = webView.bounds
+        let source = CGRect(x: bounds.minX + CGFloat(rect[0]) * bounds.width,
+                            y: bounds.minY + CGFloat(rect[1]) * bounds.height,
+                            width: CGFloat(rect[2]) * bounds.width,
+                            height: CGFloat(rect[3]) * bounds.height).intersection(bounds)
+        guard !source.isEmpty else {
+            replyHandler(-1, nil)
+            return
+        }
+        let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+        for (index, label) in labels.enumerated() {
+            let text = index == selected ? "✓  " + label : label
+            sheet.addAction(UIAlertAction(title: text, style: .default) { [weak self] _ in
+                self?.finish(index)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "取消", style: .cancel) { [weak self] _ in
+            self?.finish(-1)
+        })
+        let popover = sheet.popoverPresentationController
+        popover?.sourceView = webView
+        popover?.sourceRect = source
+        popover?.delegate = self
+        sheet.presentationController?.delegate = self
+        pending = replyHandler
+        presenter.present(sheet, animated: true)
+    }
+}
+
 struct OfflineWebView: UIViewRepresentable {
     let page: URL
+    let route: String
+    let backStep: Int
     let scan: FaceScan?
+    let catalog: HairCatalog
     let onExport: (String) -> Void
     let onExportImage: (String) -> Void
     let onRenderPoster: (String, WKWebView?) -> Void
     let onStartARTryOn: (String) -> Void
     let onExportUSDZ: (String) -> Void
     let onCapture: (Bool) -> Void
+    let onScreen: (String, Bool) -> Void
+    let onDismiss: () -> Void
+    let onLoadError: () -> Void
     let onScanError: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -305,6 +443,9 @@ struct OfflineWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.add(context.coordinator, name: "documentActions")
+        configuration.userContentController.addScriptMessageHandler(
+            HairPreferencePresenter(), contentWorld: .page, name: "hairPreference"
+        )
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.isOpaque = false
@@ -318,10 +459,12 @@ struct OfflineWebView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.deliverScan(to: view)
+        context.coordinator.goBackIfRequested(in: view)
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "documentActions")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "hairPreference", contentWorld: .page)
         view.navigationDelegate = nil
     }
 
@@ -329,6 +472,13 @@ struct OfflineWebView: UIViewRepresentable {
         var parent: OfflineWebView
         private var pageLoaded = false
         private var deliveredScan: UUID?
+        private var handledBackStep = 0
+
+        func goBackIfRequested(in webView: WKWebView) {
+            guard pageLoaded, handledBackStep != parent.backStep else { return }
+            handledBackStep = parent.backStep
+            webView.evaluateJavaScript("globalThis.hairWorkspaceBack?.()")
+        }
 
         init(parent: OfflineWebView) { self.parent = parent }
 
@@ -338,10 +488,50 @@ struct OfflineWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            pageLoaded = true
-            deliverScan(to: webView)
-            deliverHistory(to: webView)
-            deliverAccount(to: webView)
+            var input: [String: Any] = [
+                "route": parent.route,
+                "historyJSON": HistoryStore.load() ?? "[]",
+                "accountJSON": AccountStore.load() ?? "null",
+                "favoriteIDs": parent.catalog.favorites.sorted(),
+                "fittingScan": NSNull()
+            ]
+            if parent.route == "optics", parent.scan != nil {
+                // The current scan arrives through deliverScan after the page loads.
+                input["historyJSON"] = "[]"
+            }
+            if parent.route.hasPrefix("style/"), let scan = parent.scan {
+                // A fitting needs geometry only. Opening a style never saves a report.
+                input["fittingScan"] = scan.payload.filter { key, _ in
+                    ["vertices", "triangles", "baseVertexCount", "baseTriangleCount", "hairlineCenter"].contains(key)
+                }
+                deliveredScan = scan.id
+            }
+            webView.callAsyncJavaScript(
+                "return globalThis.openHairWorkspace(route, historyJSON, accountJSON, fittingScan, favoriteIDs)",
+                arguments: input,
+                in: nil, in: .page
+            ) { [weak self, weak webView] result in
+                guard let self, let webView else { return }
+                guard case .success(let value) = result, value as? Bool == true else {
+                    self.parent.onLoadError()
+                    return
+                }
+                self.pageLoaded = true
+                self.deliverScan(to: webView)
+            }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            parent.onLoadError()
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            parent.onLoadError()
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            parent.onLoadError()
         }
 
         func deliverHistory(to webView: WKWebView) {
@@ -397,6 +587,31 @@ struct OfflineWebView: UIViewRepresentable {
                   message.name == "documentActions",
                   let value = message.body as? [String: String]
             else { return }
+            if value["action"] == "workspace" {
+                parent.onScreen(value["title"] ?? "", value["back"] == "yes")
+                return
+            }
+            if value["action"] == "closeWorkspace" {
+                parent.onDismiss()
+                return
+            }
+            if value["action"] == "favorite", let id = value["id"] {
+                parent.catalog.toggle(id)
+                message.webView?.callAsyncJavaScript(
+                    "globalThis.receiveHairFavorites?.(favoriteIDs)",
+                    arguments: ["favoriteIDs": parent.catalog.favorites.sorted()],
+                    in: nil, in: .page
+                ) { _ in }
+                return
+            }
+            if value["action"] == "portrait", let id = value["id"],
+               let image = HairPortrait.image(for: id), let bytes = image.jpegData(compressionQuality: 0.84) {
+                message.webView?.callAsyncJavaScript(
+                    "globalThis.showHairPortrait?.(id, data)", arguments: ["id": id, "data": bytes.base64EncodedString()],
+                    in: nil, in: .page
+                ) { _ in }
+                return
+            }
             if value["action"] == "scan" || value["action"] == "forehead" {
                 parent.onCapture(value["action"] == "forehead")
                 return

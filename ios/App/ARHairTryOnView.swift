@@ -50,165 +50,145 @@ struct ARHairTryOnView: View {
         _selectedColor = State(initialValue: request.hairColor.isEmpty ? "black" : request.hairColor)
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var snapshotError = false
+
     var body: some View {
-        ZStack {
-            if ARFaceTrackingConfiguration.isSupported {
-                ARFaceTryOnContainer(
-                    request: request,
-                    selectedIndex: selectedIndex,
-                    hairColor: selectedColor,
-                    yOffsetMeters: yOffsetMm * 0.001,
-                    onBindSnapshot: { fn in snapshotAction = fn }
-                )
-                .ignoresSafeArea()
-            } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "camera.metering.unknown")
-                        .font(.system(size: 42, weight: .light))
-                        .foregroundStyle(.secondary)
-                    Text("当前设备不支持前置 TrueDepth AR 试戴")
-                        .font(.headline)
-                    Text("请在支持面容 ID 的 iPhone 上使用实时 AR 试戴功能。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if ARFaceTrackingConfiguration.isSupported {
+                    ARFaceTryOnContainer(
+                        request: request,
+                        selectedIndex: selectedIndex,
+                        hairColor: selectedColor,
+                        yOffsetMeters: yOffsetMm * 0.001,
+                        onBindSnapshot: { fn in snapshotAction = fn }
+                    )
+                    .ignoresSafeArea()
+                    VStack {
+                        Spacer()
+                        adjustments
+                    }
+                } else {
+                    ContentUnavailableView("此设备不支持实时试戴", systemImage: "camera.viewfinder",
+                                           description: Text("请在支持 TrueDepth 的 iPhone 上使用。"))
                 }
-                .padding(24)
             }
-
-            VStack {
-                HStack {
-                    Button {
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .semibold))
-                            Text("返回")
-                                .font(.system(size: 15, weight: .semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .environment(\.colorScheme, .dark)
-                    }
-
-                    Spacer()
-
-                    Text("Hair X · AR 实时试戴")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .environment(\.colorScheme, .dark)
-
-                    Spacer()
-
-                    Button {
-                        guard !snapshotBusy else { return }
-                        snapshotBusy = true
-                        snapshotAction? { image in
-                            snapshotBusy = false
-                            guard let image,
-                                  let jpg = image.jpegData(compressionQuality: 0.92)
-                            else { return }
-                            let dir = FileManager.default.temporaryDirectory
-                                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                            let url = dir.appendingPathComponent("HairX-AR-实时试戴.jpg")
-                            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                            if (try? jpg.write(to: url, options: .atomic)) != nil {
-                                shareFile = ARSnapshotItem(url: url)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: snapshotBusy ? "hourglass" : "camera.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .environment(\.colorScheme, .dark)
-                    }
-                    .disabled(snapshotBusy || !ARFaceTrackingConfiguration.isSupported)
+            .navigationTitle("实时试戴")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-
-                Spacer()
-
-                VStack(spacing: 12) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Array(request.styles.enumerated()), id: \.element.id) { idx, style in
-                                Button {
-                                    selectedIndex = idx
-                                } label: {
-                                    Text("\(idx + 1). \(style.name)")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(selectedIndex == idx ? Color(red: 20/255, green: 21/255, blue: 23/255) : .white)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 9)
-                                        .background(
-                                            selectedIndex == idx
-                                                ? AnyShapeStyle(Color.white)
-                                                : AnyShapeStyle(Color.white.opacity(0.14)),
-                                            in: Capsule()
-                                        )
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 2)
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: snapshot) {
+                        Label("拍照并分享", systemImage: snapshotBusy ? "hourglass" : "camera.fill")
                     }
-
-                    HStack(spacing: 12) {
-                        HStack(spacing: 10) {
-                            ForEach(colorChoices, id: \.key) { item in
-                                Button {
-                                    selectedColor = item.key
-                                } label: {
-                                    Circle()
-                                        .fill(item.color)
-                                        .frame(width: 26, height: 26)
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(
-                                                    selectedColor == item.key ? Color.white : Color.white.opacity(0.32),
-                                                    lineWidth: selectedColor == item.key ? 2.5 : 1.0
-                                                )
-                                        )
-                                }
-                                .accessibilityLabel(item.label)
-                            }
-                        }
-
-                        Divider()
-                            .frame(height: 18)
-                            .overlay(Color.white.opacity(0.24))
-
-                        HStack(spacing: 8) {
-                            Text("上下微调")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.84))
-                            Slider(value: $yOffsetMm, in: -18...18, step: 1)
-                                .tint(.white)
-                            Text("\(Int(yOffsetMm))mm")
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.88))
-                                .frame(width: 42, alignment: .trailing)
-                        }
-                    }
+                    .disabled(snapshotBusy || snapshotAction == nil)
                 }
-                .padding(14)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .environment(\.colorScheme, .dark)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
             }
+        }
+        .preferredColorScheme(.dark)
+        .alert("未能拍摄照片", isPresented: $snapshotError) {
+            Button("好", role: .cancel) {}
         }
         .sheet(item: $shareFile) { item in
             ARShareSheet(url: item.url)
                 .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var adjustments: some View {
+        VStack(spacing: 12) {
+            if request.styles.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(request.styles.enumerated()), id: \.element.id) { idx, style in
+                            Button {
+                                selectedIndex = idx
+                                HapticEngine.trigger("selection")
+                            } label: {
+                                Text(style.name).font(.subheadline.weight(.medium))
+                                    .foregroundStyle(selectedIndex == idx ? Color.black : .white)
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
+                                    .background(selectedIndex == idx ? Color.white : .clear, in: Capsule())
+                            }
+                            .accessibilityAddTraits(selectedIndex == idx ? .isSelected : [])
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: selectedIndex)
+                }
+            } else if let only = request.styles.first {
+                Text(only.name).font(.headline)
+            }
+            HStack {
+                HStack(spacing: 0) {
+                    ForEach(colorChoices, id: \.key) { item in
+                        Button {
+                            selectedColor = item.key
+                            HapticEngine.trigger("selection")
+                        } label: {
+                            Circle().fill(item.color).frame(width: 28, height: 28)
+                                .overlay {
+                                    Circle().strokeBorder(
+                                        selectedColor == item.key ? Color.white : Color.white.opacity(0.34),
+                                        lineWidth: selectedColor == item.key ? 2 : 1
+                                    )
+                                }
+                                .scaleEffect(selectedColor == item.key ? 1.16 : 1)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(item.label)
+                        .accessibilityAddTraits(selectedColor == item.key ? .isSelected : [])
+                    }
+                }
+                .animation(reduceMotion ? nil : .spring(duration: 0.3), value: selectedColor)
+                Spacer()
+                Text(colorChoices.first(where: { $0.key == selectedColor })?.label ?? "")
+                    .font(.subheadline.weight(.medium)).contentTransition(.opacity)
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.up.and.down")
+                Slider(value: $yOffsetMm, in: -18...18, step: 1)
+                    .tint(.white).accessibilityLabel("发型高度")
+                    .accessibilityValue("\(Int(yOffsetMm)) 毫米")
+                Text("\(Int(yOffsetMm)) mm")
+                    .font(.caption.monospacedDigit()).frame(width: 54, alignment: .trailing)
+                    .contentTransition(.numericText())
+                Button {
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.26)) { yOffsetMm = 0 }
+                } label: {
+                    Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("重置高度")
+            }
+        }
+        .foregroundStyle(.white).tint(.white)
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .controlShelf()
+        .padding(.horizontal, 14).padding(.bottom, 12)
+    }
+
+    private func snapshot() {
+        guard !snapshotBusy, let snapshotAction else { return }
+        snapshotBusy = true
+        snapshotAction { image in
+            snapshotBusy = false
+            guard let jpg = image?.jpegData(compressionQuality: 0.92) else {
+                snapshotError = true
+                return
+            }
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let url = dir.appendingPathComponent("HairX-AR-实时试戴.jpg")
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try jpg.write(to: url, options: .atomic)
+                shareFile = ARSnapshotItem(url: url)
+            } catch {
+                snapshotError = true
+            }
         }
     }
 }

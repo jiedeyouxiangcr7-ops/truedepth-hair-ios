@@ -1,3 +1,150 @@
+// The same selects feed the tools, history and recommendation engine. Only the
+// results screen gets these larger controls. Never maintain a second choice list.
+function createHairPickers(panel, destination) {
+  const group = document.createElement("div");
+  group.className = "hair-pickers";
+  const menu = document.createElement("dialog");
+  menu.className = "hair-choice-menu";
+  menu.id = "hair-choice-menu";
+  const list = document.createElement("div");
+  list.setAttribute("role", "listbox");
+  menu.append(list);
+  document.body.append(menu);
+  let active = null;
+
+  function dismiss() {
+    if (!active) return;
+    const {button} = active;
+    active = null;
+    button.setAttribute("aria-expanded", "false");
+    if (menu.open) menu.close();
+  }
+
+  function choose(index) {
+    if (!active) return;
+    const {select} = active;
+    dismiss();
+    if (!Number.isInteger(index) || !select.options[index] || index === select.selectedIndex) return;
+    select.selectedIndex = index;
+    select.dispatchEvent(new Event("input", {bubbles: true}));
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+  }
+
+  function moveFocus(index) {
+    for (const row of list.children) row.tabIndex = -1;
+    const row = list.children[index];
+    row.tabIndex = 0;
+    row.focus({preventScroll: true});
+    if (menu.scrollHeight > menu.clientHeight) row.scrollIntoView({block: "nearest", behavior: "instant"});
+  }
+
+  menu.addEventListener("cancel", event => { event.preventDefault(); dismiss(); });
+  menu.addEventListener("click", event => {
+    if (event.target === menu) dismiss();
+  });
+  menu.addEventListener("keydown", event => {
+    menu.classList.add("by-keyboard");
+    const count = list.children.length;
+    const index = Array.from(list.children).indexOf(document.activeElement);
+    const next = {ArrowDown: (index + 1) % count, ArrowUp: (index + count - 1) % count,
+                  Home: 0, End: count - 1}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    moveFocus(next);
+  });
+  window.addEventListener("resize", () => { if (menu.open) dismiss(); });
+
+  function showWebMenu(title, labels, selected, anchor) {
+    menu.setAttribute("aria-label", title);
+    list.setAttribute("aria-label", title);
+    list.replaceChildren(...labels.map((label, index) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(selected === index));
+      option.tabIndex = selected === index ? 0 : -1;
+      option.textContent = label;
+      option.onclick = () => choose(index);
+      return option;
+    }));
+    // Keep the popup inside the visible group when possible. The last rows
+    // can open upwards without covering the blue report button.
+    menu.showModal();
+    const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
+    const bounds = group.getBoundingClientRect();
+    const first = Math.max(10, bounds.top + 4);
+    const last = Math.min(innerHeight - 10, bounds.bottom - 4) - menu.offsetHeight;
+    const center = anchor.top + anchor.height / 2;
+    const row = list.children[selected];
+    const aligned = center - row.offsetTop - row.offsetHeight / 2;
+    const top = first <= last ? clamp(aligned, first, last) : clamp(aligned, 10, innerHeight - menu.offsetHeight - 10);
+    const left = clamp(anchor.right - menu.offsetWidth + 5, 10, document.documentElement.clientWidth - menu.offsetWidth - 10);
+    menu.style.top = top + "px";
+    menu.style.left = left + "px";
+    menu.style.transformOrigin = (anchor.left + anchor.width / 2 - left) + "px " + (center - top) + "px";
+    // Some WebKit compositors skip backdrop blur in the top layer. Keep the
+    // text on underlying pills from showing through the translucent surface.
+    for (const chip of group.querySelectorAll(".hair-choice-chip")) {
+      const rect = chip.getBoundingClientRect();
+      const y = rect.top + rect.height / 2;
+      chip.classList.toggle("under-menu", y > top && y < top + menu.offsetHeight);
+    }
+    moveFocus(selected);
+  }
+
+  async function open(button, select, title, chip, keyboard) {
+    if (active) return;
+    const request = {button, select};
+    active = request;
+    button.setAttribute("aria-expanded", "true");
+    const rect = chip.getBoundingClientRect();
+    const labels = Array.from(select.options, option => option.text);
+    const selected = Math.max(0, select.selectedIndex);
+    const bridge = globalThis.webkit?.messageHandlers?.hairPreference;
+    if (bridge) {
+      try {
+        const reply = await bridge.postMessage({
+          title, labels, selected,
+          anchor: [rect.left / innerWidth, rect.top / innerHeight, rect.width / innerWidth, rect.height / innerHeight],
+        });
+        if (active !== request) return;
+        if (Number.isInteger(reply)) return choose(reply); // -1 means cancelled.
+      } catch { /* The local menu also works without an available presenter. */ }
+    }
+    if (active === request) {
+      menu.classList.toggle("by-keyboard", keyboard);
+      showWebMenu(title, labels, selected, rect);
+    }
+  }
+
+  const sync = Array.from(panel.querySelectorAll("select:not(#shape-override)"), select => {
+    const title = select.closest("label").firstChild.textContent.trim();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.preference = select.id;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", "false");
+    const chip = document.createElement("span");
+    chip.className = "hair-choice-chip";
+    button.append(title, chip);
+    group.append(button);
+    const update = () => {
+      chip.textContent = (select.selectedOptions[0] || select.options[0]).text;
+      button.setAttribute("aria-label", title + "，" + chip.textContent);
+    };
+    select.addEventListener("change", update);
+    button.onclick = event => open(button, select, title, chip, event.isTrusted && event.detail === 0);
+    button.onkeydown = event => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      open(button, select, title, chip, true);
+    };
+    return update;
+  });
+  destination.append(group);
+  return {dismiss, refresh: () => sync.forEach(update => update())};
+}
+
 function createHairFlow(startScan) {
   const body = document.body;
   const legacy = document.querySelector("main.container");
@@ -12,8 +159,7 @@ function createHairFlow(startScan) {
   const results = byId("hair-results");
   const resultButton = byId("hair-show-results");
   const retryButton = byId("hair-scan-again");
-  const preferencesPanel = legacy.querySelector(".preferences");
-  const originalPreferencesContainer = preferencesPanel.parentElement;
+  const pickers = createHairPickers(legacy.querySelector(".preferences"), byId("hair-preferences"));
   const report = byId("hair-report");
   const navHistoryBtn = byId("hair-nav-history");
   const navAuthBtn = byId("hair-nav-auth");
@@ -48,7 +194,6 @@ function createHairFlow(startScan) {
   let tryonViewer = null;
   let tryonDetach = null;
   let tryonObserver = null;
-  let welcomeAmbientCtrl = null;
   let currentFaceShapeName = "";
   let currentPosterDataUrl = null;
   let lastBuiltScene = null;
@@ -83,6 +228,192 @@ function createHairFlow(startScan) {
     el.classList.remove("hair-view-enter");
     void el.offsetWidth;
     el.classList.add("hair-view-enter");
+  }
+
+  // The SwiftUI host is the source of truth for the four tabs. Only an open
+  // measurement, archive, or fitting session owns this offline workspace.
+  let workspaceRoot = "";
+  let restoredEntry = null;
+  let catalogModel = "";
+  let historyScrollY = 0;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const workspaceTitles = {
+    optics: "镜框推荐", history: "测量记录", auth: "个人资料", tools: "测量工具",
+    studio: "3D 试戴", results: "测量结果", review: "面部模型",
+  };
+
+  let titleCollapsed = false;
+  window.addEventListener("scroll", () => {
+    const collapsed = window.scrollY > 48;
+    if (titleCollapsed === collapsed || !["results", "history", "auth"].includes(screen)) return;
+    titleCollapsed = collapsed;
+    syncWorkspace();
+  }, {passive: true});
+
+  function syncWorkspace() {
+    if (!workspaceRoot || !native) return;
+    const posterOpen = !byId("hair-poster-sheet").hidden;
+    const canReturn = posterOpen || (screen === "studio" && !catalogModel) ||
+      screen === "results" || (screen === "history" && workspaceRoot === "auth") ||
+      (screen === "review" && ["history", "tools"].includes(workspaceRoot));
+    const largeTitle = ["results", "history", "auth"].includes(screen);
+    const title = largeTitle && !titleCollapsed ? "" : workspaceTitles[screen] || "Hair X";
+    native.postMessage({action: "workspace", screen, title: posterOpen ? "定妆照" : title,
+                        back: canReturn ? "yes" : "no"});
+  }
+
+  function workspaceBack() {
+    if (byId("hair-choice-menu").open) { pickers.dismiss(); return; }
+    if (!byId("hair-poster-sheet").hidden) { closePosterSheet(); return; }
+    if (screen === "studio" && !catalogModel) return show("results", {restoreScroll: true});
+    if (screen === "results" && viewingHistory) {
+      viewingHistory = false;
+      restoredEntry = null;
+      show("history");
+      window.scrollTo(0, historyScrollY);
+      return;
+    }
+    if (screen === "results") return show("review");
+    if (screen === "history" && workspaceRoot === "auth") return show("auth");
+    if (screen === "review" && ["history", "tools"].includes(workspaceRoot)) return show(workspaceRoot);
+    native?.postMessage({action: "closeWorkspace"});
+  }
+
+  globalThis.hairWorkspaceBack = workspaceBack;
+
+  function storedContext(entry) {
+    let faceBuffer = null;
+    if (entry?.mesh && typeof Hair3D !== "undefined") {
+      try { faceBuffer = Hair3D.decodeMeshCompact(entry.mesh); } catch {}
+    }
+    return {
+      faceBuffer,
+      points: entry?.points || null,
+      frontDimensions: entry?.result?.frontDimensions || null,
+      depthFeatures: entry?.result?.depthFeatures || null,
+      faceTexture: entry?.faceTexture || null,
+      faceUVs: entry?.faceUVs || null,
+      skinTone: entry?.skinTone || null,
+    };
+  }
+
+  function currentFitting(scan) {
+    if (!scan || !Array.isArray(scan.hairlineCenter)) return null;
+    try {
+      const {buffer, points: landmarks, measureForehead} = offline.prepareFaceScan(scan);
+      if (!landmarks || !measureForehead) return null;
+      const sides = measureForehead(scan.hairlineCenter, landmarks);
+      if (!sides) return null;
+      const marked = {...landmarks, ...sides, forehead_top: scan.hairlineCenter};
+      const {frontDimensions, depthFeatures} = offline.analyze({mode: "mesh", unit: "m", points: marked});
+      return {faceBuffer: buffer, points: marked, frontDimensions, depthFeatures};
+    } catch {
+      return null;
+    }
+  }
+
+  // Only Swift persists favorites. This view reflects the catalog snapshot,
+  // even when a saved report was created before a style was favorited.
+  let favoriteIDs = new Set();
+  globalThis.receiveHairFavorites = ids => {
+    favoriteIDs = new Set(Array.isArray(ids) ? ids : []);
+    for (const button of document.querySelectorAll("[data-favorite-id]")) {
+      const saved = favoriteIDs.has(button.dataset.favoriteId);
+      if (saved && button.getAttribute("aria-pressed") === "false" &&
+          !reduceMotion.matches && button.getClientRects().length) {
+        button.querySelector("svg").animate([
+          {transform: "scale(.88)"}, {transform: "scale(1.22)"}, {transform: "scale(1)"}
+        ], {duration: 320, easing: "ease-out"});
+      }
+      button.setAttribute("aria-pressed", String(saved));
+    }
+  };
+
+  function favoriteButton(style) {
+    if (!native || !style?.id || !bundledStyles.some(cut => cut.id === style.id)) return null;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "hair-favorite";
+    button.dataset.favoriteId = style.id;
+    button.setAttribute("aria-label", "收藏" + style.name);
+    button.setAttribute("aria-pressed", String(favoriteIDs.has(style.id)));
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    const heart = document.createElementNS(icon.namespaceURI, "path");
+    heart.setAttribute("d", "M12 20.6C10.1 19 2 13.7 2 8.4a5.2 5.2 0 0 1 10-2 5.2 5.2 0 0 1 10 2c0 5.3-8.1 10.6-10 12.2Z");
+    icon.append(heart);
+    button.append(icon);
+    button.addEventListener("click", () => native.postMessage({action: "favorite", id: style.id}));
+    return button;
+  }
+
+  // Keep the original analysis and archives intact, including older reports.
+  function styleCopy(style) {
+    return (style?.reason || style?.description || "")
+      .replace("目录适配所选发质。目录适配所选发量。", "适合你选择的发质和发量。")
+      .replace("目录适配所选发质。", "适合你选择的发质。")
+      .replace("目录适配所选发量。", "适合你选择的发量。")
+      .replace("顶部蓬度与脸长比例较匹配。", "顶部蓬度适合你的脸长。")
+      .replace("下颌附近的发量分布与轮廓较匹配。", "两侧的发量能衬托下颌轮廓。")
+      .replace("三维下颌线条偏柔和，利落短侧边有助于增强立体感。", "你的下颌线柔和，剪短两侧会让轮廓更清晰。");
+  }
+
+  globalThis.openHairWorkspace = (route, historyJSON, accountJSON, fittingScan = null, savedIDs = []) => {
+    if (!native || typeof route !== "string") return false;
+    globalThis.receiveHairFavorites(savedIDs);
+    globalThis.receiveNativeHistory(historyJSON);
+    globalThis.receiveNativeAccount(accountJSON);
+    workspaceRoot = route;
+    body.classList.add("has-native-navigation");
+    if (route === "optics") {
+      show("optics");
+      const panel = document.createElement("section");
+      panel.className = "hair-container optics";
+      legacy.before(panel);
+      const saved = historyEntries.find(entry => Eyewear.usable(entry.result));
+      globalThis.receiveNativeScan = Eyewear.mount(panel, offline, native, saved);
+    } else if (route.startsWith("style/")) {
+      const cut = bundledStyles.find(style => style.id === route.slice(6));
+      if (!cut) return false;
+      const live = currentFitting(fittingScan);
+      const saved = fittingScan ? null : historyEntries.find(item => item.mesh);
+      activeTryonContext = live || storedContext(saved);
+      catalogModel = live ? "本次测量头模" : activeTryonContext.faceBuffer ? "最近保存的头模" : "标准头模";
+      currentFaceShapeName = catalogModel;
+      activeRecommendations = [cut];
+      byId("hair-studio-styles").hidden = true;
+      openTryonStudio(0);
+    } else if (["history", "auth", "tools"].includes(route)) {
+      show(route);
+    } else if (route !== "scan") return false;
+    return true;
+  };
+
+  // A requested image can only be resolved by a bundled catalog ID in Swift.
+  globalThis.showHairPortrait = (id, data) => {
+    for (const target of document.querySelectorAll("[data-portrait]")) {
+      if (target.dataset.portrait !== id) continue;
+      const photo = new Image();
+      photo.alt = "";
+      photo.onload = () => {
+        target.replaceChildren(photo);
+        target.classList.add("has-photo");
+      };
+      photo.src = "data:image/jpeg;base64," + data;
+    }
+  };
+
+  function appendPortrait(parent, style) {
+    const cover = document.createElement("div");
+    cover.className = "hair-look-cover";
+    if (typeof renderSketch === "function") cover.append(renderSketch(style.sketch || style.family));
+    parent.append(cover);
+    if (native && style.id) {
+      cover.dataset.portrait = style.id;
+      native.postMessage({action: "portrait", id: style.id});
+    }
   }
 
   function enrichStyle(style) {
@@ -154,6 +485,15 @@ function createHairFlow(startScan) {
     updateHistoryBadges();
   }
 
+  function localDate(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("zh-CN", {
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+    });
+  }
+
   function renderHistoryList() {
     updateHistoryBadges();
     const emptyEl = byId("hair-history-empty");
@@ -180,7 +520,7 @@ function createHairFlow(startScan) {
         meshTag.className = "hair-tag is-3d";
         badges.append(meshTag);
       }
-      const dateStr = entry.savedAt ? entry.savedAt.slice(0, 16).replace("T", " ") : "";
+      const dateStr = localDate(entry.savedAt);
       const dateEl = node("span", dateStr);
       dateEl.className = "hair-history-date";
       top.append(badges, dateEl);
@@ -219,6 +559,16 @@ function createHairFlow(startScan) {
       delBtn.type = "button";
       delBtn.className = "hair-history-del";
       delBtn.addEventListener("click", () => {
+        if (!delBtn.classList.contains("confirming")) {
+          triggerHaptic("warning");
+          delBtn.classList.add("confirming");
+          delBtn.textContent = "确认删除";
+          setTimeout(() => {
+            delBtn.classList.remove("confirming");
+            delBtn.textContent = "删除";
+          }, 3000);
+          return;
+        }
         triggerHaptic("light");
         historyEntries.splice(idx, 1);
         saveHistoryStore();
@@ -234,21 +584,9 @@ function createHairFlow(startScan) {
   function openHistoryEntry(entry) {
     if (!entry?.result) return;
     viewingHistory = true;
-    let decodedBuffer = null;
-    if (entry.mesh && typeof Hair3D !== "undefined") {
-      try {
-        decodedBuffer = Hair3D.decodeMeshCompact(entry.mesh);
-      } catch {}
-    }
-    activeTryonContext = {
-      faceBuffer: decodedBuffer,
-      points: entry.points || null,
-      frontDimensions: entry.result.frontDimensions || null,
-      depthFeatures: entry.result.depthFeatures || null,
-      faceTexture: entry.faceTexture || null,
-      faceUVs: entry.faceUVs || null,
-      skinTone: entry.skinTone || null,
-    };
+    restoredEntry = entry;
+    historyScrollY = window.scrollY;
+    activeTryonContext = storedContext(entry);
     activeStyleIndex = 0;
     showHairOnModel = true;
     renderMetricsAndShape(entry.result);
@@ -320,7 +658,7 @@ function createHairFlow(startScan) {
     }
     if (logoutBtn) {
       logoutBtn.classList.remove("confirming");
-      logoutBtn.textContent = "退出游客身份";
+      logoutBtn.textContent = "移除本机资料";
     }
   }
 
@@ -355,8 +693,8 @@ function createHairFlow(startScan) {
     if (nameEl) nameEl.textContent = currentAccount.displayName;
     const metaEl = byId("hair-auth-meta");
     if (metaEl) {
-      const timeStr = currentAccount.loginAt ? currentAccount.loginAt.slice(0, 16).replace("T", " ") : "";
-      metaEl.textContent = `ID ${currentAccount.id}${timeStr ? " · 登录于 " + timeStr : ""}`;
+      const timeStr = localDate(currentAccount.loginAt);
+      metaEl.textContent = timeStr ? "创建于 " + timeStr : "";
     }
     const nickInput = byId("hair-auth-nickname");
     if (nickInput && document.activeElement !== nickInput) {
@@ -430,7 +768,7 @@ function createHairFlow(startScan) {
 
   byId("hair-auth-guest-btn")?.addEventListener("click", () => {
     signInAsGuest();
-    show("home");
+    show(workspaceRoot ? "auth" : "home");
   });
 
   byId("hair-auth-save-name")?.addEventListener("click", () => {
@@ -455,7 +793,7 @@ function createHairFlow(startScan) {
     if (!logoutBtn.classList.contains("confirming")) {
       triggerHaptic("warning");
       logoutBtn.classList.add("confirming");
-      logoutBtn.textContent = "确认退出？";
+      logoutBtn.textContent = "确认移除资料？保留测量记录";
       logoutConfirmTimer = setTimeout(resetLogoutConfirm, 3000);
       return;
     }
@@ -463,7 +801,7 @@ function createHairFlow(startScan) {
     resetLogoutConfirm();
     currentAccount = null;
     saveAccountStore();
-    show("welcome");
+    show(workspaceRoot ? "auth" : "welcome");
   });
 
   const NAV_TITLES = {
@@ -471,6 +809,11 @@ function createHairFlow(startScan) {
   };
 
   function show(next, {restoreScroll = false} = {}) {
+    pickers.dismiss();
+    if (workspaceRoot && (next === "home" || next === "welcome")) {
+      native.postMessage({action: "closeWorkspace"});
+      return;
+    }
     if (screen === "results" && next === "studio") {
       resultsScrollY = window.scrollY;
     }
@@ -482,9 +825,13 @@ function createHairFlow(startScan) {
     }
     screen = next;
     body.dataset.hairScreen = screen;
+    titleCollapsed = restoreScroll && resultsScrollY > 48;
+    body.classList.toggle("is-restored", viewingHistory);
+    body.classList.toggle("is-catalog", Boolean(catalogModel));
+    syncWorkspace();
     if (welcome) welcome.hidden = screen !== "welcome";
     home.hidden = screen !== "home";
-    nav.hidden = screen === "welcome" || screen === "home";
+    nav.hidden = Boolean(workspaceRoot) || screen === "welcome" || screen === "home";
     if (historyView) historyView.hidden = screen !== "history";
     if (authView) authView.hidden = screen !== "auth";
     if (studioView) studioView.hidden = screen !== "studio";
@@ -495,8 +842,7 @@ function createHairFlow(startScan) {
     if (navHistoryBtn) navHistoryBtn.hidden = screen === "history";
     if (navAuthBtn) navAuthBtn.hidden = screen === "auth";
 
-    if (screen === "results") byId("hair-preferences").append(preferencesPanel);
-    else originalPreferencesContainer.prepend(preferencesPanel);
+    if (screen === "results") pickers.refresh();
 
     const navTitleEl = byId("hair-nav-title");
     if (navTitleEl) navTitleEl.textContent = NAV_TITLES[screen] || "";
@@ -525,9 +871,8 @@ function createHairFlow(startScan) {
       window.scrollTo(0, 0);
     }
 
-    welcomeAmbientCtrl?.setActive(screen === "welcome");
     if (screen === "studio") {
-      requestAnimationFrame(() => renderTryonStudio({keepView: true}));
+      requestAnimationFrame(() => renderTryonStudio({keepView: false}));
     }
   }
 
@@ -546,6 +891,17 @@ function createHairFlow(startScan) {
     viewingHistory = false;
     startScan();
   });
+  const emptyImport = byId("empty");
+  emptyImport.setAttribute("role", "button");
+  emptyImport.setAttribute("aria-label", "导入 PLY 文件");
+  emptyImport.tabIndex = 0;
+  emptyImport.addEventListener("click", () => byId("mesh-file").click());
+  emptyImport.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    byId("mesh-file").click();
+  });
+
   byId("hair-open-tools").addEventListener("click", () => {
     triggerHaptic("light");
     viewingHistory = false;
@@ -578,6 +934,7 @@ function createHairFlow(startScan) {
   });
   byId("hair-auth-skip")?.addEventListener("click", () => {
     triggerHaptic("light");
+    if (workspaceRoot) return workspaceBack();
     const fallback = currentAccount ? "home" : "welcome";
     show(previousScreen && previousScreen !== "auth" ? previousScreen : fallback);
   });
@@ -599,6 +956,9 @@ function createHairFlow(startScan) {
       show(currentAccount ? "home" : "welcome");
     }
   });
+  byId("hair-inspect")?.addEventListener("click", () => {
+    if (reviewReady && !viewingHistory) show("review");
+  });
   resultButton.addEventListener("click", () => {
     if (reviewReady) {
       triggerHaptic("medium");
@@ -612,7 +972,7 @@ function createHairFlow(startScan) {
     if (!canvas) return null;
     if (tryonViewer) return tryonViewer;
     try {
-      tryonViewer = new MeshView(canvas);
+      tryonViewer = new MeshView(canvas, {studioPortrait: true});
       tryonDetach = tryonViewer.attachControls(canvas, {
         turntable: true,
         onChange: () => {
@@ -640,20 +1000,26 @@ function createHairFlow(startScan) {
   function syncStudioUI(sceneStats, activeRec) {
     const badge = byId("hair-studio-badge");
     if (badge) {
-      const facesW = sceneStats ? `${(sceneStats.faces / 10000).toFixed(1)}万面` : "";
+      const facesW = sceneStats && !workspaceRoot ? `${(sceneStats.faces / 10000).toFixed(1)}万面` : "";
       badge.textContent = showHairOnModel && activeRec
         ? `${activeRec.name}${facesW ? " · " + facesW : ""}`
         : `原头模预览${facesW ? " · " + facesW : ""}`;
     }
     const toggleBtn = byId("hair-toggle-hair");
+    const favorite = byId("hair-studio-favorite");
+    if (favorite && favorite.firstElementChild?.dataset.favoriteId !== activeRec?.id) {
+      const button = favoriteButton(activeRec);
+      favorite.replaceChildren(...(button ? [button] : []));
+    }
     if (toggleBtn) {
       toggleBtn.setAttribute("aria-pressed", String(showHairOnModel));
-      toggleBtn.textContent = showHairOnModel ? "仅看原头模" : "佩戴匹配发型";
+      toggleBtn.textContent = showHairOnModel ? "隐藏发型" : "显示发型";
     }
     const stylesBar = byId("hair-studio-styles");
     if (stylesBar) {
       stylesBar.querySelectorAll(".hair-studio-style-btn").forEach((btn, idx) => {
         btn.classList.toggle("is-active", idx === activeStyleIndex);
+        btn.setAttribute("aria-pressed", String(idx === activeStyleIndex));
       });
     }
     byId("hair-styles")?.querySelectorAll("li").forEach((li, idx) => {
@@ -663,9 +1029,8 @@ function createHairFlow(startScan) {
     if (noteEl && activeRec) {
       noteEl.hidden = false;
       noteEl.replaceChildren(
-        document.createTextNode("当前试戴："),
-        node("strong", activeRec.name),
-        document.createTextNode(activeRec.reason ? ` — ${activeRec.reason}` : "")
+        node("strong", catalogModel || "本次试戴"),
+        document.createTextNode(" · " + (styleCopy(activeRec) || activeRec.name))
       );
     }
   }
@@ -676,7 +1041,10 @@ function createHairFlow(startScan) {
       return;
     }
     const mv = ensureTryonViewer();
-    if (!mv) return;
+    if (!mv) {
+      setInlineFeedback(byId("hair-studio-feedback"), "3D 预览未能载入，请关闭后重试。", true);
+      return;
+    }
     const canvas = byId("hair-tryon-canvas");
     if (canvas && canvas.clientWidth && canvas.clientHeight) {
       const scale = Math.min(3, window.devicePixelRatio || 1);
@@ -692,6 +1060,7 @@ function createHairFlow(startScan) {
       depthFeatures: activeTryonContext.depthFeatures,
       style: fullStyle,
       showHair: showHairOnModel,
+      studioPortrait: true,
     });
     lastBuiltScene = scene;
     setInlineFeedback(byId("hair-studio-feedback"), "");
@@ -705,6 +1074,9 @@ function createHairFlow(startScan) {
     }
     mv.draw();
     syncStudioUI(scene.stats, rec);
+    if (!reduceMotion.matches && canvas && typeof canvas.animate === "function") {
+      canvas.animate([{opacity: 0.68}, {opacity: 1}], {duration: 190, easing: "ease-out"});
+    }
   }
 
   function openTryonStudio(idx) {
@@ -725,7 +1097,6 @@ function createHairFlow(startScan) {
       });
     }
     show("studio");
-    requestAnimationFrame(() => renderTryonStudio({keepView: false}));
   }
 
   byId("hair-toggle-hair")?.addEventListener("click", () => {
@@ -741,7 +1112,7 @@ function createHairFlow(startScan) {
     activeYaw = Number(btn.dataset.yaw) || 0;
     activePitch = Number(btn.dataset.pitch) || -0.05;
     byId("hair-studio-angles").querySelectorAll(".hair-chip").forEach(el => el.classList.toggle("is-active", el === btn));
-    if (typeof tryonViewer.animateToAngle === "function") {
+    if (!reduceMotion.matches && typeof tryonViewer.animateToAngle === "function") {
       tryonViewer.animateToAngle(activeYaw, activePitch, 620);
     } else {
       tryonViewer.setViewAngle(activeYaw, activePitch);
@@ -915,7 +1286,7 @@ function createHairFlow(startScan) {
     const pitch = poseMode === "current" ? tryonViewer.pitch : -0.04;
     const styleName = showHairOnModel && rec ? rec.name : "原头模三维档案";
     const shapeName = currentFaceShapeName || "Hair X 三维测算";
-    const note = rec?.reason || "";
+    const note = styleCopy(rec);
     const colorLabel = showHairOnModel ? (COLOR_LABELS[hairColor] || "") : "";
     const dataUrl = tryonViewer.renderPoster({
       width: 1080,
@@ -973,6 +1344,7 @@ function createHairFlow(startScan) {
     if (frameEl) frameEl.classList.remove("is-rendering");
     const sheet = byId("hair-poster-sheet");
     if (sheet) sheet.hidden = true;
+    syncWorkspace();
     setInlineFeedback(byId("hair-poster-status"), "");
   }
 
@@ -1029,7 +1401,7 @@ function createHairFlow(startScan) {
         return {
           id: String(rec.id || rec.name || "style"),
           name: String(rec.name || "推荐发型"),
-          reason: String(rec.reason || ""),
+          reason: styleCopy(rec),
           hair: encodeMeshPart(built.parts?.hair, posToAnchor, nrmToAnchor),
         };
       }).filter(item => item.hair);
@@ -1094,6 +1466,7 @@ function createHairFlow(startScan) {
     }
     triggerHaptic("success");
     sheet.hidden = false;
+    syncWorkspace();
   });
 
   byId("hair-poster-poses")?.addEventListener("click", e => {
@@ -1165,6 +1538,8 @@ function createHairFlow(startScan) {
         shapeNote.hidden = true;
       }
     }
+    byId("hair-metrics").hidden = !front;
+    byId("hair-ratio-values").parentElement.hidden = !result.frontRatios;
     if (front) {
       byId("hair-metrics").replaceChildren(...[
         ["脸长", "length"], ["颧宽", "cheek"], ["额宽", "forehead"], ["下颌宽", "jaw"],
@@ -1181,7 +1556,13 @@ function createHairFlow(startScan) {
         ["下颌宽 ÷ 颧宽", "jaw_to_cheek"],
       ].map(([label, key]) => {
         const card = node("div", "");
-        card.append(node("strong", result.frontRatios[key].toFixed(2)), node("small", label));
+        const value = result.frontRatios[key];
+        const peak = Math.max(1, ...Object.values(result.frontRatios).filter(Number.isFinite));
+        const track = document.createElement("span");
+        track.className = "ratio-line";
+        track.setAttribute("aria-hidden", "true");
+        track.style.setProperty("--ratio", (100 * value / peak).toFixed(2) + "%");
+        card.append(node("small", label), track, node("strong", value.toFixed(2)));
         return card;
       }));
     }
@@ -1196,7 +1577,7 @@ function createHairFlow(startScan) {
           ["面部纵深比", "face_depth_ratio"],
           ...(df.forehead_slope != null ? [["额头倾角", "forehead_slope"]] : []),
         ];
-        depthValues.replaceChildren(...items.map(([label, key]) => {
+        depthValues.replaceChildren(...items.filter(([, key]) => Number.isFinite(df[key])).map(([label, key]) => {
           const card = node("div", "");
           card.className = "hair-depth-card";
           const val = df[key];
@@ -1219,14 +1600,14 @@ function createHairFlow(startScan) {
   }
 
   function renderRecommendations(result, {isRestored = false} = {}) {
-    const options = result.recommendations.slice(0, 3);
+    const options = (result.recommendations || []).slice(0, 3);
     activeRecommendations = options;
     activeStyleIndex = 0;
 
     const stylesBar = byId("hair-studio-styles");
     if (stylesBar) {
       stylesBar.replaceChildren(...options.map((style, idx) => {
-        const btn = node("button", `${idx + 1}. ${style.name}`);
+        const btn = node("button", style.name);
         btn.type = "button";
         btn.className = "hair-studio-style-btn" + (idx === 0 ? " is-active" : "");
         btn.addEventListener("click", () => {
@@ -1240,7 +1621,7 @@ function createHairFlow(startScan) {
     const margin = byId("hair-style-margin");
     if (margin) {
       const close = options.length >= 2 && options[0].score - options[1].score <= 2;
-      margin.textContent = close ? "前两款匹配分接近，可以按你平时想留的长度或刘海方向选。" : "";
+      margin.textContent = close ? "前两款匹配度接近。试戴后，看看更喜欢哪种刘海和长度。" : "";
       margin.hidden = !close;
     }
 
@@ -1250,12 +1631,19 @@ function createHairFlow(startScan) {
       const card = node("li", "");
       const head = node("div", "");
       head.className = "style-head";
-      if (typeof renderSketch === "function") head.append(renderSketch(style.sketch || style.family));
-      head.append(node("strong", `${idx + 1}. ${style.name}`));
-      const reason = node("p", style.reason);
+      appendPortrait(head, style);
+      const title = node("div", "");
+      title.className = "hair-style-title";
+      const length = {short: "短发", medium: "中发", long: "长发"}[style.length];
+      title.append(node("small", ["推荐 0" + (idx + 1), length].filter(Boolean).join(" · ")),
+                   node("strong", style.name));
+      head.append(title);
+      const heart = favoriteButton(style);
+      if (heart) head.append(heart);
+      const reason = node("p", styleCopy(style));
       reason.className = "style-reason";
       card.append(head, reason);
-      if (style.brief) card.append(renderBrief(style, false));
+      if (style.brief) card.append(renderBrief({considerations: [], ...style}, false));
       const tryRow = node("div", "");
       tryRow.className = "hair-style-try-row";
       const tryBtn = document.createElement("button");
@@ -1288,6 +1676,12 @@ function createHairFlow(startScan) {
     reviewReady = Boolean(front && marksReady() && nativeScan);
     resultButton.hidden = !reviewReady;
     retryButton.hidden = rescanRequired();
+    byId("hair-review-title").textContent = reviewReady ? "扫描完成" : canRescanForehead() ? "还差额头" : "需要重新扫描";
+    if (rescanRequired()) {
+      byId("scan-retry-message").textContent = canRescanForehead()
+        ? "拨开刘海，让头发和额头的交界完整露出。"
+        : "请让发际线、双颊与下巴完整进入画面。";
+    }
     byId("hair-review-note").textContent = reviewReady
       ? "面部轮廓与额头已采集齐全。"
       : canRescanForehead() ? "脸模已保留，请补扫额头完成测量。"
@@ -1302,10 +1696,7 @@ function createHairFlow(startScan) {
   byId("hair-generate").addEventListener("click", async () => {
     if (!reviewReady && !viewingHistory) return;
     triggerHaptic("medium");
-    if (viewingHistory) {
-      viewingHistory = false;
-      if (!reviewReady) return;
-    }
+    if (viewingHistory) return;
     const result = await calculate();
     if (screen !== "results" || !reviewReady) return;
     if (!result) {
@@ -1343,6 +1734,7 @@ function createHairFlow(startScan) {
       id: String(Date.now()),
       savedAt: new Date().toISOString(),
       result: trimResultForStorage(result),
+      metrics: latestOpticalMetrics ?? {},
       points: pts,
       mesh: compactMesh,
       faceTexture,
@@ -1355,10 +1747,18 @@ function createHairFlow(startScan) {
     renderHistoryList();
     triggerHaptic("success");
     byId("hair-styles-title").focus({preventScroll: true});
-    report.scrollIntoView({behavior: "smooth", block: "start"});
+    report.scrollIntoView({behavior: reduceMotion.matches ? "instant" : "smooth", block: "start"});
   });
   byId("hair-export").addEventListener("click", () => {
     triggerHaptic("light");
+    if (viewingHistory && restoredEntry && native) {
+      const entry = restoredEntry;
+      const current = {...entry.result, points: entry.points};
+      native.postMessage({action: "share", text: JSON.stringify({
+        version: 3, savedAt: entry.savedAt, current, samples: [],
+      }, null, 2)});
+      return;
+    }
     exportReport();
   });
 
@@ -1368,82 +1768,15 @@ function createHairFlow(startScan) {
     return true;
   }
 
-  function initStagePreview(canvasId, {baseYaw = -0.34, basePitch = -0.07, ambient = false} = {}) {
-    const canvas = byId(canvasId);
-    if (!canvas) return null;
-    try {
-      const preview = new MeshView(canvas);
-      if (typeof Hair3D !== "undefined") {
-        const heroStyle = (typeof bundledStyles !== "undefined" && Array.isArray(bundledStyles) &&
-          (bundledStyles.find(s => s.id === "soft_french") || bundledStyles[0])) || {
-          id: "soft_french", family: "crop", sketch: "crop", length: "short", fringe: "covered", sides: "short",
-          traits: {top: 0.28, forehead: 0.78, jaw: 0.22},
-        };
-        const heroScene = Hair3D.buildScene({
-          faceBuffer: null,
-          points: null,
-          frontDimensions: {length: 204, cheek: 144, forehead: 128, jaw: 115},
-          depthFeatures: {jaw_sharpness: 0.56, cheek_prominence: 0.52, forehead_slope: 0.38, face_depth_ratio: 0.28},
-          style: heroStyle,
-          showHair: true,
-        });
-        preview.setAppearance({skinMode: 1, hairColor: "black"});
-        preview.loadScene(heroScene);
-        preview.setViewAngle(baseYaw, basePitch);
-      } else {
-        preview.load(offline.demoMesh());
-        preview.rotate(1, -0.27);
-        preview.rotate(0, -0.08);
-      }
-      let userTouched = false;
-      preview.attachControls(canvas, {
-        turntable: true,
-        onChange: () => { userTouched = true; },
-      });
-      new ResizeObserver(() => {
-        if (!canvas.clientWidth || !canvas.clientHeight) return;
-        const scale = Math.min(3, window.devicePixelRatio || 1);
-        canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
-        canvas.height = Math.max(1, Math.round(canvas.clientHeight * scale));
-        preview.draw();
-      }).observe(canvas);
-
-      if (!ambient) return {setActive() {}};
-
-      let raf = null;
-      let active = false;
-      const startTime = performance.now();
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-      const tick = now => {
-        if (!active || userTouched || reduced) {
-          raf = null;
-          return;
-        }
-        const elapsed = (now - startTime) * 0.001;
-        preview.setViewAngle(baseYaw + Math.sin(elapsed * 0.45) * 0.32, basePitch);
-        preview.draw();
-        raf = requestAnimationFrame(tick);
-      };
-      return {
-        setActive(nextActive) {
-          active = Boolean(nextActive);
-          if (active && !userTouched && !reduced && raf == null && typeof Hair3D !== "undefined") {
-            raf = requestAnimationFrame(tick);
-          } else if (!active && raf != null) {
-            cancelAnimationFrame(raf);
-            raf = null;
-          }
-        },
-      };
-    } catch {
-      if (canvas.parentElement) canvas.parentElement.hidden = true;
-      return null;
-    }
+  for (const group of [byId("hair-studio-angles"), byId("hair-color-dots"), byId("hair-skin-modes"), byId("hair-poster-poses")]) {
+    if (!group) continue;
+    const syncSelection = () => group.querySelectorAll("button").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.classList.contains("is-active")));
+    });
+    new MutationObserver(syncSelection).observe(group, {subtree: true, attributes: true, attributeFilter: ["class"]});
+    syncSelection();
   }
 
-  welcomeAmbientCtrl = initStagePreview("hair-welcome-hero", {baseYaw: -0.24, basePitch: -0.06, ambient: true});
-  initStagePreview("hair-hero", {baseYaw: -0.34, basePitch: -0.07, ambient: false});
-
-  show(currentAccount ? "home" : "welcome");
+  if (!native) show(currentAccount ? "home" : "welcome");
   return {render, preferenceChanged, showScan: () => show(reviewReady ? "results" : "review")};
 }

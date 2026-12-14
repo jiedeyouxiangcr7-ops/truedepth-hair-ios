@@ -12,22 +12,40 @@ jobs:
   build-ipa:
     runs-on: macos-15
     timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Check gallery assets and presentation meshes
+        run: node ios/check_studio.cjs
+
       - name: Build offline web resources
         run: python3 ios/build_offline.py
+
+      - name: Verify home animation and Metal toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk macosx swiftc -swift-version 5 \
+            ios/App/HomeMotion.swift ios/tools/home/CheckHome.swift \
+            -o "$RUNNER_TEMP/check-home"
+          "$RUNNER_TEMP/check-home"
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --sdk iphoneos metal --version
+          fi
 
       - name: Compile iPhone app and package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
           derived_data="$RUNNER_TEMP/truedepth-build"
-          xcodebuild \
+          xcodebuild -quiet \
             -project ios/TrueDepthHair.xcodeproj \
             -scheme TrueDepthHair \
             -configuration Release \
@@ -40,6 +58,11 @@ jobs:
           app="$derived_data/Build/Products/Release-iphoneos/TrueDepthHair.app"
           test -s "$app/Offline.html"
           cmp ios/App/Offline.html "$app/Offline.html"
+          cmp hairstyles.json "$app/hairstyles.json"
+          test -s "$app/Assets.car"
+          test -s "$app/HomeActor.usdz"
+          test -s "$app/default.metallib"
+          unzip -tq "$app/HomeActor.usdz"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
           xcrun lipo "$app/$executable" -verify_arch arm64
 

@@ -15,9 +15,11 @@ def build(original=False):
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     css = (ROOT / "style.css").read_text(encoding="utf-8") + "\n" + (ui_dir / "flow.css").read_text(encoding="utf-8")
     flow = (ui_dir / "flow.js").read_text(encoding="utf-8")
-    icon = IOS / "App" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
-    icon_data = base64.b64encode(icon.read_bytes()).decode("ascii")
-    screens = (ui_dir / "flow.html").read_text(encoding="utf-8").replace("__HAIR_ICON__", "data:image/png;base64," + icon_data)
+    screens = (ui_dir / "flow.html").read_text(encoding="utf-8")
+    if "__HAIR_ICON__" in screens:
+        icon = IOS / "App" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
+        icon_data = base64.b64encode(icon.read_bytes()).decode("ascii")
+        screens = screens.replace("__HAIR_ICON__", "data:image/png;base64," + icon_data)
     if "__WELCOME_MODEL__" in screens:
         welcome_img = ui_dir / "welcome_model.jpg"
         welcome_data = base64.b64encode(welcome_img.read_bytes()).decode("ascii")
@@ -63,7 +65,8 @@ globalThis.TrueDepthOffline = {{
         "- punkduck hair assets (punkduck_alpha7_curly2, punkduck_alpha7_long2): CC-BY 4.0 (punkduck via MakeHuman Community)"
     )
     notice = notice + assets_notice
-    scripts = "\n".join((core, hair3d_assets, hair3d, runtime, viewer, flow, app))
+    eyewear = (IOS / "eyewear.js").read_text(encoding="utf-8")
+    scripts = "\n".join((core, eyewear, hair3d_assets, hair3d, runtime, viewer, flow, app))
     if "</script" in scripts.lower():
         raise RuntimeError("Embedded scripts contain an unexpected HTML closing tag")
     html = html.replace("</body>", f"{screens}\n<!--\n{notice}\n-->\n<script>\n{scripts}\n</script>\n</body>", 1)

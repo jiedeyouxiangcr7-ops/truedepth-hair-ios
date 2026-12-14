@@ -48,6 +48,7 @@ let pointer = null;
 let panMode = false;
 let current = null;
 let latestMeshBuffer = null;
+let latestOpticalMetrics = null;
 let latestFaceTexture = null;
 let latestFaceUVs = null;
 let latestSkinTone = null;
@@ -293,6 +294,7 @@ function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) 
   sourceName = name;
   demo = isDemo;
   nativeScan = isNativeScan;
+  latestOpticalMetrics = null;
   points = {};
   selected = nativeScan ? -1 : 0;
   if (newMode === "mesh") photo = null;
@@ -392,6 +394,9 @@ if (native && offline) {
       setSource("mesh", "TrueDepth 多角度扫描", stats.vertices.toLocaleString() + " 顶点 · " +
         stats.faces.toLocaleString() + " 三角面" + depth, false, true);
       points = suggested ?? {};
+      if (suggested && scan.opticalMetrics && typeof Eyewear !== "undefined") {
+        latestOpticalMetrics = Eyewear.measureOptics(scan,suggested);
+      }
       measureNativeForehead = measureForehead ?? null;
       const center = scan.hairlineCenter;
       if (suggested && Array.isArray(center) && center.length === 3 &&

@@ -62,6 +62,7 @@ function program(gl) {
 
     uniform bool picking;
     uniform int skinMode;
+    uniform bool uStudio;
     uniform int uRenderPass;
     uniform bool uHasHairAlpha;
     uniform sampler2D uHairTex;
@@ -96,6 +97,18 @@ function program(gl) {
       vec3 H = normalize(L + V);
       float keyDiff = max(0.0, dot(N, L));
       float fillDiff = max(0.0, dot(N, L2));
+      if (uStudio) {
+        // Diffuse porcelain with a wide cool softbox and a warm rim opposite it.
+        vec3 base = skinMode == 1 ? vec3(0.92, 0.91, 0.90) : vec3(0.71, 0.77, 0.86);
+        float wrap = clamp((dot(N, L) + 0.32) / 1.32, 0.0, 1.0);
+        float sky = max(0.0, dot(N, normalize(vec3(-0.82, 0.26, -0.33))));
+        float edge = max(0.0, dot(N, normalize(vec3(0.78, 0.31, -0.50))));
+        vec3 lit = base * (0.30 + 0.58 * wrap + 0.16 * fillDiff)
+                 + vec3(0.98, 0.94, 0.88) * pow(max(0.0, dot(N, H)), 22.0) * 0.12
+                 + vec3(0.36, 0.61, 1.00) * (sky * sky * 0.46 + rim * 0.13)
+                 + vec3(1.0, 0.78, 0.61) * edge * edge * 0.50;
+        return lit * ao;
+      }
       if (skinMode == 1) {
         vec3 plaster = vec3(0.84, 0.85, 0.87);
         float spec = pow(max(0.0, dot(N, H)), 38.0) * 0.13;
@@ -207,6 +220,11 @@ function program(gl) {
                       * (0.40 + 0.60 * fiberLum) * ao;
         vec3 hairRim = mix(hairBaseColor, hairSheenColor, 0.56) * rim * 0.28 * ao;
         col = baseCol + specCol + hairRim;
+        if (uStudio) {
+          float contour = max(0.0, dot(N, normalize(vec3(-0.86, 0.35, -0.44))));
+          col = baseCol * 0.94 + specCol * 0.58 + hairRim
+              + vec3(0.35, 0.54, 0.91) * contour * contour * 0.18 * ao;
+        }
       } else {
         // Matte charcoal-slate ribbed knit mock-neck collar & shoulders
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.3);
@@ -315,7 +333,8 @@ function computeVertexNormals(positions, indices) {
 }
 
 export class MeshView {
-  constructor(canvas) {
+  constructor(canvas, {studioPortrait = false} = {}) {
+    this.studioPortrait = studioPortrait;
     this.canvas = canvas;
     this.skinMode = 0;
     this.hairColorKey = "black";
@@ -352,6 +371,7 @@ export class MeshView {
         "depthScale",
         "picking",
         "skinMode",
+        "uStudio",
         "uRenderPass",
         "uHasHairAlpha",
         "uHairTex",
@@ -752,6 +772,7 @@ export class MeshView {
     gl.uniform1f(u.depthScale, DEPTH_SCALE);
     gl.uniform1i(u.picking, Number(picking));
     gl.uniform1i(u.skinMode, this.skinMode);
+    gl.uniform1i(u.uStudio, Number(this.studioPortrait));
     gl.uniform1i(u.uHasHairAlpha, Number(hasAlpha));
     gl.uniform1i(u.uHasFaceTex, 0);
     gl.uniform3fv(u.uSkinBaseColor, this.skinBaseColor);
