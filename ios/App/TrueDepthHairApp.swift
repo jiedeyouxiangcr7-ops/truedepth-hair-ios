@@ -47,8 +47,10 @@ struct OfflineAppView: View {
                 // document and fixed controls need to clear the bar and the home indicator.
                 GeometryReader { safe in
                     GeometryReader { canvas in
-                        let bottom = safe.frame(in: .global).maxY - safe.safeAreaInsets.bottom
-                        let overlap = max(0, canvas.frame(in: .global).maxY - bottom)
+                        // Depending on the container, the same exclusion can be reported
+                        // in the proposed frame and the safe-area insets. Count it once.
+                        let extensionHeight = canvas.frame(in: .global).maxY - safe.frame(in: .global).maxY
+                        let overlap = max(safe.safeAreaInsets.bottom, extensionHeight, 0)
                         OfflineWebView(
                             page: page, route: route.id, backStep: backStep, scan: latestScan, catalog: catalog,
                             bottomInset: overlap.rounded(.up), appearanceCount: appearanceCount,
@@ -483,9 +485,10 @@ struct OfflineWebView: UIViewRepresentable {
         private var lastAppearance = 0
 
         func updateViewport(in view: WKWebView) {
-            let inset = parent.bottomInset
-            if view.scrollView.verticalScrollIndicatorInsets.bottom != inset {
-                view.scrollView.verticalScrollIndicatorInsets.bottom = inset
+            let scroll = view.scrollView
+            let inset = max(0, parent.bottomInset - scroll.adjustedContentInset.bottom)
+            if scroll.verticalScrollIndicatorInsets.bottom != parent.bottomInset {
+                scroll.verticalScrollIndicatorInsets.bottom = parent.bottomInset
             }
             guard pageLoaded, appliedInset != inset else { return }
             appliedInset = inset

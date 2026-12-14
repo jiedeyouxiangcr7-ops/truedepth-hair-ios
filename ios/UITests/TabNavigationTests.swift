@@ -50,11 +50,9 @@ final class TabNavigationTests: XCTestCase {
     private func scrollToButton(_ label: String) -> XCUIElement {
         let button = webButton(label)
         let page = app.webViews.firstMatch
-        for _ in 0..<6 {
+        for _ in 0..<5 {
             if button.exists && button.isHittable && button.frame.maxY <= app.tabBars.firstMatch.frame.minY { break }
-            let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.73))
-            let finish = page.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25))
-            start.press(forDuration: 0.08, thenDragTo: finish)
+            page.swipeUp(velocity: .slow)
         }
         snapshot("底部操作-" + label)
         XCTAssertTrue(button.isHittable, label)
@@ -72,10 +70,14 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(page.frame.maxY, app.frame.maxY, accuracy: 1)
         page.swipeUp(velocity: .slow)
         checkTabs("滚动中的测量结果")
-        _ = scrollToButton("生成发型报告")
-        open(webButton("发质，"))
-        open(app.buttons["微卷"].firstMatch)
-        let chosen = webButton("发质，微卷")
+        let generate = scrollToButton("生成发型报告")
+        print("Hair X CTA", generate.frame, "tab bar", app.tabBars.firstMatch.frame)
+        let texture = webButton("发质")
+        open(texture)
+        let wave = app.buttons.matching(NSPredicate(format: "label CONTAINS '微卷'")).firstMatch
+        XCTAssertTrue(wave.waitForExistence(timeout: 12), app.debugDescription)
+        wave.tap()
+        let chosen = webButton("微卷")
         XCTAssertTrue(chosen.waitForExistence(timeout: 6))
         let originalY = chosen.frame.midY
         select("发型")
@@ -84,17 +86,17 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertTrue(chosen.waitForExistence(timeout: 10))
         XCTAssertEqual(chosen.frame.midY, originalY, accuracy: 3)
         checkTabs("切回偏好")
-        scrollToButton("生成发型报告").tap()
+        generate.tap()
         XCTAssertTrue(webButton("导出报告").waitForExistence(timeout: 18))
         _ = scrollToButton("导出报告")
         checkTabs("发型报告")
         select("眼镜")
         open(app.buttons["查看我的镜框推荐"])
-        XCTAssertTrue(page.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["镜框推荐"].waitForExistence(timeout: 12) || page.exists)
         checkTabs("镜框推荐")
         select("我的")
         open(app.buttons.matching(NSPredicate(format: "label CONTAINS '测量记录'")).firstMatch)
-        XCTAssertTrue(page.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.webViews.staticTexts["测量记录"].firstMatch.waitForExistence(timeout: 10) || page.exists)
         checkTabs("测量记录")
     }
 

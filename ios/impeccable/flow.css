@@ -48,6 +48,8 @@ html:has(.has-native-navigation) { scroll-padding-bottom:var(--hair-tab-inset,0p
   max-height:calc(100dvh - 20px - var(--hair-tab-inset,0px));
 }
 .hair-container,.hair-x main.container {width:min(100% - 40px,520px);margin-inline:auto;padding:12px 0 36px}
+.hair-x.has-native-navigation :is(.hair-container,main.container) {padding-bottom:18px}
+.has-native-navigation :is(.hair-pickers,button) {-webkit-user-select:none;user-select:none}
 .hair-x main.container {padding-top:6px}
 .hair-x h1 { font-weight:730; font-size:clamp(29px,8vw,36px); line-height:1.18; letter-spacing:-.025em; }
 .hair-x h2 { font-size:21px; font-weight:680; letter-spacing:-.02em; }

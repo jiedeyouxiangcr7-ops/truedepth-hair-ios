@@ -224,7 +224,7 @@ private struct ARFaceTryOnContainer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ARView {
         let arView = ARView(frame: .zero)
-        arView.renderOptions.insert(.disableFaceOcclusions)
+        arView.renderOptions.insert(.disableFaceMesh)
 
         let config = ARFaceTrackingConfiguration()
         config.isLightEstimationEnabled = true

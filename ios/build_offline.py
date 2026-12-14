@@ -42,6 +42,7 @@ globalThis.TrueDepthOffline = {{
 """
     markup = {
         '<title>TrueDepth 发型原型</title>': '<title>Hair X</title>',
+        'width=device-width, initial-scale=1"': 'width=device-width, initial-scale=1, viewport-fit=cover"',
         '<link rel="stylesheet" href="/style.css">': f"<style>\n{css}</style>",
         '  <script type="module" src="/app.js"></script>\n': "",
         '<meta charset="utf-8">': (
