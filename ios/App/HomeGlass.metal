@@ -89,6 +89,57 @@ void hairXWindow(realitykit::surface_parameters params) {
     params.surface().set_opacity(half(fade * mix(shadow, alpha, outer)));
 }
 
+// A planar glass window with a transparent perimeter. The contact sheet
+// is sampled per mesh, in reading order. No shared opaque surface.
+// custom_parameter = [index, seconds since entry, product scale, night].
+[[visible]]
+void hairXEyewear(realitykit::surface_parameters params) {
+    constexpr sampler sampleFrame(coord::normalized, address::clamp_to_edge,
+                                   filter::linear, mip_filter::linear);
+    float4 state = params.uniforms().custom_parameter();
+    float row = floor(state.x * 0.25f);
+    float2 slot = float2(state.x - row * 4.0f, row);
+    float night = state.w;
+    float fade = smoothstep(0.0f, 0.285f, state.y);
+    float glint = smoothstep(0.0f, 0.14f, state.y) * (1.0f - smoothstep(0.14f, 0.485f, state.y));
+    float2 coord = (params.geometry().uv0() - 0.5f) * 1.36f;
+    float2 dim = float2(0.645f / 0.469f, 1.0f);
+    float2 p = coord * dim;
+    float d = roundRect(p, dim * 0.5f, 0.158f);
+    float px = max(fwidth(d), 0.0012f);
+    float face = 1.0f - smoothstep(-px * 0.63f, px * 0.58f, d);
+    float inset = 1.0f - smoothstep(-px * 0.6f, px * 0.45f, d + 0.041f);
+    float2 cell = p / (dim.x - 0.082f) * float2(1.0f, -1.5f) / max(0.7f, state.z);
+    cell += float2(0.5f, 0.55f - 0.035f * row);
+    float2 uv = (slot + clamp(cell, 0.018f, 0.982f)) / float2(4.0f, 3.0f);
+    float3 src = float3(params.textures().custom().sample(sampleFrame, uv).rgb);
+    // The app loads this one sRGB texture as .color. Work in linear light.
+    float lum = dot(src, float3(0.2126f, 0.7152f, 0.0722f));
+    float paper = smoothstep(0.33f, 0.814f, lum);
+    float3 ice = mix(float3(0.861f, 0.91f, 0.986f), float3(0.53f, 0.66f, 0.894f), night);
+    float3 photo = mix(src, ice + (src - 0.83f) * 0.93f, paper * 0.9f);
+    photo -= float3(0.075f, 0.074f, 0.066f) * smoothstep(0.03f, 0.41f, lum)
+          * (1.0f - smoothstep(0.48f, 0.84f, lum));
+    photo += float3(0.045f, 0.059f, 0.078f) * paper * (0.27f + coord.y);
+    float streak = powr(saturate(1.0f - abs(coord.x - 0.49f * coord.y + 0.29f - 0.07f * slot.x)), 9.0f);
+    float reflection = 0.5f + 0.5f * cos(4.0f * atan2(p.y, p.x) + slot.x * 0.34f - 1.03f);
+    reflection *= reflection;
+    float3 edge = mix(float3(0.35f, 0.54f, 0.84f), float3(0.026f, 0.095f, 0.307f), night);
+    float3 glass = mix(edge, float3(0.96f, 1.0f, 1.0f), 0.19f + 0.80f * reflection);
+    float rim = 1.0f - smoothstep(0.003f, 0.006f + px, abs(d + 0.011f));
+    glass = mix(glass, float3(1.0f), 0.89f * rim);
+    float3 color = mix(glass, photo, inset);
+    color += float3(0.10f, 0.13f, 0.16f) * streak * (0.19f + glint * 1.7f + paper * 0.47f);
+    color += glint * float3(0.11f, 0.15f, 0.19f);
+    float shade = roundRect(p + float2(0.01f, 0.058f), dim * 0.5f, 0.18f);
+    float shadow = exp(-max(shade, 0.0f) * 14.0f) * (0.225f + 0.16f * night);
+    shadow *= 1.0f - smoothstep(0.57f, 0.68f, max(abs(coord.x), abs(coord.y)));
+    float3 back = mix(float3(0.015f, 0.064f, 0.223f), float3(0.001f, 0.006f, 0.031f), night);
+    float opacity = mix(0.78f + 0.2f * reflection, 0.995f - 0.078f * paper, inset);
+    params.surface().set_emissive_color(half3(saturate(mix(back, color, face))));
+    params.surface().set_opacity(half(fade * mix(shadow, opacity, face)));
+}
+
 [[visible]]
 void hairXFootprint(realitykit::surface_parameters params) {
     float2 p = params.geometry().uv0() - 0.5f;

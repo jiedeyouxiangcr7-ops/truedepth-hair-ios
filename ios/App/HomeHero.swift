@@ -7,6 +7,7 @@ import UIKit
 /// Neither the loading poster nor the interactive scene ever covers the CTA.
 struct HomeHero: View {
     let active: Bool
+    var presentation: HomePresentation = .hair
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -24,9 +25,9 @@ struct HomeHero: View {
                 )
                 Group {
                     if #available(iOS 18.0, *), !reduceMotion {
-                        LiveHomeHero(active: active && phase == .active, dark: night)
+                        LiveHomeHero(active: active && phase == .active, dark: night, presentation: presentation)
                     } else {
-                        HomePoster(matched: true)
+                        HomePoster(matched: true, presentation: presentation)
                     }
                 }
                 .frame(width: width, height: width / aspect)
@@ -39,9 +40,16 @@ struct HomeHero: View {
 
 private struct HomePoster: View {
     let matched: Bool
+    let presentation: HomePresentation
+
+    private var imageName: String {
+        if presentation == .hair { return matched ? "HomeMatch" : "HomeOrbit" }
+        if !matched { return "FrameObserver" }
+        return "FrameWallLarge"
+    }
 
     var body: some View {
-        Image(matched ? "HomeMatch" : "HomeOrbit")
+        Image(imageName)
             .resizable().scaledToFit()
             .accessibilityHidden(true)
             .allowsHitTesting(false)
@@ -53,6 +61,7 @@ private struct HomePoster: View {
 private struct LiveHomeHero: View {
     let active: Bool
     let dark: Bool
+    let presentation: HomePresentation
     @StateObject private var playback = HomePlayback()
 
     var body: some View {
@@ -65,7 +74,7 @@ private struct LiveHomeHero: View {
                     content.add(stage.root)
                     playback.start(stage, dark: dark)
                 } placeholder: {
-                    HomePoster(matched: playback.matched)
+                    HomePoster(matched: playback.matched, presentation: presentation)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -75,21 +84,21 @@ private struct LiveHomeHero: View {
                     Color.clear.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("重播发型匹配演示")
-                .accessibilityIdentifier("measure.hero.replay")
+                .accessibilityLabel(presentation == .hair ? "重播发型匹配演示" : "重播 12 款镜框展示")
+                .accessibilityIdentifier(presentation == .hair ? "measure.hero.replay" : "optics.hero.replay")
             } else {
-                HomePoster(matched: playback.failed || playback.matched)
+                HomePoster(matched: playback.failed || playback.matched, presentation: presentation)
             }
         }
         .task(id: active) {
             if active {
-                await playback.prepare()
+                await playback.prepare(presentation: presentation)
             } else {
                 playback.stop()
             }
         }
         .onChange(of: dark) { _, night in playback.relight(night) }
-        .onDisappear { playback.stop() }
+        .onDisappear { playback.leave() }
     }
 }
 
@@ -104,10 +113,11 @@ private final class HomePlayback: ObservableObject {
     private var clock = HomeClock()
     var matched: Bool { clock.matched }
 
-    func prepare() async {
+    func prepare(presentation: HomePresentation) async {
         guard stage == nil && !failed else { return }
+        clock = HomeClock(presentation: presentation)
         do {
-            let scene = try await HomeStage.load()
+            let scene = try await HomeStage.load(presentation: presentation)
             try Task.checkCancellation()
             stage = scene
         } catch {
@@ -137,6 +147,13 @@ private final class HomePlayback: ObservableObject {
         timer = nil
         clock.pause()
         stage?.detach()
+    }
+
+    func leave() {
+        stop()
+        // A new visit introduces the twelve frames again. Backgrounding
+        // only calls stop(), so it resumes at the existing time.
+        if stage?.presentation == .eyewear { clock.replay() }
     }
 
     func relight(_ night: Bool) {

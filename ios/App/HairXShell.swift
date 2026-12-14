@@ -144,7 +144,8 @@ struct HairXShell: View {
             .tabItem { Label("发型", systemImage: "square.grid.2x2") }.tag(HairTab.looks)
 
             stack(.optical) {
-                OpticalHome(hasScan: scan != nil, hasHistory: profile.count > 0,
+                OpticalHome(active: tab == .optical && paths[.optical, default: []].isEmpty,
+                            hasScan: scan != nil, hasHistory: profile.count > 0,
                             open: { push(.workspace(.optics), in: .optical) },
                             capture: { startScan(in: .optical) })
                     .toolbar(.hidden, for: .navigationBar)
@@ -249,58 +250,6 @@ struct HairXShell: View {
             let summary = await Task.detached(priority: .utility) { LocalProfile.load() }.value
             profile = summary
         }
-    }
-}
-
-// A single sheet of artwork reaches under the native tab bar. Only iOS renders the glass.
-private struct CampaignArt: View {
-    let asset: String
-    let isActive: Bool
-    var zoom: CGFloat = 1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        GeometryReader { proxy in
-            let wide = proxy.size.width / max(1, proxy.size.height) > 0.5
-            let photographHeight = min(proxy.size.width * 1.5, proxy.size.height * (wide ? 0.74 : 0.76))
-            let horizontal = min(proxy.size.width, photographHeight / 1.5)
-            ZStack(alignment: .top) {
-                HairTheme.paper
-                Image(asset)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: horizontal)
-                    .opacity(isActive || reduceMotion ? 1 : 0)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .black, location: 0.12),
-                            .init(color: .black, location: 0.68),
-                            .init(color: .clear, location: asset == "Contour" ? 0.96 : 0.90)
-                        ], startPoint: .top, endPoint: .bottom)
-                        .mask {
-                            let fade: CGFloat = asset == "Optics" ? 0.04 : 0.095
-                            LinearGradient(stops: [
-                                .init(color: .clear, location: 0),
-                                .init(color: .black, location: fade),
-                                .init(color: .black, location: 1 - fade),
-                                .init(color: .clear, location: 1)
-                            ], startPoint: .leading, endPoint: .trailing)
-                        }
-                    }
-                    .scaleEffect((isActive || reduceMotion ? 1 : 0.95) * zoom)
-                    .offset(y: proxy.size.height * (asset == "Contour" ? 0.067 : 0.044))
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.68), value: isActive)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.09), value: zoom)
-                LinearGradient(colors: [HairTheme.paper.opacity(0.9), HairTheme.paper.opacity(0)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: proxy.size.height * 0.20)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .clipped()
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }
 
@@ -410,57 +359,69 @@ private struct MeasureHome: View {
 }
 
 private struct OpticalHome: View {
+    var active = true
     var hasScan = false
     var hasHistory = false
     var open: () -> Void = {}
     var capture: () -> Void = {}
     @State private var visible = false
-    @State private var scale = 1
     @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 670
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
                 HStack {
-                    Text("眼镜搭配").font(.largeTitle.bold()).tracking(-0.9)
+                    Text("眼镜搭配")
+                        .font(.system(size: compact ? 31 : 34, weight: .bold))
+                        .tracking(-0.9)
                         .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Text(hasScan ? "已有扫描" : "TrueDepth").font(.caption.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Text(hasScan ? "已有扫描" : "TrueDepth")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(HairTheme.accent)
                         .padding(.horizontal, 11).padding(.vertical, 7)
                         .background(HairTheme.accent.opacity(0.10), in: Capsule())
                 }
-                .padding(.top, 10)
-                Spacer(minLength: 10)
-                VStack(alignment: .leading, spacing: compact ? 12 : 18) {
-                    Text("找到适合你的镜框")
-                        .font(.title2.bold())
-                    Picker("镜框大小示意", selection: $scale) {
-                        Text("小框").tag(0)
-                        Text("中框").tag(1)
-                        Text("大框").tag(2)
+                .padding(.horizontal, 22).padding(.top, 8)
+                HomeHero(active: active && visible, presentation: .eyewear)
+                    .frame(height: typeSize.isAccessibilitySize ? min(320, proxy.size.width * 0.85) : nil)
+                    .padding(.top, compact ? 18 : 20)
+                    .layoutPriority(-1)
+                VStack(spacing: compact ? 10 : 16) {
+                    VStack(spacing: 7) {
+                        Text("找到适合你的镜框")
+                            .font(compact ? .title2.bold() : .title.bold())
+                            .tracking(-0.7)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("根据面部比例，从 12 种框型中为你推荐 3 款。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("optics.scale")
-                    Text("上图仅示意大小。根据面部轮廓和比例，比较三款镜框与试戴尺寸。")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, compact ? 0 : 4)
+                    Button(action: hasScan ? open : capture) {
+                        Label(hasScan ? "查看我的镜框推荐" : "扫描面部选镜框", systemImage: "eyeglasses")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                    }
+                    .primaryAction()
+                    if hasScan || hasHistory {
+                        Button(hasScan ? "重新测量" : "使用最近的测量记录", action: hasScan ? capture : open)
+                            .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 38).frame(maxWidth: .infinity)
+                    }
                 }
-                Button(action: hasScan ? open : capture) {
-                    Text(hasScan ? "查看我的镜框推荐" : "扫描面部选镜框").frame(maxWidth: .infinity)
-                }
-                .primaryAction()
-                if hasScan || hasHistory {
-                    Button(hasScan ? "重新测量" : "使用最近的测量记录", action: hasScan ? capture : open)
-                        .frame(minHeight: 44).frame(maxWidth: .infinity)
-                }
-                Spacer().frame(height: compact ? 6 : 16)
+                .padding(.horizontal, compact ? 24 : 34)
+                .padding(.bottom, compact ? 24 : 36)
+                .padding(.top, compact ? 16 : 22)
             }
-            .padding(.horizontal, 24)
             .campaignLayout(size: proxy.size, largeText: typeSize.isAccessibilitySize)
-            .background(CampaignArt(asset: "Optics", isActive: visible, zoom: [0.73, 0.85, 1][scale]))
+            .background(HairTheme.paper.ignoresSafeArea())
         }
         .onAppear { visible = true }
+        .onDisappear { visible = false }
     }
 }
 

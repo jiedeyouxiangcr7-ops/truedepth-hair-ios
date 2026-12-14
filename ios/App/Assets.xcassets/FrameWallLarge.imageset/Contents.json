@@ -1,0 +1,8 @@
+{
+  "images": [
+    { "filename": "day.png", "idiom": "universal", "scale": "2x" },
+    { "filename": "night.png", "idiom": "universal", "scale": "2x",
+      "appearances": [{ "appearance": "luminosity", "value": "dark" }] }
+  ],
+  "info": { "author": "xcode", "version": 1 }
+}

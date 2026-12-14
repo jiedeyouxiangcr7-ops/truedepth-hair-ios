@@ -15,6 +15,8 @@ final class HomeStage {
 
     let root = Entity()
     let camera = PerspectiveCamera()
+    let presentation: HomePresentation
+    private let wall = Entity()
     private let figure = Entity()
     private let actor: Entity
     private let motion: AnimationResource
@@ -24,6 +26,8 @@ final class HomeStage {
     private var tiles: [Tile] = []
     private var lastFrame: HomeMotion?
     private var isDark: Bool?
+    private var wallSettled = false
+    private var lastWallTime: Float?
 
     private struct Tile {
         let entity: ModelEntity
@@ -31,7 +35,7 @@ final class HomeStage {
         var order: Int32 = -1
     }
 
-    static func load() async throws -> HomeStage {
+    static func load(presentation: HomePresentation) async throws -> HomeStage {
         guard let url = Bundle.main.url(forResource: "HomeActor", withExtension: "usdz") else {
             throw LoadError.noActor
         }
@@ -43,7 +47,7 @@ final class HomeStage {
         guard let (owner, animation) = animationSource(in: character) else {
             throw LoadError.missingAnimation
         }
-        let stage = HomeStage(character: character, owner: owner, animation: animation)
+        let stage = HomeStage(character: character, owner: owner, animation: animation, presentation: presentation)
         try await stage.buildWindows(library: library)
         return stage
     }
@@ -56,7 +60,8 @@ final class HomeStage {
         return nil
     }
 
-    private init(character: Entity, owner: Entity, animation: AnimationResource) {
+    private init(character: Entity, owner: Entity, animation: AnimationResource, presentation: HomePresentation) {
+        self.presentation = presentation
         actor = owner
         motion = animation
         figure.addChild(character)
@@ -98,6 +103,20 @@ final class HomeStage {
     }
 
     private func buildWindows(library: MTLLibrary) async throws {
+        switch presentation {
+        case .hair: try await buildRibbon(library: library)
+        case .eyewear: try await buildFrameWall(library: library)
+        }
+        var shade = try CustomMaterial(
+            surfaceShader: .init(named: "hairXFootprint", in: library), lightingModel: .unlit
+        )
+        shade.blending = .transparent(opacity: .init(floatLiteral: 1))
+        let floor = ModelEntity(mesh: .generatePlane(width: 1.44, depth: 1.16), materials: [shade])
+        floor.position.y = -0.005
+        root.addChild(floor)
+    }
+
+    private func buildRibbon(library: MTLLibrary) async throws {
         let mesh = try Self.strip()
         var glass = try CustomMaterial(
             surfaceShader: .init(named: "hairXWindow", in: library),
@@ -116,21 +135,42 @@ final class HomeStage {
             tiles.append(Tile(entity: entity, glass: glass))
             root.addChild(entity)
         }
-        var shade = try CustomMaterial(
-            surfaceShader: .init(named: "hairXFootprint", in: library), lightingModel: .unlit
-        )
-        shade.blending = .transparent(opacity: .init(floatLiteral: 1))
-        let floor = ModelEntity(mesh: .generatePlane(width: 1.44, depth: 1.16), materials: [shade])
-        floor.position.y = -0.005
-        root.addChild(floor)
     }
 
-    private static func strip() throws -> MeshResource {
+    private func buildFrameWall(library: MTLLibrary) async throws {
+        guard let image = UIImage(named: "FrameCatalog")?.cgImage else {
+            throw LoadError.missingPortrait("FrameCatalog")
+        }
+        // One shared atlas, one draw per independent glass window. There
+        // is deliberately no board behind the transparent space between them.
+        let atlas = try await TextureResource(image: image, options: .init(semantic: .color))
+        try Task.checkCancellation()
+        let mesh = try Self.strip(divisions: 1)
+        var glass = try CustomMaterial(
+            surfaceShader: .init(named: "hairXEyewear", in: library), lightingModel: .unlit
+        )
+        glass.faceCulling = .none
+        glass.blending = .transparent(opacity: .init(floatLiteral: 1))
+        glass.custom.texture = .init(atlas)
+        let rotation = simd_quatf(simd_float3x3(columns: (FrameMotion.right, FrameMotion.up, FrameMotion.inward)))
+        root.addChild(wall)
+        for index in 0..<FrameMotion.count {
+            let entity = ModelEntity(mesh: mesh, materials: [glass])
+            entity.name = "Frame.\(index)"
+            entity.isEnabled = false
+            entity.orientation = rotation
+            entity.components.set(ModelSortGroupComponent(group: sortGroup, order: Int32(index)))
+            tiles.append(Tile(entity: entity, glass: glass))
+            wall.addChild(entity)
+        }
+    }
+
+    private static func strip(divisions: Int = HomeMotion.divisions) throws -> MeshResource {
         var vertices: [SIMD3<Float>] = []
         var uv: [SIMD2<Float>] = []
         var indices: [UInt32] = []
-        for i in 0...HomeMotion.divisions {
-            let u = Float(i) / Float(HomeMotion.divisions)
+        for i in 0...divisions {
+            let u = Float(i) / Float(divisions)
             vertices += [[u - 0.5, -0.5, 0], [u - 0.5, 0.5, 0]]
             uv += [[u, 0], [u, 1]]
             if i > 0 {
@@ -152,6 +192,8 @@ final class HomeStage {
         controller?.stop()
         controller = actor.playAnimation(motion, transitionDuration: 0, startsPaused: true)
         lastFrame = nil
+        lastWallTime = nil
+        wallSettled = false
     }
 
     func detach() {
@@ -161,7 +203,6 @@ final class HomeStage {
     }
 
     func paint(at time: Float, dark: Bool) {
-        let cue = HomeMotion(time)
         let changed = dark != isDark
         if changed {
             isDark = dark
@@ -169,6 +210,11 @@ final class HomeStage {
             rim.light.intensity = dark ? 2250 : 1380
             fill.light.intensity = dark ? 245 : 430
         }
+        if presentation == .eyewear {
+            paintFrameWall(at: time, dark: dark, relight: changed)
+            return
+        }
+        let cue = HomeMotion(time)
         let settled = cue.time >= HomeMotion.duration && (lastFrame?.time ?? 0) >= HomeMotion.duration
         let reframing = lastFrame?.framing != cue.framing
         lastFrame = cue
@@ -212,5 +258,38 @@ final class HomeStage {
             tiles[i].order = order
             tiles[i].entity.components.set(ModelSortGroupComponent(group: sortGroup, order: order))
         }
+    }
+
+    private func paintFrameWall(at time: Float, dark: Bool, relight: Bool) {
+        let cue = FrameMotion(time)
+        if lastWallTime == nil || time < (lastWallTime ?? 0) {
+            camera.camera.fieldOfViewInDegrees = FrameMotion.fieldOfView
+            camera.look(at: FrameMotion.focus, from: HomeMotion.eye, relativeTo: nil)
+            wallSettled = false
+        }
+        lastWallTime = time
+        figure.scale = [1 + cue.breath * 0.002, 1 + cue.breath * 0.0022, 1]
+        wall.position.y = cue.lift
+        if wallSettled && !relight { return }
+        if !wallSettled, let controller {
+            controller.time = min(max(0, controller.duration - 0.001), TimeInterval(cue.pose))
+        }
+        for index in tiles.indices {
+            let entity = tiles[index].entity
+            guard let pane = cue.pane(index) else {
+                if entity.isEnabled { entity.isEnabled = false }
+                continue
+            }
+            if !wallSettled {
+                if !entity.isEnabled { entity.isEnabled = true }
+                entity.position = pane.center
+                // The transparent margin is reserved for the glass shadow.
+                let s = 1.36 * pane.scale
+                entity.scale = [s * FrameMotion.width, s * FrameMotion.height, 1]
+            }
+            tiles[index].glass.custom.value = SIMD4(Float(index), pane.age, FrameMotion.photoScale, dark ? 1 : 0)
+            entity.model?.materials = [tiles[index].glass]
+        }
+        wallSettled = time >= FrameMotion.duration
     }
 }

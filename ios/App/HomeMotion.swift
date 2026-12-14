@@ -1,15 +1,28 @@
 import Foundation
 
+enum HomePresentation {
+    case hair, eyewear
+
+    var duration: Float {
+        self == .eyewear ? FrameMotion.duration : HomeMotion.duration
+    }
+}
+
 /// Display-link timestamps are monotonic. Forget the last timestamp while
 /// hidden so time spent in the camera, in a sheet or off-app never counts.
 struct HomeClock {
     private(set) var elapsed: TimeInterval = 0
     private var previous: TimeInterval?
-    var matched: Bool { elapsed >= TimeInterval(HomeMotion.duration) }
+    let duration: TimeInterval
+    var matched: Bool { elapsed >= duration }
     var fps: Int { matched ? 24 : 60 }
 
+    init(presentation: HomePresentation = .hair) {
+        duration = TimeInterval(presentation.duration)
+    }
+
     mutating func pause() { previous = nil }
-    mutating func replay() { self = HomeClock() }
+    mutating func replay() { elapsed = 0; pause() }
 
     mutating func advance(to stamp: TimeInterval) {
         if let previous {
@@ -17,6 +30,65 @@ struct HomeClock {
             elapsed += stamp - previous
         }
         previous = stamp
+    }
+}
+
+/// The subject faces +X. The screen normal, extended backwards, meets
+/// his eyes. All twelve windows use this one basis and move together at rest.
+struct FrameMotion {
+    typealias V = SIMD3<Float>
+    static let count = 12
+    static let columns = 4
+    static let delay: Float = 0.098
+    static let entrance: Float = 0.485
+    static let duration = Float(count - 1) * delay + entrance
+    static let pitchX: Float = 0.697, pitchY: Float = 0.521, gap: Float = 0.052
+    static let width = pitchX - gap, height = pitchY - gap
+    static let focus = V(1.53, 1.205, 0)
+    static let center = V(1.85, 1.978, 0)
+    static let eyeLevel: Float = 1.54
+    static let photoScale: Float = 1.045
+    static let fieldOfView: Float = {
+        let d = HomeMotion.eye - focus
+        let distance = sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+        return 2 * atan(3.32 / (2 * HomeMotion.aspect * distance)) * 180 / .pi
+    }()
+    private static let tilt = atan2(center.y - eyeLevel, center.x)
+    private static let roll: Float = -0.233
+    static let right = V(-sin(tilt) * sin(roll), cos(tilt) * sin(roll), cos(roll))
+    static let up = V(-sin(tilt) * cos(roll), cos(tilt) * cos(roll), -sin(roll))
+    static let inward = V(-cos(tilt), -sin(tilt), 0)
+
+    struct Pane {
+        let center: V
+        let scale, age: Float
+    }
+
+    let time: Float
+    let pose, breath, lift: Float
+
+    init(_ seconds: Float) {
+        let t = max(0, seconds)
+        time = t
+        // Only use the relaxed, post-scan part of the same rigged clip.
+        let progress = min(1, t / Self.duration)
+        let eased = progress * progress * progress * (10 + progress * (-15 + 6 * progress))
+        pose = 3.62 + 0.81 * eased
+        let idle = max(0, t - Self.duration)
+        breath = sin(idle * 1.62) * HomeMotion.smooth(0, 0.82, idle)
+        lift = 0.011 * sin(idle * 1.37) * HomeMotion.smooth(0, 0.85, idle)
+    }
+
+    func pane(_ index: Int) -> Pane? {
+        let age = time - Float(index) * Self.delay
+        guard (0..<Self.count).contains(index), age > 0 else { return nil }
+        let remaining = 1 - min(1, age / Self.entrance)
+        let offset = remaining * remaining * remaining
+        let x = (Float(index % Self.columns) - 1.5) * Self.pitchX
+        let y = (1 - Float(index / Self.columns)) * Self.pitchY - 0.069 * offset
+        var position = Self.center + Self.right * x + Self.up * y
+        position -= Self.inward * (0.19 * offset)
+        return Pane(center: position, scale: 1 - 0.18 * offset, age: min(age, Self.entrance))
     }
 }
 

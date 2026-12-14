@@ -12,11 +12,14 @@ enum CheckHome {
         V(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x)
     }
     static func screen(_ x: V, _ cue: HomeMotion) -> SIMD2<Float> {
-        let toward = unit(cue.focus - HomeMotion.eye)
+        screen(x, focus: cue.focus, fov: cue.fieldOfView)
+    }
+    static func screen(_ x: V, focus: V, fov: Float) -> SIMD2<Float> {
+        let toward = unit(focus - HomeMotion.eye)
         let right = unit(cross(toward, V(0, 1, 0)))
         let up = cross(right, toward)
         let r = x - HomeMotion.eye
-        let f: Float = 225.5 / (tan(cue.fieldOfView * .pi / 360) * dot(toward, r))
+        let f: Float = 225.5 / (tan(fov * .pi / 360) * dot(toward, r))
         return SIMD2(201 + f * dot(r, right), 225.5 - f * dot(r, up))
     }
     static func corner(_ p: HomeMotion.Pane, _ x: Float, _ y: Float) -> V {
@@ -29,7 +32,60 @@ enum CheckHome {
         return r
     }
 
+    static func checkFrames() {
+        typealias F = FrameMotion
+        var clock = HomeClock(presentation: .eyewear)
+        clock.advance(to: 1)
+        clock.advance(to: 2.6)
+        precondition(clock.matched && clock.fps == 24)
+        clock.replay()
+        precondition(clock.elapsed == 0 && clock.fps == 60)
+        precondition(length(cross(F.right, F.up) - F.inward) < 0.00001)
+        let gaze = unit(V(0, F.eyeLevel, 0) - F.center)
+        precondition(length(gaze - F.inward) < 0.00001)
+        precondition(F.count == 12 && F.columns == 4 && F.width < F.pitchX && F.height < F.pitchY)
+        precondition(F.photoScale == 1.045)
+        func point(_ x: V) -> SIMD2<Float> {
+            screen(x, focus: F.focus, fov: F.fieldOfView)
+        }
+        let head = point(V(0.045, F.eyeLevel, 0))
+        let end = F(F.duration)
+        var average = V.zero
+        for i in 0..<F.count {
+            let start = Float(i) * F.delay
+            precondition(F(start).pane(i) == nil && F(start + 0.04).pane(i) != nil)
+            let p = end.pane(i)!
+            average += p.center
+            precondition(abs(p.scale - 1) < 0.0001 && abs(dot(p.center - F.center, F.inward)) < 0.0001)
+            precondition(length(F(120).pane(i)!.center - p.center) < 0.0001)
+            if i % 4 != 0 {
+                let offset = p.center - end.pane(i - 1)!.center
+                precondition(length(offset - F.right * F.pitchX) < 0.0001)
+            }
+            if i >= 4 {
+                let offset = p.center - end.pane(i - 4)!.center
+                precondition(length(offset + F.up * F.pitchY) < 0.0001)
+            }
+            for x: Float in [-0.5, 0.5] {
+                for y: Float in [-0.5, 0.5] {
+                    let corner = p.center + F.right * (x * F.width) + F.up * (y * F.height)
+                    let q = point(corner)
+                    precondition(q.x > head.x + 16 && q.x < 400 && q.y > 0 && q.y < 300)
+                }
+            }
+        }
+        precondition(length(average / Float(F.count) - F.center) < 0.0001)
+        for step in 0...240 {
+            let cue = F(Float(step) / 120)
+            let visible = (0..<F.count).filter { cue.pane($0) != nil }
+            precondition(visible == Array(0..<visible.count))
+            precondition(cue.pose >= 3.61 && cue.pose <= 4.44 && abs(cue.lift) <= 0.0111)
+        }
+        print("PASS: eyewear grid, perspective, actor clearance, reveal order, idle and replay")
+    }
+
     static func main() {
+        checkFrames()
         var clock = HomeClock()
         clock.advance(to: 10)
         clock.advance(to: 12.25)
