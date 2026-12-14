@@ -121,108 +121,107 @@ struct FaceCaptureView: View {
     @State private var unavailable = false
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if cameraAllowed {
-                    VStack(spacing: 10) {
-                        if !capture.foreheadOnly {
-                            HStack(spacing: 5) {
-                                ForEach(0..<ScanPose.allCases.count, id: \.self) { index in
-                                    Capsule().fill(index < capture.completed ? scanTint : .white.opacity(0.22))
-                                        .frame(height: 4)
-                                }
+        VStack(spacing: 0) {
+            if cameraAllowed {
+                VStack(spacing: 10) {
+                    if !capture.foreheadOnly {
+                        HStack(spacing: 5) {
+                            ForEach(0..<ScanPose.allCases.count, id: \.self) { index in
+                                Capsule().fill(index < capture.completed ? scanTint : .white.opacity(0.22))
+                                    .frame(height: 4)
                             }
-                            .frame(width: 146)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: capture.completed)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("扫描进度")
-                            .accessibilityValue("已完成 \(capture.completed) 个角度，共 5 个")
                         }
-                        Text(capture.heading)
-                            .font(.title3.bold())
-                            .multilineTextAlignment(.center)
-                            .contentTransition(.opacity)
-                            .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: capture.heading)
-                            .accessibilityAddTraits(.isHeader)
-                        Text("拨开刘海，让头发和额头的交界完整露出。")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        .frame(width: 146)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: capture.completed)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("扫描进度")
+                        .accessibilityValue("已完成 \(capture.completed) 个角度，共 5 个")
                     }
-                    .padding(.horizontal).padding(.vertical, 12)
-                    ZStack {
-                        FaceCameraPreview(capture: capture)
-                        FaceGuideOverlay(
-                            foreheadOnly: capture.foreheadOnly,
-                            completedCount: capture.completed,
-                            poseCompletedFlags: capture.poseCompletedFlags,
-                            currentPoseTarget: capture.currentPoseTarget,
-                            holdProgress: capture.holdProgress,
-                            isComplete: capture.result != nil
-                        )
-                        .transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-                    .padding(.horizontal, 10)
-                    VStack(spacing: 10) {
-                        if capture.result == nil {
-                            Text(capture.instruction).font(.headline)
-                                .accessibilityIdentifier("scan-status")
-                            Text(capture.angleFeedback)
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                        } else {
-                            Button {
-                                if let scan = capture.result { submitScan(scan) }
-                            } label: {
-                                Label(confirmButtonTitle, systemImage: "checkmark")
-                                    .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
-                            }
-                            .primaryAction()
-                            .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .frame(minHeight: 96)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.32), value: capture.result != nil)
-                } else if unavailable || permissionDenied {
-                    ContentUnavailableView {
-                        Label(permissionDenied ? "需要相机权限" : "无法使用面部扫描",
-                              systemImage: permissionDenied ? "camera" : "faceid")
-                    } description: {
-                        Text(capture.instruction).accessibilityIdentifier("scan-status")
-                    } actions: {
-                        if permissionDenied {
-                            Button("打开设置") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(url)
-                                }
-                            }
-                            .primaryAction()
-                        }
-                    }
-                } else {
-                    ProgressView("正在准备相机…").frame(maxHeight: .infinity)
+                    Text(capture.heading)
+                        .font(.title3.bold())
+                        .multilineTextAlignment(.center)
+                        .contentTransition(.opacity)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: capture.heading)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("拨开刘海，让头发和额头的交界完整露出。")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black.ignoresSafeArea())
-            .navigationTitle(capture.foreheadOnly ? "补扫额头" : "面部扫描")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        hasSubmitted = true
-                        autoConfirmTask?.cancel()
-                        autoConfirmTask = nil
-                        capture.setAutoConfirmCountdown(nil)
-                        dismiss()
-                    } label: { Label("取消扫描", systemImage: "xmark") }
+                .padding(.horizontal).padding(.vertical, 12)
+                ZStack {
+                    FaceCameraPreview(capture: capture)
+                    FaceGuideOverlay(
+                        foreheadOnly: capture.foreheadOnly,
+                        completedCount: capture.completed,
+                        poseCompletedFlags: capture.poseCompletedFlags,
+                        currentPoseTarget: capture.currentPoseTarget,
+                        holdProgress: capture.holdProgress,
+                        isComplete: capture.result != nil
+                    )
+                    .transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                .padding(.horizontal, 10)
+                VStack(spacing: 10) {
+                    if capture.result == nil {
+                        Text(capture.instruction).font(.headline)
+                            .accessibilityIdentifier("scan-status")
+                        Text(capture.angleFeedback)
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    } else {
+                        Button {
+                            if let scan = capture.result { submitScan(scan) }
+                        } label: {
+                            Label(confirmButtonTitle, systemImage: "checkmark")
+                                .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
+                        }
+                        .primaryAction()
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: 96)
+                .animation(reduceMotion ? nil : .spring(duration: 0.32), value: capture.result != nil)
+            } else if unavailable || permissionDenied {
+                ContentUnavailableView {
+                    Label(permissionDenied ? "需要相机权限" : "无法使用面部扫描",
+                          systemImage: permissionDenied ? "camera" : "faceid")
+                } description: {
+                    Text(capture.instruction).accessibilityIdentifier("scan-status")
+                } actions: {
+                    if permissionDenied {
+                        Button("打开设置") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        .primaryAction()
+                    }
+                }
+            } else {
+                ProgressView("正在准备相机…").frame(maxHeight: .infinity)
             }
         }
-        .preferredColorScheme(.dark)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .navigationTitle(capture.foreheadOnly ? "补扫额头" : "面部扫描")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    hasSubmitted = true
+                    autoConfirmTask?.cancel()
+                    autoConfirmTask = nil
+                    capture.setAutoConfirmCountdown(nil)
+                    dismiss()
+                } label: { Label("取消扫描", systemImage: "xmark") }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .toolbarColorScheme(.dark, for: .navigationBar, .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if permissionDenied && AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
                 permissionDenied = false
@@ -257,8 +256,10 @@ struct FaceCaptureView: View {
                 capture.setStatus("这台设备未提供 TrueDepth。你仍可在「我的」中导入 PLY 文件。")
                 return
             }
-            cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
-            if !cameraAllowed {
+            let allowed = await AVCaptureDevice.requestAccess(for: .video)
+            guard !Task.isCancelled else { return }
+            cameraAllowed = allowed
+            if !allowed {
                 permissionDenied = true
                 capture.setStatus("相机权限未开启。可在 iPhone 设置里给本 App 开启相机权限。")
             }
@@ -279,7 +280,6 @@ struct FaceCaptureView: View {
         autoConfirmTask = nil
         capture.setAutoConfirmCountdown(nil)
         onScan(scan)
-        dismiss()
     }
 }
 

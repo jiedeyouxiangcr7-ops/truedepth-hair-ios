@@ -73,11 +73,13 @@ function createHairPickers(panel, destination) {
     const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
     const bounds = group.getBoundingClientRect();
     const first = Math.max(10, bounds.top + 4);
-    const last = Math.min(innerHeight - 10, bounds.bottom - 4) - menu.offsetHeight;
+    const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hair-tab-inset")) || 0;
+    const bottom = innerHeight - inset - 10;
+    const last = Math.min(bottom, bounds.bottom - 4) - menu.offsetHeight;
     const center = anchor.top + anchor.height / 2;
     const row = list.children[selected];
     const aligned = center - row.offsetTop - row.offsetHeight / 2;
-    const top = first <= last ? clamp(aligned, first, last) : clamp(aligned, 10, innerHeight - menu.offsetHeight - 10);
+    const top = first <= last ? clamp(aligned, first, last) : clamp(aligned, 10, bottom - menu.offsetHeight);
     const left = clamp(anchor.right - menu.offsetWidth + 5, 10, document.documentElement.clientWidth - menu.offsetWidth - 10);
     menu.style.top = top + "px";
     menu.style.left = left + "px";

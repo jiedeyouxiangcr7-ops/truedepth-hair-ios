@@ -54,42 +54,41 @@ struct ARHairTryOnView: View {
     @State private var snapshotError = false
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                if ARFaceTrackingConfiguration.isSupported {
-                    ARFaceTryOnContainer(
-                        request: request,
-                        selectedIndex: selectedIndex,
-                        hairColor: selectedColor,
-                        yOffsetMeters: yOffsetMm * 0.001,
-                        onBindSnapshot: { fn in snapshotAction = fn }
-                    )
-                    .ignoresSafeArea()
-                    VStack {
-                        Spacer()
-                        adjustments
-                    }
-                } else {
-                    ContentUnavailableView("此设备不支持实时试戴", systemImage: "camera.viewfinder",
-                                           description: Text("请在支持 TrueDepth 的 iPhone 上使用。"))
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if ARFaceTrackingConfiguration.isSupported {
+                ARFaceTryOnContainer(
+                    request: request,
+                    selectedIndex: selectedIndex,
+                    hairColor: selectedColor,
+                    yOffsetMeters: yOffsetMm * 0.001,
+                    onBindSnapshot: { fn in snapshotAction = fn }
+                )
+                .ignoresSafeArea()
+                VStack {
+                    Spacer()
+                    adjustments
                 }
-            }
-            .navigationTitle("实时试戴")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(action: snapshot) {
-                        Label("拍照并分享", systemImage: snapshotBusy ? "hourglass" : "camera.fill")
-                    }
-                    .disabled(snapshotBusy || snapshotAction == nil)
-                }
+            } else {
+                ContentUnavailableView("此设备不支持实时试戴", systemImage: "camera.viewfinder",
+                                       description: Text("请在支持 TrueDepth 的 iPhone 上使用。"))
             }
         }
-        .preferredColorScheme(.dark)
+        .navigationTitle("实时试戴")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: snapshot) {
+                    Label("拍照并分享", systemImage: snapshotBusy ? "hourglass" : "camera.fill")
+                }
+                .disabled(snapshotBusy || snapshotAction == nil)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .toolbarColorScheme(.dark, for: .navigationBar, .tabBar)
         .alert("未能拍摄照片", isPresented: $snapshotError) {
             Button("好", role: .cancel) {}
         }

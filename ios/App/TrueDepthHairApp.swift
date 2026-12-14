@@ -14,6 +14,7 @@ struct TrueDepthHairApp: App {
 struct OfflineAppView: View {
     let route: WorkspaceRoute
     let onScan: (FaceScan) -> Void
+    let openCamera: (HairCamera) -> Void
     @EnvironmentObject private var catalog: HairCatalog
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,7 +25,9 @@ struct OfflineAppView: View {
     @State private var failed = false
     @State private var reload = UUID()
 
-    init(route: WorkspaceRoute, initialScan: FaceScan?, onScan: @escaping (FaceScan) -> Void) {
+    init(route: WorkspaceRoute, initialScan: FaceScan?, onScan: @escaping (FaceScan) -> Void,
+         openCamera: @escaping (HairCamera) -> Void) {
+        self.openCamera = openCamera
         self.route = route
         self.onScan = onScan
         _latestScan = State(initialValue: initialScan)
@@ -32,98 +35,101 @@ struct OfflineAppView: View {
 
     @State private var export: ExportFile?
     @State private var exportError = false
-    @State private var captureRequest: CaptureRequest?
-    @State private var arRequest: ARTryOnRequest?
+    @State private var appearanceCount = 0
     @State private var latestScan: FaceScan?
     @State private var scanError = false
 
     var body: some View {
-        NavigationStack {
-            if let page = Bundle.main.url(forResource: "Offline", withExtension: "html") {
-                ZStack {
-                    Color(uiColor: offlineBackground).ignoresSafeArea()
-                    OfflineWebView(
-                        page: page, route: route.id, backStep: backStep, scan: latestScan, catalog: catalog,
-                        onExport: exportReport,
-                        onExportImage: exportImage,
-                        onRenderPoster: handleRenderPoster,
-                        onStartARTryOn: handleStartARTryOn,
-                        onExportUSDZ: handleExportUSDZ,
-                        onCapture: startCapture,
-                        onScreen: { newTitle, back in
-                            title = newTitle
-                            canGoBack = back
-                            ready = true
-                        },
-                        onDismiss: { dismiss() },
-                        onLoadError: { failed = true },
-                        onScanError: { scanError = true }
-                    )
-                    .id(reload)
-                    .opacity(ready && !failed ? 1 : 0)
-                    .accessibilityHidden(!ready || failed)
-                    if failed {
-                        ContentUnavailableView {
-                            Label("未能打开内容", systemImage: "arrow.clockwise.circle")
-                        } actions: {
-                            Button("重新载入") {
-                                ready = false
-                                failed = false
-                                backStep = 0
-                                reload = UUID()
-                            }
-                        }
-                    } else if !ready {
-                        ProgressView("正在载入…")
+        if let page = Bundle.main.url(forResource: "Offline", withExtension: "html") {
+            ZStack {
+                Color(uiColor: offlineBackground).ignoresSafeArea()
+                // Keep the scrolling canvas under the floating bar. Only the end of the
+                // document and fixed controls need to clear the bar and the home indicator.
+                GeometryReader { safe in
+                    GeometryReader { canvas in
+                        let bottom = safe.frame(in: .global).maxY - safe.safeAreaInsets.bottom
+                        let overlap = max(0, canvas.frame(in: .global).maxY - bottom)
+                        OfflineWebView(
+                            page: page, route: route.id, backStep: backStep, scan: latestScan, catalog: catalog,
+                            bottomInset: overlap.rounded(.up), appearanceCount: appearanceCount,
+                            onExport: exportReport,
+                            onExportImage: exportImage,
+                            onRenderPoster: handleRenderPoster,
+                            onStartARTryOn: handleStartARTryOn,
+                            onExportUSDZ: handleExportUSDZ,
+                            onCapture: startCapture,
+                            onScreen: { newTitle, back in
+                                title = newTitle
+                                canGoBack = back
+                                ready = true
+                            },
+                            onDismiss: { dismiss() },
+                            onLoadError: { failed = true },
+                            onScanError: { scanError = true }
+                        )
                     }
+                    .ignoresSafeArea(.container, edges: .bottom)
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: ready)
-                .navigationTitle(title)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if canGoBack {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { backStep += 1 } label: {
-                                Label("返回", systemImage: "chevron.left")
-                            }
+                .id(reload)
+                .opacity(ready && !failed ? 1 : 0)
+                .accessibilityHidden(!ready || failed)
+                if failed {
+                    ContentUnavailableView {
+                        Label("未能打开内容", systemImage: "arrow.clockwise.circle")
+                    } actions: {
+                        Button("重新载入") {
+                            ready = false
+                            failed = false
+                            backStep = 0
+                            reload = UUID()
                         }
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
-                    }
+                } else if !ready {
+                    ProgressView("正在载入…")
                 }
-                .fullScreenCover(item: $captureRequest) { request in
-                    FaceCaptureView(reference: request.reference) { value in
-                        latestScan = value
-                        onScan(value)
-                    }
-                }
-                .fullScreenCover(item: $arRequest) { request in
-                    ARHairTryOnView(request: request)
-                }
-                .sheet(item: $export) { report in
-                    ShareReport(url: report.url)
-                        .presentationDetents([.medium, .large])
-                }
-                .alert("无法保存报告", isPresented: $exportError) {
-                    Button("好", role: .cancel) {}
-                }
-                .alert("无法载入这次扫描", isPresented: $scanError) {
-                    Button("好", role: .cancel) { if !ready { dismiss() } }
-                } message: {
-                    Text("请重新扫脸，或在「我的」中导入已有的 PLY。")
-                }
-            } else {
-                ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
-                    .toolbar { Button("关闭") { dismiss() } }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: ready)
+            .navigationTitle(title)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if canGoBack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { backStep += 1 } label: {
+                            Label("返回", systemImage: "chevron.left")
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
+                }
+            }
+            .onAppear { appearanceCount += 1 }
+            .sheet(item: $export) { report in
+                ShareReport(url: report.url)
+                    .presentationDetents([.medium, .large])
+            }
+            .alert("无法保存报告", isPresented: $exportError) {
+                Button("好", role: .cancel) {}
+            }
+            .alert("无法载入这次扫描", isPresented: $scanError) {
+                Button("好", role: .cancel) { if !ready { dismiss() } }
+            } message: {
+                Text("请重新扫脸，或在「我的」中导入已有的 PLY。")
+            }
+        } else {
+            ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
+                .toolbar { Button("关闭") { dismiss() } }
         }
     }
 
     private func startCapture(foreheadOnly: Bool) {
         let reference = foreheadOnly && latestScan?.supportsForeheadRescan == true ? latestScan : nil
-        captureRequest = CaptureRequest(reference: reference)
+        let result = $latestScan
+        openCamera(HairCamera(.scan(reference: reference) { [onScan] value in
+            result.wrappedValue = value
+            onScan(value)
+        }))
     }
 
     private func exportReport(_ text: String) {
@@ -189,7 +195,7 @@ struct OfflineAppView: View {
         guard let jsonData = text.data(using: .utf8),
               let req = try? JSONDecoder().decode(ARTryOnRequest.self, from: jsonData)
         else { return }
-        arRequest = req
+        openCamera(HairCamera(.tryOn(req)))
     }
 
     private func handleExportUSDZ(_ text: String) {
@@ -202,11 +208,6 @@ struct OfflineAppView: View {
         }
         export = ExportFile(url: url)
     }
-}
-
-private struct CaptureRequest: Identifiable {
-    let id = UUID()
-    let reference: FaceScan?
 }
 
 private struct ExportFile: Identifiable {
@@ -424,6 +425,8 @@ struct OfflineWebView: UIViewRepresentable {
     let backStep: Int
     let scan: FaceScan?
     let catalog: HairCatalog
+    let bottomInset: CGFloat
+    let appearanceCount: Int
     let onExport: (String) -> Void
     let onExportImage: (String) -> Void
     let onRenderPoster: (String, WKWebView?) -> Void
@@ -452,12 +455,15 @@ struct OfflineWebView: UIViewRepresentable {
         view.backgroundColor = offlineBackground
         view.scrollView.backgroundColor = offlineBackground
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
         view.loadFileURL(page, allowingReadAccessTo: page)
         return view
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.updateViewport(in: view)
+        context.coordinator.refreshIfNeeded(in: view)
         context.coordinator.deliverScan(to: view)
         context.coordinator.goBackIfRequested(in: view)
     }
@@ -473,6 +479,35 @@ struct OfflineWebView: UIViewRepresentable {
         private var pageLoaded = false
         private var deliveredScan: UUID?
         private var handledBackStep = 0
+        private var appliedInset: CGFloat?
+        private var lastAppearance = 0
+
+        func updateViewport(in view: WKWebView) {
+            let inset = parent.bottomInset
+            if view.scrollView.verticalScrollIndicatorInsets.bottom != inset {
+                view.scrollView.verticalScrollIndicatorInsets.bottom = inset
+            }
+            guard pageLoaded, appliedInset != inset else { return }
+            appliedInset = inset
+            view.callAsyncJavaScript(
+                "document.documentElement.style.setProperty('--hair-tab-inset', bottom + 'px')",
+                arguments: ["bottom": Double(inset)], in: nil, in: .page
+            ) { _ in }
+        }
+
+        // Other tabs can change saved reports and favorites. Refresh those snapshots
+        // without reloading the page, losing a form selection, or re-submitting a scan.
+        func refreshIfNeeded(in view: WKWebView) {
+            guard pageLoaded, lastAppearance != parent.appearanceCount else { return }
+            lastAppearance = parent.appearanceCount
+            if !parent.route.hasPrefix("style/") && parent.route != "optics" {
+                deliverHistory(to: view)
+            }
+            view.callAsyncJavaScript(
+                "globalThis.receiveHairFavorites?.(favoriteIDs)",
+                arguments: ["favoriteIDs": parent.catalog.favorites.sorted()], in: nil, in: .page
+            ) { _ in }
+        }
 
         func goBackIfRequested(in webView: WKWebView) {
             guard pageLoaded, handledBackStep != parent.backStep else { return }
@@ -484,6 +519,7 @@ struct OfflineWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             pageLoaded = false
+            appliedInset = nil
             deliveredScan = nil
         }
 
@@ -517,6 +553,8 @@ struct OfflineWebView: UIViewRepresentable {
                     return
                 }
                 self.pageLoaded = true
+                self.lastAppearance = self.parent.appearanceCount
+                self.updateViewport(in: webView)
                 self.deliverScan(to: webView)
             }
         }

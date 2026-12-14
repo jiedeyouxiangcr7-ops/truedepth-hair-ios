@@ -85,14 +85,12 @@ private struct LookPhoto: View {
 
 struct Lookbook: View {
     @Binding var favoritesOnly: Bool
-    let tryOn: (String) -> Void
+    let zoom: Namespace.ID
     @EnvironmentObject private var catalog: HairCatalog
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var length = ""
     @State private var lowCare = false
-    @State private var path: [Haircut] = []
-    @Namespace private var zoom
 
     private var displayed: [Haircut] {
         catalog.cuts.filter { cut in
@@ -103,85 +101,75 @@ struct Lookbook: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Picker("发型长度", selection: $length) {
-                        Text("全部").tag("")
-                        Text("短发").tag("short")
-                        Text("中发").tag("medium")
-                        Text("长发").tag("long")
-                    }
-                    .pickerStyle(.segmented)
-                    HStack {
-                        Text("\(displayed.count) 款\(favoritesOnly ? "收藏" : "发型")")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
-                        Spacer()
-                        Button { lowCare.toggle() } label: {
-                            Label("易打理", systemImage: lowCare ? "checkmark.circle.fill" : "circle")
-                                .font(.subheadline.weight(.medium))
-                        }
-                        .tint(lowCare ? HairTheme.accent : Color.secondary)
-                        .accessibilityValue(lowCare ? "已选中" : "未选中")
-                    }
-                    .frame(minHeight: 36)
-                    .padding(.vertical, -8)
-                    if displayed.isEmpty {
-                        ContentUnavailableView {
-                            Label(favoritesOnly && catalog.favorites.isEmpty ? "还没有收藏" : "没有符合条件的发型",
-                                  systemImage: favoritesOnly ? "heart" : "scissors")
-                        } description: {
-                            Text("打开喜欢的发型，轻点爱心即可收藏。")
-                        } actions: {
-                            Button("浏览全部发型") {
-                                favoritesOnly = false
-                                length = ""
-                                lowCare = false
-                            }.buttonStyle(.bordered)
-                        }
-                        .padding(.top, 64)
-                    } else {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
-                                                 count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 23) {
-                            ForEach(displayed) { cut in
-                                NavigationLink(value: cut) {
-                                    tile(cut)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("look." + cut.id)
-                                .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
-                            }
-                        }
-                    }
-                    Text("发型图片为 AI 生成的示意图。").font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.vertical)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Picker("发型长度", selection: $length) {
+                    Text("全部").tag("")
+                    Text("短发").tag("short")
+                    Text("中发").tag("medium")
+                    Text("长发").tag("long")
                 }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: displayed.map(\.id))
-            }
-            .navigationTitle(favoritesOnly ? "我的收藏" : "发型图鉴")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { favoritesOnly.toggle() } label: {
-                        Image(systemName: favoritesOnly ? "heart.fill" : "heart")
-                            .foregroundStyle(favoritesOnly ? Color.pink : Color.primary)
-                            .contentTransition(.symbolEffect(.replace))
+                .pickerStyle(.segmented)
+                HStack {
+                    Text("\(displayed.count) 款\(favoritesOnly ? "收藏" : "发型")")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                    Spacer()
+                    Button { lowCare.toggle() } label: {
+                        Label("易打理", systemImage: lowCare ? "checkmark.circle.fill" : "circle")
+                            .font(.subheadline.weight(.medium))
                     }
-                    .accessibilityLabel(favoritesOnly ? "查看全部发型" : "只看收藏")
+                    .tint(lowCare ? HairTheme.accent : Color.secondary)
+                    .accessibilityValue(lowCare ? "已选中" : "未选中")
                 }
-            }
-            .navigationDestination(for: Haircut.self) { cut in
-                if #available(iOS 18, *), !reduceMotion {
-                    LookDetail(cut: cut, tryOn: tryOn)
-                        .navigationTransition(.zoom(sourceID: cut.id, in: zoom))
+                .frame(minHeight: 36)
+                .padding(.vertical, -8)
+                if displayed.isEmpty {
+                    ContentUnavailableView {
+                        Label(favoritesOnly && catalog.favorites.isEmpty ? "还没有收藏" : "没有符合条件的发型",
+                              systemImage: favoritesOnly ? "heart" : "scissors")
+                    } description: {
+                        Text("打开喜欢的发型，轻点爱心即可收藏。")
+                    } actions: {
+                        Button("浏览全部发型") {
+                            favoritesOnly = false
+                            length = ""
+                            lowCare = false
+                        }.buttonStyle(.bordered)
+                    }
+                    .padding(.top, 64)
                 } else {
-                    LookDetail(cut: cut, tryOn: tryOn)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
+                                             count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 23) {
+                        ForEach(displayed) { cut in
+                            NavigationLink(value: HairPage.look(cut)) {
+                                tile(cut)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("look." + cut.id)
+                            .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                    }
                 }
+                Text("发型图片为 AI 生成的示意图。").font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical)
+            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: displayed.map(\.id))
+        }
+        .navigationTitle(favoritesOnly ? "我的收藏" : "发型图鉴")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { favoritesOnly.toggle() } label: {
+                    Image(systemName: favoritesOnly ? "heart.fill" : "heart")
+                        .foregroundStyle(favoritesOnly ? Color.pink : Color.primary)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(favoritesOnly ? "查看全部发型" : "只看收藏")
             }
         }
         .onChange(of: favoritesOnly) { _, showSaved in
-            if showSaved { length = ""; lowCare = false; path = [] }
+            if showSaved { length = ""; lowCare = false }
         }
     }
 
@@ -210,14 +198,23 @@ struct Lookbook: View {
     }
 }
 
-private struct LookDetail: View {
+struct LookDetail: View {
     let cut: Haircut
+    let zoom: Namespace.ID
     let tryOn: (String) -> Void
     @EnvironmentObject private var catalog: HairCatalog
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var favorite: Bool { catalog.favorites.contains(cut.id) }
 
     var body: some View {
+        if #available(iOS 18, *), !reduceMotion {
+            detailPage.navigationTransition(.zoom(sourceID: cut.id, in: zoom))
+        } else {
+            detailPage
+        }
+    }
+
+    private var detailPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 LookPhoto(cut: cut)
@@ -244,7 +241,6 @@ private struct LookDetail: View {
             .padding(.bottom, 24)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { catalog.toggle(cut.id) } label: {

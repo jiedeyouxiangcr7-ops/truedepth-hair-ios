@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum WorkspaceRoute: Identifiable {
+enum WorkspaceRoute: Identifiable, Hashable {
     case scan, optics, history, tools, account, style(String)
 
     var usesCurrentScan: Bool {
@@ -22,7 +22,29 @@ enum WorkspaceRoute: Identifiable {
     }
 }
 
-enum HairTab: Hashable { case measure, looks, optical, profile }
+enum HairTab: Hashable, CaseIterable { case measure, looks, optical, profile }
+
+// Camera requests are short-lived. The navigation path compares identities, never face meshes.
+struct HairCamera: Hashable {
+    enum Mode {
+        case scan(reference: FaceScan?, complete: (FaceScan) -> Void)
+        case tryOn(ARTryOnRequest)
+    }
+
+    private let id = UUID()
+    let mode: Mode
+
+    init(_ mode: Mode) { self.mode = mode }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+enum HairPage: Hashable {
+    case guide
+    case look(Haircut)
+    case workspace(WorkspaceRoute)
+    case camera(HairCamera)
+}
 
 enum HairTheme {
     static let accent = Color(uiColor: UIColor { traits in
@@ -45,9 +67,9 @@ extension View {
         }
     }
 
-    @ViewBuilder func galleryTabBehavior(enabled: Bool) -> some View {
+    @ViewBuilder func persistentTabs() -> some View {
         if #available(iOS 26.0, *) {
-            self.tabBarMinimizeBehavior(enabled ? .onScrollDown : .never)
+            self.tabBarMinimizeBehavior(.never)
         } else {
             self
         }
@@ -89,17 +111,13 @@ extension View {
 
 struct HairXShell: View {
     @State private var tab: HairTab = .measure
-    @State private var workspace: WorkspaceRoute?
-    @State private var guide = false
-    @State private var scanning = false
-    @State private var finishedScan: FaceScan?
+    @State private var paths: [HairTab: [HairPage]] = [:]
+    @Namespace private var lookZoom
     @State private var scan: FaceScan?
     @State private var favoritesOnly = false
     @State private var profile = LocalProfile()
     @StateObject private var catalog = HairCatalog()
     @AppStorage("hairx.appearance") private var appearance = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     private var pendingForehead: Bool {
         guard let scan else { return false }
         return scan.supportsForeheadRescan && scan.hairlineCenter == nil
@@ -107,41 +125,123 @@ struct HairXShell: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            MeasureHome(active: tab == .measure && !guide && !scanning && workspace == nil && finishedScan == nil,
-                        hasScan: scan != nil, pendingForehead: pendingForehead, start: { scanning = true },
-                        resume: { workspace = .scan }, history: { workspace = .history },
-                        guide: { guide = true })
-                .tabItem { Label("测量", systemImage: "faceid") }.tag(HairTab.measure)
-            Lookbook(favoritesOnly: $favoritesOnly) { workspace = .style($0) }
-                .tabItem { Label("发型", systemImage: "square.grid.2x2") }.tag(HairTab.looks)
-            OpticalHome(hasScan: scan != nil, hasHistory: profile.count > 0,
-                        open: { workspace = .optics }, capture: { scanning = true })
-                .tabItem { Label("眼镜", systemImage: "eyeglasses") }.tag(HairTab.optical)
-            MyHair(profile: profile, appearance: $appearance, open: { workspace = $0 },
-                   favorites: { favoritesOnly = true; tab = .looks }, guide: { guide = true })
-                .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(HairTab.profile)
+            stack(.measure) {
+                MeasureHome(
+                    active: tab == .measure && paths[.measure, default: []].isEmpty,
+                    hasScan: scan != nil, pendingForehead: pendingForehead,
+                    start: { startScan(in: .measure) },
+                    resume: { push(.workspace(.scan), in: .measure) },
+                    history: { push(.workspace(.history), in: .measure) },
+                    guide: { push(.guide, in: .measure) }
+                )
+                .toolbar(.hidden, for: .navigationBar)
+            }
+            .tabItem { Label("测量", systemImage: "faceid") }.tag(HairTab.measure)
+
+            stack(.looks) {
+                Lookbook(favoritesOnly: $favoritesOnly, zoom: lookZoom)
+            }
+            .tabItem { Label("发型", systemImage: "square.grid.2x2") }.tag(HairTab.looks)
+
+            stack(.optical) {
+                OpticalHome(hasScan: scan != nil, hasHistory: profile.count > 0,
+                            open: { push(.workspace(.optics), in: .optical) },
+                            capture: { startScan(in: .optical) })
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+            .tabItem { Label("眼镜", systemImage: "eyeglasses") }.tag(HairTab.optical)
+
+            stack(.profile) {
+                MyHair(profile: profile, appearance: $appearance,
+                       open: { push(.workspace($0), in: .profile) },
+                       favorites: { paths[.looks] = []; favoritesOnly = true; tab = .looks },
+                       guide: { push(.guide, in: .profile) })
+            }
+            .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(HairTab.profile)
         }
-        .galleryTabBehavior(enabled: tab == .looks && !reduceMotion)
+        .persistentTabs()
         .tint(HairTheme.accent)
         .environmentObject(catalog)
         .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
-        .sheet(isPresented: $guide) { ScanGuide() }
-        .fullScreenCover(isPresented: $scanning, onDismiss: {
-            // Finish the camera presentation before showing the report.
-            guard let completed = finishedScan else { return }
-            scan = completed
-            finishedScan = nil
-            workspace = tab == .optical ? .optics : .scan
-        }) {
-            FaceCaptureView(reference: tab == .measure && pendingForehead ? scan : nil) { finishedScan = $0 }
-        }
-        .fullScreenCover(item: $workspace, onDismiss: reloadProfile) { route in
-            OfflineAppView(route: route, initialScan: route.usesCurrentScan ? scan : nil,
-                           onScan: { scan = $0 })
-                .environmentObject(catalog)
-                .tint(HairTheme.accent)
+        .onChange(of: tab) { previous, _ in
+            // Keep completed pages and their scroll positions. Never leave a live camera in a hidden stack.
+            if case .camera = paths[previous]?.last { paths[previous]?.removeLast() }
+            reloadProfile()
         }
         .onAppear(perform: reloadProfile)
+    }
+
+    private func stack<Root: View>(_ owner: HairTab, @ViewBuilder root: () -> Root) -> some View {
+        let path = Binding<[HairPage]>(
+            get: { paths[owner, default: []] },
+            set: { paths[owner] = $0 }
+        )
+        return NavigationStack(path: path) {
+            root()
+                .navigationDestination(for: HairPage.self) { page in
+                    destination(page, in: owner)
+                        .toolbar(.visible, for: .navigationBar, .tabBar)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ page: HairPage, in owner: HairTab) -> some View {
+        switch page {
+        case .guide:
+            ScanGuide()
+                .navigationBarBackButtonHidden(true)
+        case .look(let cut):
+            LookDetail(cut: cut, zoom: lookZoom) { push(.workspace(.style($0)), in: owner) }
+        case .workspace(let route):
+            OfflineAppView(
+                route: route, initialScan: route.usesCurrentScan ? scan : nil,
+                onScan: { accept($0, in: owner) },
+                openCamera: { push(.camera($0), in: owner) }
+            )
+            .navigationBarBackButtonHidden(true)
+            .onDisappear(perform: reloadProfile)
+        case .camera(let request):
+            if tab == owner {
+                Group {
+                    switch request.mode {
+                    case .scan(let reference, let complete):
+                        FaceCaptureView(reference: reference) { value in
+                            guard tab == owner, paths[owner]?.last == page else { return }
+                            paths[owner]?.removeLast()
+                            complete(value)
+                        }
+                    case .tryOn(let request):
+                        ARHairTryOnView(request: request)
+                    }
+                }
+                .navigationBarBackButtonHidden(true)
+            }
+        }
+    }
+
+    private func push(_ page: HairPage, in owner: HairTab) {
+        guard owner == tab else { return }
+        paths[owner, default: []].append(page)
+    }
+
+    private func startScan(in owner: HairTab) {
+        let reference = owner == .measure && pendingForehead ? scan : nil
+        let request = HairCamera(.scan(reference: reference) { value in
+            accept(value, in: owner)
+            push(.workspace(owner == .optical ? .optics : .scan), in: owner)
+        })
+        push(.camera(request), in: owner)
+    }
+
+    private func accept(_ value: FaceScan, in owner: HairTab) {
+        scan = value
+        // A fresh scan invalidates other tabs' fittings, but not a gallery detail or a history page.
+        for other in HairTab.allCases where other != owner {
+            if case .workspace(let route) = paths[other]?.last, route.usesCurrentScan {
+                paths[other]?.removeLast()
+            }
+        }
     }
 
     private func reloadProfile() {
@@ -367,28 +467,25 @@ private struct OpticalHome: View {
 private struct ScanGuide: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    Image(systemName: "faceid")
-                        .font(.system(size: 60, weight: .light))
-                        .foregroundStyle(HairTheme.accent)
-                        .accessibilityHidden(true)
-                    Text("开始之前").font(.largeTitle.bold())
-                    step("sun.max", "面向柔和的光线", "将 iPhone 竖直举到眼睛高度，保持自然表情。")
-                    step("person.crop.square", "露出完整发际线", "摘下眼镜，拨开刘海，让头发与额头的交界完整露出。")
-                    step("arrow.triangle.2.circlepath", "跟随提示缓慢转头", "每个角度稳定片刻。额头采集不完整时，只需补扫额头。")
-                }
-                .padding(26)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                Image(systemName: "faceid")
+                    .font(.system(size: 60, weight: .light))
+                    .foregroundStyle(HairTheme.accent)
+                    .accessibilityHidden(true)
+                Text("开始之前").font(.largeTitle.bold())
+                step("sun.max", "面向柔和的光线", "将 iPhone 竖直举到眼睛高度，保持自然表情。")
+                step("person.crop.square", "露出完整发际线", "摘下眼镜，拨开刘海，让头发与额头的交界完整露出。")
+                step("arrow.triangle.2.circlepath", "跟随提示缓慢转头", "每个角度稳定片刻。额头采集不完整时，只需补扫额头。")
             }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
+            .padding(26)
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") { dismiss() }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func step(_ icon: String, _ title: String, _ text: String) -> some View {
@@ -432,53 +529,51 @@ private struct MyHair: View {
     @AppStorage("hairx.disableFeedback") private var disableFeedback = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button { open(.account) } label: {
-                        HStack(spacing: 16) {
-                            Image("Contour").resizable().scaledToFill()
-                                .frame(width: 65, height: 65).clipShape(Circle()).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(profile.name).font(.title3.bold()).lineLimit(1)
-                                Text("本机个人资料").foregroundStyle(.secondary).font(.subheadline)
-                            }
-                            Spacer()
-                            chevron
+        List {
+            Section {
+                Button { open(.account) } label: {
+                    HStack(spacing: 16) {
+                        Image("Contour").resizable().scaledToFill()
+                            .frame(width: 65, height: 65).clipShape(Circle()).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(profile.name).font(.title3.bold()).lineLimit(1)
+                            Text("本机个人资料").foregroundStyle(.secondary).font(.subheadline)
                         }
-                        .padding(.vertical, 5).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-                Section {
-                    item("测量记录", icon: "clock.arrow.circlepath", value: "\(profile.count)") { open(.history) }
-                    item("收藏的发型", icon: "heart", value: "\(catalog.favorites.count)", action: favorites)
-                    item("导入与测量工具", icon: "square.and.arrow.down") { open(.tools) }
-                }
-                Section {
-                    Picker(selection: $appearance) {
-                        Text("跟随系统").tag(0)
-                        Text("浅色").tag(1)
-                        Text("深色").tag(2)
-                    } label: {
-                        Label("外观", systemImage: "circle.lefthalf.filled")
+                        Spacer()
+                        chevron
                     }
-                    Toggle(isOn: Binding(get: { !disableFeedback }, set: { disableFeedback = !$0 })) {
-                        Label("触感反馈", systemImage: "waveform")
-                    }
-                    item("扫描指南", icon: "questionmark.circle", action: guide)
-                } footer: {
-                    VStack(spacing: 8) {
-                        Label("扫描和发型分析均在 iPhone 上完成", systemImage: "lock.shield")
-                        Text("Hair X  " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
-                            .font(.caption2)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 14)
-                }
+                    .padding(.vertical, 5).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
-            .navigationTitle("我的")
+            Section {
+                item("测量记录", icon: "clock.arrow.circlepath", value: "\(profile.count)") { open(.history) }
+                item("收藏的发型", icon: "heart", value: "\(catalog.favorites.count)", action: favorites)
+                item("导入与测量工具", icon: "square.and.arrow.down") { open(.tools) }
+            }
+            Section {
+                Picker(selection: $appearance) {
+                    Text("跟随系统").tag(0)
+                    Text("浅色").tag(1)
+                    Text("深色").tag(2)
+                } label: {
+                    Label("外观", systemImage: "circle.lefthalf.filled")
+                }
+                Toggle(isOn: Binding(get: { !disableFeedback }, set: { disableFeedback = !$0 })) {
+                    Label("触感反馈", systemImage: "waveform")
+                }
+                item("扫描指南", icon: "questionmark.circle", action: guide)
+            } footer: {
+                VStack(spacing: 8) {
+                    Label("扫描和发型分析均在 iPhone 上完成", systemImage: "lock.shield")
+                    Text("Hair X  " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
+                        .font(.caption2)
+                }
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .padding(.top, 14)
+            }
         }
+        .navigationTitle("我的")
     }
 
     private var chevron: some View {
@@ -505,7 +600,9 @@ private struct MyHair: View {
 #Preview("Hair X") { HairXShell() }
 #Preview("眼镜搭配") { OpticalHome() }
 #Preview("图鉴试戴") {
-    OfflineAppView(route: .style("korean_comma_part"), initialScan: nil, onScan: { _ in })
-        .environmentObject(HairCatalog())
+    NavigationStack {
+        OfflineAppView(route: .style("korean_comma_part"), initialScan: nil, onScan: { _ in }, openCamera: { _ in })
+            .environmentObject(HairCatalog())
+    }
 }
 #endif
