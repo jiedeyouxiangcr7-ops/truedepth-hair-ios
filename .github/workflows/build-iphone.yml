@@ -4,11 +4,71 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      check_tabs:
+        description: Exercise tab navigation on the iPhone 17 Pro simulator
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  check-tabs:
+    if: github.event_name == 'workflow_dispatch' && inputs.check_tabs
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Hair X UI tests with a synthetic mesh
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          python3 ios/build_offline.py
+          if ! xcrun --sdk iphonesimulator metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          choices = [(tuple(map(int, key.split("iOS-")[1].split("-"))), item["udid"])
+                     for key, rows in devices.items() if "iOS-26-" in key
+                     for item in rows if item["name"] == "iPhone 17 Pro"]
+          print(max(choices)[1])')"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl ui "$device" appearance dark
+          xcodebuild -quiet -project ios/TrueDepthHair.xcodeproj \
+            -scheme TrueDepthHair -configuration Debug \
+            -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/tabs-build" \
+            -resultBundlePath "$RUNNER_TEMP/tabs.xcresult" test
+
+      - name: Export simulator screenshots
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d "$RUNNER_TEMP/tabs.xcresult" ]]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tabs.xcresult" --output-path "$RUNNER_TEMP/frames"
+          fi
+
+      - name: Save simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: HairX-Tab-Checks
+          path: |
+            ${{ runner.temp }}/frames/*.png
+            ${{ runner.temp }}/frames/*.jpeg
+            ${{ runner.temp }}/frames/*.jpg
+            ${{ runner.temp }}/frames/manifest.json
+          retention-days: 3
+
   build-ipa:
     runs-on: macos-15
     timeout-minutes: 15

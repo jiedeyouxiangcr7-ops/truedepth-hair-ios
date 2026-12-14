@@ -247,6 +247,20 @@ struct FaceCaptureView: View {
             autoConfirmTask = nil
         }
         .task {
+            #if targetEnvironment(simulator)
+            // XCUITest can exercise the real scan -> report transition without camera hardware.
+            if let data = ProcessInfo.processInfo.environment["HAIRX_UI_MESH"]?.data(using: .utf8),
+               let grid = try? JSONDecoder().decode([[Int]].self, from: data),
+               grid.count == 2, grid[0].count == 3660, grid[1].count == 6912 {
+                try? await Task.sleep(for: .milliseconds(750))
+                guard !Task.isCancelled else { return }
+                submitScan(FaceScan(vertices: grid[0].map { Float($0) / 100_000 },
+                                    triangles: grid[1], depthViews: 5,
+                                    baseVertexCount: 1220, baseTriangleCount: 2304,
+                                    hairlineCenter: SIMD3(0, 0.09, 0.021)))
+                return
+            }
+            #endif
             guard ARFaceTrackingConfiguration.isSupported,
                   ARFaceTrackingConfiguration.supportedVideoFormats.contains(where: {
                       $0.captureDeviceType == .builtInTrueDepthCamera

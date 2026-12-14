@@ -4,6 +4,42 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+		B51000000000000000000001 /* TabNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51000000000000000000002; };
+		B51000000000000000000002 /* TabNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabNavigationTests.swift; sourceTree = "<group>"; };
+		B51000000000000000000003 /* HairXUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HairXUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B51000000000000000000004 /* UITests */ = {isa = PBXGroup; children = (B51000000000000000000002,); path = UITests; sourceTree = "<group>"; };
+		B51000000000000000000005 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B51000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
+		B51000000000000000000006 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B51000000000000000000007 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B51000000000000000000008 /* HairXUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B51000000000000000000009;
+			buildPhases = (B51000000000000000000005, B51000000000000000000006, B51000000000000000000007,);
+			buildRules = ();
+			dependencies = (B5100000000000000000000D,);
+			name = HairXUITests;
+			productName = HairXUITests;
+			productReference = B51000000000000000000003;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		B51000000000000000000009 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (B5100000000000000000000A, B5100000000000000000000B,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B5100000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.truedepthhair.offlineprototype.UITests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = TrueDepthHair; };
+			name = Debug;
+		};
+		B5100000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.truedepthhair.offlineprototype.UITests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = TrueDepthHair; };
+			name = Release;
+		};
+		B5100000000000000000000C = {isa = PBXContainerItemProxy; containerPortal = A4100000000000000000000C; proxyType = 1; remoteGlobalIDString = A41000000000000000000008; remoteInfo = TrueDepthHair; };
+		B5100000000000000000000D = {isa = PBXTargetDependency; target = A41000000000000000000008; targetProxy = B5100000000000000000000C; };
 		A4100000000000000000002B /* HomeHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4100000000000000000002C; };
 		A4100000000000000000002C /* HomeHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeHero.swift; sourceTree = "<group>"; };
 		A4100000000000000000002D /* HomeMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4100000000000000000002E; };
@@ -51,17 +87,20 @@
 		};
 		A41000000000000000000009 = {
 			isa = PBXGroup;
-			children = (A4100000000000000000000A, A4100000000000000000000B, A41000000000000000000016,);
+			children = (A4100000000000000000000A, B51000000000000000000004, A4100000000000000000000B, A41000000000000000000016,);
 			sourceTree = "<group>";
 		};
 		A4100000000000000000000A /* App */ = {isa = PBXGroup; children = (A4100000000000000000002C, A4100000000000000000002E, A41000000000000000000030, A41000000000000000000032, A41000000000000000000034, A4100000000000000000002A, A41000000000000000000028, A41000000000000000000026, A41000000000000000000003, A41000000000000000000018, A4100000000000000000001E, A41000000000000000000022, A41000000000000000000024, A41000000000000000000004, A4100000000000000000001A, A4100000000000000000001C,); path = App; sourceTree = "<group>"; };
-		A4100000000000000000000B /* Products */ = {isa = PBXGroup; children = (A41000000000000000000005,); name = Products; sourceTree = "<group>"; };
+		A4100000000000000000000B /* Products */ = {isa = PBXGroup; children = (A41000000000000000000005, B51000000000000000000003,); name = Products; sourceTree = "<group>"; };
 		A4100000000000000000000C /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 1600;
-				TargetAttributes = {A41000000000000000000008 = {CreatedOnToolsVersion = 16.0; }; };
+				TargetAttributes = {
+					A41000000000000000000008 = {CreatedOnToolsVersion = 16.0; };
+					B51000000000000000000008 = {CreatedOnToolsVersion = 26.3; TestTargetID = A41000000000000000000008; };
+				};
 			};
 			buildConfigurationList = A41000000000000000000011;
 			compatibilityVersion = "Xcode 14.0";
@@ -72,7 +111,7 @@
 			productRefGroup = A4100000000000000000000B;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (A41000000000000000000008,);
+			targets = (A41000000000000000000008, B51000000000000000000008,);
 		};
 		A4100000000000000000000F /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A41000000000000000000010 /* Target configurations */ = {
@@ -101,12 +140,12 @@
 		};
 		A41000000000000000000014 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = {SDKROOT = iphoneos; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; };
+			buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; };
 			name = Debug;
 		};
 		A41000000000000000000015 /* Release */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = {SDKROOT = iphoneos; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
+			buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; };
 			name = Release;
 		};
 		A41000000000000000000016 /* Target.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Target.xcconfig; sourceTree = "<group>"; };

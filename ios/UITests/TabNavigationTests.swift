@@ -1,0 +1,162 @@
+import XCTest
+
+// Simulator only. The tests never read a person's face data or an existing history.
+@MainActor
+final class TabNavigationTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let names = ["测量", "发型", "眼镜", "我的"]
+
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
+    private func launch(mesh: Bool = false) throws {
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if mesh { app.launchEnvironment["HAIRX_UI_MESH"] = try syntheticMesh() }
+        app.launch()
+        XCTAssertTrue(app.buttons["measure.start"].waitForExistence(timeout: 30))
+    }
+
+    private func snapshot(_ label: String) {
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = label
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    private func checkTabs(_ label: String) {
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 8), label)
+        snapshot(label)
+        for name in names {
+            XCTAssertTrue(tabs.buttons[name].isHittable, "\(label) – \(name)")
+        }
+    }
+
+    private func select(_ name: String) {
+        app.tabBars.buttons[name].firstMatch.tap()
+    }
+
+    private func open(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 18), element.description)
+        element.tap()
+    }
+
+    private func webButton(_ label: String) -> XCUIElement {
+        app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    }
+
+    private func scrollToButton(_ label: String) -> XCUIElement {
+        let button = webButton(label)
+        let page = app.webViews.firstMatch
+        for _ in 0..<6 {
+            if button.exists && button.isHittable && button.frame.maxY <= app.tabBars.firstMatch.frame.minY { break }
+            let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.73))
+            let finish = page.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25))
+            start.press(forDuration: 0.08, thenDragTo: finish)
+        }
+        snapshot("底部操作-" + label)
+        XCTAssertTrue(button.isHittable, label)
+        XCTAssertLessThanOrEqual(button.frame.maxY, app.tabBars.firstMatch.frame.minY + 1, label)
+        return button
+    }
+
+    func testResultsAndReport() throws {
+        try launch(mesh: true)
+        open(app.buttons["measure.start"])
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(webButton("查看脸模").waitForExistence(timeout: 35), app.debugDescription)
+        checkTabs("测量结果")
+        print("Hair X viewport", app.frame, "page", page.frame, "tab bar", app.tabBars.firstMatch.frame)
+        XCTAssertEqual(page.frame.maxY, app.frame.maxY, accuracy: 1)
+        page.swipeUp(velocity: .slow)
+        checkTabs("滚动中的测量结果")
+        _ = scrollToButton("生成发型报告")
+        open(webButton("发质，"))
+        open(app.buttons["微卷"].firstMatch)
+        let chosen = webButton("发质，微卷")
+        XCTAssertTrue(chosen.waitForExistence(timeout: 6))
+        let originalY = chosen.frame.midY
+        select("发型")
+        checkTabs("图鉴")
+        select("测量")
+        XCTAssertTrue(chosen.waitForExistence(timeout: 10))
+        XCTAssertEqual(chosen.frame.midY, originalY, accuracy: 3)
+        checkTabs("切回偏好")
+        scrollToButton("生成发型报告").tap()
+        XCTAssertTrue(webButton("导出报告").waitForExistence(timeout: 18))
+        _ = scrollToButton("导出报告")
+        checkTabs("发型报告")
+        select("眼镜")
+        open(app.buttons["查看我的镜框推荐"])
+        XCTAssertTrue(page.waitForExistence(timeout: 12))
+        checkTabs("镜框推荐")
+        select("我的")
+        open(app.buttons.matching(NSPredicate(format: "label CONTAINS '测量记录'")).firstMatch)
+        XCTAssertTrue(page.waitForExistence(timeout: 12))
+        checkTabs("测量记录")
+    }
+
+    func testDetailAndCamera() throws {
+        try launch()
+        checkTabs("测量首页")
+        open(app.buttons["measure.start"])
+        XCTAssertTrue(app.buttons["取消扫描"].waitForExistence(timeout: 8))
+        checkTabs("扫描")
+        select("发型")
+        open(app.buttons["look.side_part"])
+        XCTAssertTrue(app.buttons["look.tryOn"].waitForExistence(timeout: 8))
+        checkTabs("发型详情")
+        open(app.buttons["look.tryOn"])
+        XCTAssertTrue(webButton("AR 实时试戴").waitForExistence(timeout: 30))
+        checkTabs("三维试戴")
+        scrollToButton("AR 实时试戴").tap()
+        XCTAssertTrue(app.navigationBars["实时试戴"].waitForExistence(timeout: 15))
+        checkTabs("实时试戴")
+        select("测量")
+        XCTAssertTrue(app.buttons["measure.start"].waitForExistence(timeout: 10))
+        select("发型")
+        XCTAssertTrue(webButton("AR 实时试戴").waitForExistence(timeout: 12))
+        open(app.navigationBars.buttons["关闭"].firstMatch)
+        XCTAssertTrue(app.buttons["look.tryOn"].waitForExistence(timeout: 10))
+        select("我的")
+        open(app.buttons.matching(NSPredicate(format: "label CONTAINS '扫描指南'")).firstMatch)
+        checkTabs("扫描指南")
+        open(app.buttons["完成"])
+        open(app.buttons.matching(NSPredicate(format: "label CONTAINS '导入与测量工具'")).firstMatch)
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 12))
+        checkTabs("导入与测量工具")
+    }
+
+    // A mathematical surface with the topology required by prepareFaceScan.
+    private func syntheticMesh() throws -> String {
+        var indices = Array(0..<1220)
+        for (id, slot) in [(1028,593), (471,561), (1004,955), (927,925),
+                           (36,478), (1049,1204), (765,32), (330,0)] {
+            indices.swapAt(try XCTUnwrap(indices.firstIndex(of: id)), slot)
+        }
+        var vertices = [Int](repeating: 0, count: 3660)
+        var triangles = [Int]()
+        for row in 0...36 {
+            let y = 0.092 - Double(row) * 0.19 / 36
+            let taper = 0.10 * pow(max(0,y) / 0.10, 1.3) + 0.44 * pow(max(0,-y) / 0.098, 2)
+            for col in 0...32 {
+                let i = row * 33 + col
+                let x = Double(col - 16) / 16
+                let nose = 0.016 * exp(-pow((y + 0.011) / 0.025, 2) - pow(x / 0.15, 2))
+                let z = 0.026 * (1 - x * x) + nose - 0.008 * pow(y / 0.092, 2)
+                if i < indices.count {
+                    let offset = 3 * indices[i]
+                    for (axis, value) in [0.072 * x * (1 - taper), y, z].enumerated() {
+                        vertices[offset + axis] = Int((value * 100_000).rounded())
+                    }
+                }
+                if row > 0 && col > 0 {
+                    triangles += [i-34,i-33,i,i-34,i,i-1].map { indices[min(1219, $0)] }
+                }
+            }
+        }
+        return String(decoding: try JSONEncoder().encode([vertices, triangles]), as: UTF8.self)
+    }
+}
