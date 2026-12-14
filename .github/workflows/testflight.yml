@@ -2,6 +2,17 @@ name: Upload Hair X to TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Hosted Mac for archiving and signing
+        type: choice
+        required: true
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-26
+          - macos-15
 
 permissions:
   contents: read
@@ -12,7 +23,9 @@ concurrency:
 
 jobs:
   upload:
-    runs-on: macos-15-intel
+    runs-on: >-
+      ${{ contains(fromJSON('["macos-26-intel","macos-26","macos-15"]'), inputs.runner)
+          && inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
