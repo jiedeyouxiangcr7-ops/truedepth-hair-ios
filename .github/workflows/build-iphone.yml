@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      use_intel:
+        description: Use an Intel Mac if Apple silicon runners are busy
+        required: false
+        type: boolean
+        default: false
       check_tabs:
         description: Exercise tab navigation on the iPhone 17 Pro simulator
         required: false
@@ -73,7 +78,7 @@ jobs:
           retention-days: 3
 
   build-ipa:
-    runs-on: macos-15
+    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
