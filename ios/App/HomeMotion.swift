@@ -11,14 +11,34 @@ enum HomePresentation {
 /// Scene events can keep arriving while the actual render surface is blank.
 /// Require both a stable, attached scene and a nonempty image from that scene.
 struct HomeFrameGate {
+    private enum Progress: Int { case creating, mounted, attached, sampling, displayed }
+    private var progress = Progress.creating
+    private let coldStart: Bool
     private var frames = 0
     private var lastUpdate: TimeInterval?
     private var reference: TimeInterval
     private var verified = false
+    private var sampledBlank = false
     var stable: Bool { frames >= 3 }
     var ready: Bool { stable && verified }
+    #if targetEnvironment(simulator)
+    var failurePhase: String { sampledBlank && !verified ? "blank" : String(describing: progress) }
+    #endif
 
-    init(start: TimeInterval) { reference = start }
+    init(start: TimeInterval, coldStart: Bool = false) {
+        reference = start
+        self.coldStart = coldStart
+    }
+
+    // Account for initial GPU setup separately. Each milestone grants time
+    // once, so a stream of updates with empty images cannot hide a stall.
+    private mutating func mark(_ step: Progress, at now: TimeInterval) {
+        guard step.rawValue > progress.rawValue else { return }
+        progress = step
+        reference = max(reference, now)
+    }
+
+    mutating func mounted(at now: TimeInterval) { mark(.mounted, at: now) }
 
     mutating func observe(at now: TimeInterval, attached: Bool) {
         guard attached else {
@@ -36,7 +56,8 @@ struct HomeFrameGate {
         }
         lastUpdate = now
         frames = min(3, frames + 1)
-        if ready { reference = now }
+        mark(stable ? .sampling : .attached, at: now)
+        if ready { reference = max(reference, now) }
     }
 
     mutating func checkImage(_ luminance: [UInt8], at now: TimeInterval) {
@@ -46,11 +67,19 @@ struct HomeFrameGate {
         let values = luminance.sorted()
         let trim = values.count / 100
         verified = Int(values[values.count - trim - 1]) - Int(values[trim]) > 40
-        if verified { reference = now }
+        if verified {
+            mark(.displayed, at: now)
+            reference = now
+            lastUpdate = now
+        } else {
+            sampledBlank = true
+        }
     }
 
     func stalled(at now: TimeInterval) -> Bool {
-        now - reference >= (ready ? 0.8 : 2.4)
+        let waitingForFirstImage = coldStart && progress != .displayed && !sampledBlank
+        let limit = ready ? 0.8 : (waitingForFirstImage ? 8.0 : 2.4)
+        return now - reference >= limit
     }
 }
 

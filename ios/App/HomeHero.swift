@@ -106,7 +106,7 @@ private struct LiveHomeHero: View {
                 .accessibilityLabel(presentation == .hair ? "重播发型匹配演示" : "重播 12 款镜框展示")
                 .accessibilityIdentifier(presentation == .hair ? "measure.hero.replay" : "optics.hero.replay")
                 #if targetEnvironment(simulator)
-                .accessibilityValue(Text(verbatim: live ? "live" : playback.failed ? "poster" : "warming"))
+                .accessibilityValue(Text(verbatim: live ? "live" : playback.failed ? "poster-" + playback.failurePhase : "warming"))
                 #endif
             }
         }
@@ -159,6 +159,9 @@ private final class HomePlayback: ObservableObject {
     @Published private(set) var stage: HomeStage?
     @Published private(set) var ready = false
     @Published private(set) var failed = false
+    #if targetEnvironment(simulator)
+    private(set) var failurePhase = ""
+    #endif
 
     private var assets: HomeStage.Assets?
     private var visit: UUID?
@@ -182,34 +185,44 @@ private final class HomePlayback: ObservableObject {
                 visit = nil
             }
         }
-        do {
-            if assets == nil {
-                clock = HomeClock(presentation: presentation)
-                let loaded = try await HomeStage.load(presentation: presentation)
-                try Task.checkCancellation()
-                guard visit == id else { return }
-                assets = loaded
-            }
-            guard let assets else { return }
-            // One new surface on a stall. No endless retries on an
-            // unsupported renderer, and no retry while a camera is open.
-            for _ in 0..<2 {
-                let scene = try HomeStage(assets: assets)
+        let coldStart = assets == nil
+        if coldStart { clock = HomeClock(presentation: presentation) }
+        // Retry a transient resource error or a stalled surface once. Give
+        // SwiftUI a turn to release the old view before attaching its replacement.
+        for attempt in 0..<2 {
+            do {
+                if attempt > 0 {
+                    try await Task.sleep(for: .milliseconds(220))
+                    guard visit == id else { return }
+                }
+                if assets == nil {
+                    let loaded = try await HomeStage.load(presentation: presentation)
+                    try Task.checkCancellation()
+                    guard visit == id else { return }
+                    assets = loaded
+                }
+                guard let assets else { return }
+                let scene = try HomeStage(assets: assets, coldStart: coldStart)
                 stage = scene
                 await display(scene)
                 try Task.checkCancellation()
                 guard visit == id else { return }
+                #if targetEnvironment(simulator)
+                failurePhase = scene.failurePhase
+                #endif
                 unmount()
+            } catch {
+                guard !Task.isCancelled, visit == id else { return }
+                assets = nil
+                #if targetEnvironment(simulator)
+                failurePhase = String(describing: type(of: error))
+                #endif
+                #if DEBUG
+                print("Hair X home scene unavailable", error)
+                #endif
             }
-            failed = true
-        } catch {
-            guard !Task.isCancelled, visit == id else { return }
-            failed = true
-            assets = nil
-            #if DEBUG
-            print("Hair X home scene unavailable", error)
-            #endif
         }
+        failed = true
     }
 
     private func display(_ scene: HomeStage) async {

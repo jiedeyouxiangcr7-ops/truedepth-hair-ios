@@ -30,9 +30,12 @@ final class HomeStage {
     private var probe: UUID?
     private var nextProbe: TimeInterval = 0
     private let ticks = AsyncStream<TimeInterval>.makeStream(bufferingPolicy: .bufferingNewest(1))
-    private var gate = HomeFrameGate(start: CACurrentMediaTime())
+    private var gate: HomeFrameGate
     var updates: AsyncStream<TimeInterval> { ticks.stream }
     var stalled: Bool { gate.stalled(at: CACurrentMediaTime()) }
+    #if targetEnvironment(simulator)
+    var failurePhase: String { gate.failurePhase }
+    #endif
 
     private let sortGroup = ModelSortGroup()
     private var tiles: [Tile] = []
@@ -90,7 +93,7 @@ final class HomeStage {
         return nil
     }
 
-    init(assets: Assets) throws {
+    init(assets: Assets, coldStart: Bool) throws {
         let character = assets.character.clone(recursive: true)
         guard let (owner, animation) = Self.animationSource(in: character) else {
             throw LoadError.missingAnimation
@@ -98,6 +101,7 @@ final class HomeStage {
         presentation = assets.presentation
         actor = owner
         motion = animation
+        gate = HomeFrameGate(start: CACurrentMediaTime(), coldStart: coldStart)
         figure.addChild(character)
         root.addChild(figure)
         camera.camera.near = 0.15
@@ -226,6 +230,7 @@ final class HomeStage {
         subscription = view.scene.subscribe(to: SceneEvents.Update.self) { _ in
             sink.yield(CACurrentMediaTime())
         }
+        gate.mounted(at: CACurrentMediaTime())
     }
 
     /// The watchdog and the frame consumer both run on the main actor and

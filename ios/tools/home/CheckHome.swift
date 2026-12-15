@@ -120,6 +120,27 @@ enum CheckHome {
         gate.checkImage(subject, at: 11.07)
         precondition(gate.ready && !gate.stalled(at: 11.8))
 
+        // First use can spend seconds creating a Metal surface, mounting the
+        // camera, or returning the image. Give each real milestone time.
+        var cold = HomeFrameGate(start: 0, coldStart: true)
+        cold.mounted(at: 6.2)
+        precondition(!cold.stalled(at: 12) && cold.stalled(at: 14.3))
+        cold.observe(at: 12.1, attached: true)
+        cold.observe(at: 12.15, attached: true)
+        cold.observe(at: 12.2, attached: true)
+        precondition(!cold.ready && !cold.stalled(at: 17.1))
+        var stuck = cold
+        cold.checkImage(subject, at: 17.2)
+        cold.observe(at: 17.22, attached: true)
+        precondition(cold.ready && !cold.stalled(at: 17.8))
+        // More ticks and blank callbacks are not forward progress.
+        for i in 1...30 {
+            let stamp = 12.2 + Double(i) / 10
+            stuck.observe(at: stamp, attached: true)
+            stuck.checkImage(blank, at: stamp)
+        }
+        precondition(!stuck.ready && stuck.stalled(at: 15.2))
+
         var clock = HomeClock()
         var active = 0, idle = 0
         for tick in 0..<1200 {

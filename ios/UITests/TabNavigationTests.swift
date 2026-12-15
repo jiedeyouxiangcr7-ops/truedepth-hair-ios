@@ -68,7 +68,7 @@ final class TabNavigationTests: XCTestCase {
         let hero = app.buttons[identifier]
         XCTAssertTrue(hero.waitForExistence(timeout: 12), label)
         if settled {
-            let state = NSPredicate(format: "identifier == %@ AND (value == 'live' OR value == 'poster')", identifier)
+            let state = NSPredicate(format: "identifier == %@ AND (value == 'live' OR value BEGINSWITH 'poster-')", identifier)
             // Check the actual mode after capturing the frame, even on timeout.
             _ = app.buttons.matching(state).firstMatch.waitForExistence(timeout: 30)
         }
