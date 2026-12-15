@@ -99,7 +99,7 @@ private struct LiveHomeHero: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(presentation == .hair ? "重播发型匹配演示" : "重播 12 款镜框展示")
                 .accessibilityIdentifier(presentation == .hair ? "measure.hero.replay" : "optics.hero.replay")
-                #if DEBUG && targetEnvironment(simulator)
+                #if targetEnvironment(simulator)
                 .accessibilityValue(Text(verbatim: live ? "live" : playback.failed ? "poster" : "warming"))
                 #endif
             }
@@ -175,13 +175,12 @@ private final class HomePlayback: ObservableObject {
     }
 
     private func display(_ scene: HomeStage) async {
-        var gate = HomeFrameGate(start: CACurrentMediaTime())
         // A renderer whose make never completes cannot report its own stall.
         let watchdog = Task { @MainActor in
             while !Task.isCancelled {
                 try await Task.sleep(for: .milliseconds(250))
                 guard self.stage === scene else { return }
-                if gate.stalled(at: CACurrentMediaTime()) {
+                if scene.stalled {
                     scene.detach()
                     return
                 }
@@ -191,8 +190,8 @@ private final class HomePlayback: ObservableObject {
 
         for await stamp in scene.updates {
             guard !Task.isCancelled, stage === scene else { return }
-            gate.observe(at: stamp, attached: scene.attached)
-            if ready != gate.ready { ready = gate.ready }
+            let visible = scene.canReveal(at: stamp)
+            if ready != visible { ready = visible }
             guard ready else { clock.pause(); continue }
             if clock.sample(at: stamp) { scene.paint(at: time, dark: dark) }
         }

@@ -116,6 +116,7 @@ struct HairXShell: View {
     @State private var scan: FaceScan?
     @State private var favoritesOnly = false
     @State private var profile = LocalProfile()
+    @State private var profileRevision = 0
     @StateObject private var catalog = HairCatalog()
     @AppStorage("hairx.appearance") private var appearance = 0
     private var pendingForehead: Bool {
@@ -167,9 +168,14 @@ struct HairXShell: View {
         .onChange(of: tab) { previous, _ in
             // Keep completed pages and their scroll positions. Never leave a live camera in a hidden stack.
             if case .camera = paths[previous]?.last { paths[previous]?.removeLast() }
-            reloadProfile()
         }
-        .onAppear(perform: reloadProfile)
+        // Only a workspace can edit account/history. Switching between
+        // the home tabs shouldn't keep decoding the whole scan history.
+        .task(id: profileRevision) {
+            let summary = await Task.detached(priority: .utility) { LocalProfile.load() }.value
+            guard !Task.isCancelled else { return }
+            profile = summary
+        }
     }
 
     private func stack<Root: View>(_ owner: HairTab, @ViewBuilder root: () -> Root) -> some View {
@@ -201,7 +207,7 @@ struct HairXShell: View {
                 openCamera: { push(.camera($0), in: owner) }
             )
             .navigationBarBackButtonHidden(true)
-            .onDisappear(perform: reloadProfile)
+            .onDisappear { profileRevision += 1 }
         case .camera(let request):
             if tab == owner {
                 Group {
@@ -242,13 +248,6 @@ struct HairXShell: View {
             if case .workspace(let route) = paths[other]?.last, route.usesCurrentScan {
                 paths[other]?.removeLast()
             }
-        }
-    }
-
-    private func reloadProfile() {
-        Task {
-            let summary = await Task.detached(priority: .utility) { LocalProfile.load() }.value
-            profile = summary
         }
     }
 }

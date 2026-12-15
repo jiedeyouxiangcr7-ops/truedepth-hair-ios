@@ -25,11 +25,10 @@ final class HomeStage {
     private var controller: AnimationPlaybackController?
     private var subscription: EventSubscription?
     private let ticks = AsyncStream<TimeInterval>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    private var gate = HomeFrameGate(start: CACurrentMediaTime())
     var updates: AsyncStream<TimeInterval> { ticks.stream }
-    var attached: Bool {
-        guard let scene = root.scene, camera.scene === scene else { return false }
-        return root.isActive && camera.isActive && actor.isActive
-    }
+    var stalled: Bool { gate.stalled(at: CACurrentMediaTime()) }
+
     private let sortGroup = ModelSortGroup()
     private var tiles: [Tile] = []
     private var lastFrame: HomeMotion?
@@ -218,6 +217,15 @@ final class HomeStage {
         subscription = content.subscribe(to: SceneEvents.Update.self, on: nil, componentType: nil) { _ in
             sink.yield(CACurrentMediaTime())
         }
+    }
+
+    /// The watchdog and the frame consumer both run on the main actor and
+    /// only inspect the health of their own mounted stage.
+    func canReveal(at stamp: TimeInterval) -> Bool {
+        let attached = root.scene != nil && camera.scene === root.scene
+            && root.isActive && camera.isActive && actor.isActive
+        gate.observe(at: stamp, attached: attached)
+        return gate.ready
     }
 
     func detach() {
