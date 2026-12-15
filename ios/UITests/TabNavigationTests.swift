@@ -60,6 +60,65 @@ final class TabNavigationTests: XCTestCase {
         return button
     }
 
+    // The controls remain tappable even when the virtual scene is blank.
+    // Inspect only the artwork, excluding the title, CTA and tab bar.
+    private func checkHero(_ key: String, _ label: String, settled: Bool = false) throws {
+        let identifier = key + ".hero.replay"
+        let hero = app.buttons[identifier]
+        XCTAssertTrue(hero.waitForExistence(timeout: 12), label)
+        if settled {
+            let state = NSPredicate(format: "identifier == %@ AND (value == 'live' OR value == 'poster')", identifier)
+            XCTAssertTrue(app.buttons.matching(state).firstMatch.waitForExistence(timeout: 15), label)
+        }
+        let shot = hero.screenshot()
+        let image = try XCTUnwrap(shot.image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: 80 * 90)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 80, height: 90,
+                bitsPerComponent: 8, bytesPerRow: 80, space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 80, height: 90))
+        }
+        pixels.sort()
+        let contrast = Int(pixels[pixels.count - 73]) - Int(pixels[72])
+        let mode = hero.value as? String ?? "unknown"
+        print("Hair X hero", label, mode, "contrast", contrast)
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = label + "-" + mode
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertGreaterThan(contrast, 42, label + " artwork missing")
+        if settled { snapshot(label) }
+    }
+
+    func testHomeHeroRecovery() throws {
+        try launch(mesh: true)
+        try checkHero("measure", "Initial", settled: true)
+        open(app.buttons["measure.start"])
+        XCTAssertTrue(webButton("查看脸模").waitForExistence(timeout: 35))
+        open(app.navigationBars.buttons["关闭"].firstMatch)
+        try checkHero("measure", "Close-results")
+        select("眼镜")
+        open(app.buttons["查看我的镜框推荐"])
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20))
+        select("发型")
+        select("眼镜")
+        open(app.navigationBars.buttons["关闭"].firstMatch)
+        try checkHero("optics", "Close-recommendations")
+        try checkHero("optics", "Eyewear-restored", settled: true)
+        for pass in 1...3 {
+            select("发型")
+            select("测量")
+            try checkHero("measure", "Measure-\(pass)")
+            select("发型")
+            select("眼镜")
+            try checkHero("optics", "Eyewear-\(pass)")
+        }
+        try checkHero("optics", "Eyewear-final", settled: true)
+        select("测量")
+        try checkHero("measure", "Measure-final", settled: true)
+    }
+
     func testResultsAndReport() throws {
         try launch(mesh: true)
         open(app.buttons["measure.start"])

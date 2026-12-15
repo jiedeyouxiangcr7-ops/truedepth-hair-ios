@@ -84,7 +84,44 @@ enum CheckHome {
         print("PASS: eyewear grid, perspective, actor clearance, reveal order, idle and replay")
     }
 
+    static func checkRecovery() {
+        // No make, no active camera, or duplicate callbacks must leave the cover up.
+        var gate = HomeFrameGate(start: 0)
+        precondition(!gate.ready && !gate.stalled(at: 1.7) && gate.stalled(at: 1.81))
+        for i in 1...60 { gate.observe(at: Double(i) / 60, attached: false) }
+        precondition(!gate.ready && gate.stalled(at: 2))
+        gate = HomeFrameGate(start: 10)
+        for _ in 0..<4 { gate.observe(at: 10.01, attached: true) }
+        gate.observe(at: 10.02, attached: true)
+        precondition(!gate.ready)
+        gate.observe(at: 10.04, attached: true)
+        precondition(gate.ready && !gate.stalled(at: 10.8) && gate.stalled(at: 10.9))
+        gate.observe(at: 11, attached: true)
+        precondition(!gate.ready)
+        gate.observe(at: 11.03, attached: true)
+        gate.observe(at: 11.04, attached: false)
+        gate.observe(at: 11.05, attached: true)
+        precondition(!gate.ready)
+        gate.observe(at: 11.06, attached: true)
+        gate.observe(at: 11.07, attached: true)
+        precondition(gate.ready && !gate.stalled(at: 11.8))
+
+        var clock = HomeClock()
+        var active = 0, idle = 0
+        for tick in 0..<1200 {
+            let painted = clock.sample(at: 1.001 + Double(tick) / 120)
+            if painted && tick < 120 { active += 1 }
+            if painted && tick >= 1080 { idle += 1 }
+        }
+        precondition(active == 60 && idle == 24)
+        let before = clock.elapsed
+        clock.pause()
+        precondition(clock.sample(at: 420) && clock.elapsed == before)
+        print("PASS: first frames, detach, stalled scene, recovery, ProMotion and idle cadence")
+    }
+
     static func main() {
+        checkRecovery()
         checkFrames()
         var clock = HomeClock()
         clock.advance(to: 10)

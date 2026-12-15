@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import RealityKit
+import SwiftUI
 import UIKit
 import simd
 
@@ -22,6 +23,13 @@ final class HomeStage {
     private let motion: AnimationResource
     private let key = DirectionalLight(), rim = DirectionalLight(), fill = DirectionalLight()
     private var controller: AnimationPlaybackController?
+    private var subscription: EventSubscription?
+    private let ticks = AsyncStream<TimeInterval>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    var updates: AsyncStream<TimeInterval> { ticks.stream }
+    var attached: Bool {
+        guard let scene = root.scene, camera.scene === scene else { return false }
+        return root.isActive && camera.isActive && actor.isActive
+    }
     private let sortGroup = ModelSortGroup()
     private var tiles: [Tile] = []
     private var lastFrame: HomeMotion?
@@ -35,7 +43,17 @@ final class HomeStage {
         var order: Int32 = -1
     }
 
-    static func load(presentation: HomePresentation) async throws -> HomeStage {
+    /// Only share immutable resources. A previous RealityView can still be
+    /// tearing down while the tab's next view is already on screen.
+    struct Assets {
+        let presentation: HomePresentation
+        let character: Entity
+        let mesh: MeshResource
+        let panels: [CustomMaterial]
+        let footprint: ModelEntity
+    }
+
+    static func load(presentation: HomePresentation) async throws -> Assets {
         guard let url = Bundle.main.url(forResource: "HomeActor", withExtension: "usdz") else {
             throw LoadError.noActor
         }
@@ -44,12 +62,20 @@ final class HomeStage {
         }
         let character = try await Entity(contentsOf: url)
         try Task.checkCancellation()
-        guard let (owner, animation) = animationSource(in: character) else {
-            throw LoadError.missingAnimation
+        let panels: [CustomMaterial]
+        switch presentation {
+        case .hair: panels = try await ribbon(library: library)
+        case .eyewear: panels = try await frameWall(library: library)
         }
-        let stage = HomeStage(character: character, owner: owner, animation: animation, presentation: presentation)
-        try await stage.buildWindows(library: library)
-        return stage
+        let mesh = try strip(divisions: presentation == .hair ? HomeMotion.divisions : 1)
+        var shade = try CustomMaterial(
+            surfaceShader: .init(named: "hairXFootprint", in: library), lightingModel: .unlit
+        )
+        shade.blending = .transparent(opacity: .init(floatLiteral: 1))
+        let floor = ModelEntity(mesh: .generatePlane(width: 1.44, depth: 1.16), materials: [shade])
+        floor.position.y = -0.005
+        return Assets(presentation: presentation, character: character, mesh: mesh,
+                      panels: panels, footprint: floor)
     }
 
     private static func animationSource(in node: Entity) -> (Entity, AnimationResource)? {
@@ -60,8 +86,12 @@ final class HomeStage {
         return nil
     }
 
-    private init(character: Entity, owner: Entity, animation: AnimationResource, presentation: HomePresentation) {
-        self.presentation = presentation
+    init(assets: Assets) throws {
+        let character = assets.character.clone(recursive: true)
+        guard let (owner, animation) = Self.animationSource(in: character) else {
+            throw LoadError.missingAnimation
+        }
+        presentation = assets.presentation
         actor = owner
         motion = animation
         figure.addChild(character)
@@ -77,6 +107,23 @@ final class HomeStage {
         place(key, [-2, 7, -4], UIColor(red: 1, green: 0.965, blue: 0.925, alpha: 1))
         place(rim, [4, 2, 4], UIColor(red: 0.59, green: 0.77, blue: 1, alpha: 1))
         place(fill, [-5, 3, 4], UIColor(red: 0.90, green: 0.94, blue: 1, alpha: 1))
+        root.addChild(assets.footprint.clone(recursive: true))
+        if presentation == .eyewear { root.addChild(wall) }
+        for (index, glass) in assets.panels.enumerated() {
+            let entity = ModelEntity(mesh: assets.mesh, materials: [glass])
+            switch presentation {
+            case .hair:
+                entity.name = "Window." + HomeMotion.portraits[index]
+                root.addChild(entity)
+            case .eyewear:
+                entity.name = "Frame.\(index)"
+                entity.isEnabled = false
+                entity.orientation = simd_quatf(simd_float3x3(columns: (FrameMotion.right, FrameMotion.up, FrameMotion.inward)))
+                entity.components.set(ModelSortGroupComponent(group: sortGroup, order: Int32(index)))
+                wall.addChild(entity)
+            }
+            tiles.append(Tile(entity: entity, glass: glass))
+        }
     }
 
     /// Decode and downsample off the main actor. Only the final photo needs to
@@ -102,22 +149,8 @@ final class HomeStage {
         }
     }
 
-    private func buildWindows(library: MTLLibrary) async throws {
-        switch presentation {
-        case .hair: try await buildRibbon(library: library)
-        case .eyewear: try await buildFrameWall(library: library)
-        }
-        var shade = try CustomMaterial(
-            surfaceShader: .init(named: "hairXFootprint", in: library), lightingModel: .unlit
-        )
-        shade.blending = .transparent(opacity: .init(floatLiteral: 1))
-        let floor = ModelEntity(mesh: .generatePlane(width: 1.44, depth: 1.16), materials: [shade])
-        floor.position.y = -0.005
-        root.addChild(floor)
-    }
-
-    private func buildRibbon(library: MTLLibrary) async throws {
-        let mesh = try Self.strip()
+    private static func ribbon(library: MTLLibrary) async throws -> [CustomMaterial] {
+        var panels: [CustomMaterial] = []
         var glass = try CustomMaterial(
             surfaceShader: .init(named: "hairXWindow", in: library),
             geometryModifier: .init(named: "hairXCurve", in: library), lightingModel: .unlit
@@ -130,14 +163,12 @@ final class HomeStage {
             let photo = try await TextureResource(image: image, options: .init(semantic: .color))
             try Task.checkCancellation()
             glass.custom.texture = .init(photo)
-            let entity = ModelEntity(mesh: mesh, materials: [glass])
-            entity.name = "Window." + id
-            tiles.append(Tile(entity: entity, glass: glass))
-            root.addChild(entity)
+            panels.append(glass)
         }
+        return panels
     }
 
-    private func buildFrameWall(library: MTLLibrary) async throws {
+    private static func frameWall(library: MTLLibrary) async throws -> [CustomMaterial] {
         guard let image = UIImage(named: "FrameCatalog")?.cgImage else {
             throw LoadError.missingPortrait("FrameCatalog")
         }
@@ -145,27 +176,16 @@ final class HomeStage {
         // is deliberately no board behind the transparent space between them.
         let atlas = try await TextureResource(image: image, options: .init(semantic: .color))
         try Task.checkCancellation()
-        let mesh = try Self.strip(divisions: 1)
         var glass = try CustomMaterial(
             surfaceShader: .init(named: "hairXEyewear", in: library), lightingModel: .unlit
         )
         glass.faceCulling = .none
         glass.blending = .transparent(opacity: .init(floatLiteral: 1))
         glass.custom.texture = .init(atlas)
-        let rotation = simd_quatf(simd_float3x3(columns: (FrameMotion.right, FrameMotion.up, FrameMotion.inward)))
-        root.addChild(wall)
-        for index in 0..<FrameMotion.count {
-            let entity = ModelEntity(mesh: mesh, materials: [glass])
-            entity.name = "Frame.\(index)"
-            entity.isEnabled = false
-            entity.orientation = rotation
-            entity.components.set(ModelSortGroupComponent(group: sortGroup, order: Int32(index)))
-            tiles.append(Tile(entity: entity, glass: glass))
-            wall.addChild(entity)
-        }
+        return Array(repeating: glass, count: FrameMotion.count)
     }
 
-    private static func strip(divisions: Int = HomeMotion.divisions) throws -> MeshResource {
+    private static func strip(divisions: Int) throws -> MeshResource {
         var vertices: [SIMD3<Float>] = []
         var uv: [SIMD2<Float>] = []
         var indices: [UInt32] = []
@@ -188,18 +208,24 @@ final class HomeStage {
 
     // Start only after attaching to the virtual scene. Scrubbing a paused
     // controller avoids separate animation clocks drifting during interruptions.
-    func attach() {
-        controller?.stop()
+    func attach(to content: inout RealityViewCameraContent) {
+        guard subscription == nil else { return }
+        content.camera = .virtual
+        content.add(camera)
+        content.add(root)
         controller = actor.playAnimation(motion, transitionDuration: 0, startsPaused: true)
-        lastFrame = nil
-        lastWallTime = nil
-        wallSettled = false
+        let sink = ticks.continuation
+        subscription = content.subscribe(to: SceneEvents.Update.self, on: nil, componentType: nil) { _ in
+            sink.yield(CACurrentMediaTime())
+        }
     }
 
     func detach() {
+        subscription?.cancel()
+        subscription = nil
+        ticks.continuation.finish()
         controller?.stop()
         controller = nil
-        lastFrame = nil
     }
 
     func paint(at time: Float, dark: Bool) {

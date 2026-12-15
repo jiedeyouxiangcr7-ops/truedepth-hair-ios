@@ -15,13 +15,18 @@ on:
         required: false
         type: boolean
         default: false
+      check_heroes:
+        description: Check measurement and eyewear artwork on tab changes
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   check-tabs:
-    if: github.event_name == 'workflow_dispatch' && inputs.check_tabs
+    if: github.event_name == 'workflow_dispatch' && (inputs.check_tabs || inputs.check_heroes)
     runs-on: macos-26
     timeout-minutes: 32
     steps:
@@ -32,6 +37,8 @@ jobs:
 
       - name: Run Hair X UI tests with a synthetic mesh
         shell: bash
+        env:
+          HEROES_ONLY: ${{ inputs.check_heroes && !inputs.check_tabs }}
         run: |
           set -euo pipefail
           xcodebuild -version
@@ -53,7 +60,12 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/tabs-build")
           xcodebuild -quiet "${settings[@]}" build-for-testing
           wait "$boot"
-          xcrun simctl ui "$device" appearance dark
+          if [[ "$HEROES_ONLY" == true ]]; then
+            xcrun simctl ui "$device" appearance light
+            settings+=(-only-testing:HairXUITests/TabNavigationTests/testHomeHeroRecovery)
+          else
+            xcrun simctl ui "$device" appearance dark
+          fi
           xcodebuild "${settings[@]}" -resultBundlePath "$RUNNER_TEMP/tabs.xcresult" test-without-building
 
       - name: Export simulator screenshots

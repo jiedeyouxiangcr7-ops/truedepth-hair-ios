@@ -261,7 +261,6 @@ private struct MeasureHome: View {
     let resume: () -> Void
     let history: () -> Void
     let guide: () -> Void
-    @State private var visible = false
     @State private var expanded = false
     @Namespace private var quickTools
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -284,7 +283,7 @@ private struct MeasureHome: View {
                     }
                 }
                 .padding(.horizontal, 22).padding(.top, 8)
-                HomeHero(active: active && visible)
+                HomeHero(active: active)
                     .frame(height: typeSize.isAccessibilitySize ? min(320, proxy.size.width * 0.85) : nil)
                     .padding(.top, 4)
                     .layoutPriority(-1)
@@ -323,8 +322,7 @@ private struct MeasureHome: View {
             .campaignLayout(size: proxy.size, largeText: typeSize.isAccessibilitySize)
             .background(HairTheme.paper.ignoresSafeArea())
         }
-        .onAppear { visible = true }
-        .onDisappear { visible = false; expanded = false }
+        .onDisappear { expanded = false }
     }
 
     private var shortcuts: some View {
@@ -364,7 +362,6 @@ private struct OpticalHome: View {
     var hasHistory = false
     var open: () -> Void = {}
     var capture: () -> Void = {}
-    @State private var visible = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -384,7 +381,7 @@ private struct OpticalHome: View {
                         .background(HairTheme.accent.opacity(0.10), in: Capsule())
                 }
                 .padding(.horizontal, 22).padding(.top, 8)
-                HomeHero(active: active && visible, presentation: .eyewear)
+                HomeHero(active: active, presentation: .eyewear)
                     .frame(height: typeSize.isAccessibilitySize ? min(320, proxy.size.width * 0.85) : nil)
                     .padding(.top, compact ? 18 : 20)
                     .layoutPriority(-1)
@@ -420,8 +417,6 @@ private struct OpticalHome: View {
             .campaignLayout(size: proxy.size, largeText: typeSize.isAccessibilitySize)
             .background(HairTheme.paper.ignoresSafeArea())
         }
-        .onAppear { visible = true }
-        .onDisappear { visible = false }
     }
 }
 

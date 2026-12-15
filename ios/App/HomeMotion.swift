@@ -8,7 +8,38 @@ enum HomePresentation {
     }
 }
 
-/// Display-link timestamps are monotonic. Forget the last timestamp while
+/// A completed RealityView.make only means that its entities were submitted.
+/// Keep the poster until the currently mounted camera and actor have received
+/// consecutive scene updates. A silent scene must never consume retries forever.
+struct HomeFrameGate {
+    private var frames = 0
+    private var lastUpdate: TimeInterval?
+    private var reference: TimeInterval
+    var ready: Bool { frames >= 3 }
+
+    init(start: TimeInterval) { reference = start }
+
+    mutating func observe(at now: TimeInterval, attached: Bool) {
+        guard attached else {
+            frames = 0
+            lastUpdate = nil
+            return
+        }
+        if let lastUpdate {
+            guard now > lastUpdate else { return }
+            if now - lastUpdate > 0.35 { frames = 0 }
+        }
+        lastUpdate = now
+        frames = min(3, frames + 1)
+        if ready { reference = now }
+    }
+
+    func stalled(at now: TimeInterval) -> Bool {
+        now - reference >= (ready ? 0.8 : 1.8)
+    }
+}
+
+/// Scene timestamps are monotonic. Forget the last timestamp while
 /// hidden so time spent in the camera, in a sheet or off-app never counts.
 struct HomeClock {
     private(set) var elapsed: TimeInterval = 0
@@ -30,6 +61,14 @@ struct HomeClock {
             elapsed += stamp - previous
         }
         previous = stamp
+    }
+
+    /// Limit transform writes on ProMotion displays, including 24 fps idle.
+    mutating func sample(at stamp: TimeInterval) -> Bool {
+        let rate = Double(fps)
+        if let previous, floor(stamp * rate) <= floor(previous * rate) { return false }
+        advance(to: stamp)
+        return true
     }
 }
 

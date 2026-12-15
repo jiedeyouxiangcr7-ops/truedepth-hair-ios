@@ -8,7 +8,6 @@ import UIKit
 struct HomeHero: View {
     let active: Bool
     var presentation: HomePresentation = .hair
-    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -25,7 +24,7 @@ struct HomeHero: View {
                 )
                 Group {
                     if #available(iOS 18.0, *), !reduceMotion {
-                        LiveHomeHero(active: active && phase == .active, dark: night, presentation: presentation)
+                        LiveHomeHero(active: active && width > 1, dark: night, presentation: presentation)
                     } else {
                         HomePoster(matched: true, presentation: presentation)
                     }
@@ -62,43 +61,57 @@ private struct LiveHomeHero: View {
     let active: Bool
     let dark: Bool
     let presentation: HomePresentation
+    @Environment(\.scenePhase) private var phase
     @StateObject private var playback = HomePlayback()
+    @State private var retry = 0
 
     var body: some View {
+        let running = active && phase == .active
+        let live = running && playback.ready
         ZStack {
-            if active, let stage = playback.stage {
+            // This image survives loading, an interrupted make and the time
+            // between make returning and RealityKit starting to update.
+            HomePoster(matched: playback.failed || playback.matched, presentation: presentation)
+                .opacity(live ? 0 : 1)
+                .animation(live ? .easeOut(duration: 0.14) : nil, value: live)
+
+            if running, let stage = playback.stage {
                 RealityView { content in
-                    content.camera = .virtual
-                    guard !Task.isCancelled else { return }
-                    content.add(stage.camera)
-                    content.add(stage.root)
-                    playback.start(stage, dark: dark)
-                } placeholder: {
-                    HomePoster(matched: playback.matched, presentation: presentation)
+                    guard !Task.isCancelled, playback.stage === stage else { return }
+                    stage.attach(to: &content)
+                    stage.paint(at: playback.time, dark: dark)
                 }
+                .id(ObjectIdentifier(stage))
+                // Keep the surface drawable while warming up.
+                .opacity(live ? 1 : 0.01)
+                .animation(live ? .easeOut(duration: 0.14) : nil, value: live)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .onDisappear { playback.stop() }
+            }
 
-                Button(action: playback.replay) {
+            if running {
+                Button {
+                    playback.replay()
+                    if playback.failed { retry += 1 }
+                } label: {
                     Color.clear.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(presentation == .hair ? "重播发型匹配演示" : "重播 12 款镜框展示")
                 .accessibilityIdentifier(presentation == .hair ? "measure.hero.replay" : "optics.hero.replay")
-            } else {
-                HomePoster(matched: playback.failed || playback.matched, presentation: presentation)
+                #if DEBUG && targetEnvironment(simulator)
+                .accessibilityValue(Text(verbatim: live ? "live" : playback.failed ? "poster" : "warming"))
+                #endif
             }
         }
-        .task(id: active) {
-            if active {
-                await playback.prepare(presentation: presentation)
-            } else {
-                playback.stop()
-            }
+        .task(id: running ? retry : nil) {
+            guard running else { return }
+            await playback.run(presentation: presentation, dark: dark)
         }
         .onChange(of: dark) { _, night in playback.relight(night) }
-        .onDisappear { playback.leave() }
+        .onChange(of: active) { _, visible in
+            if !visible && presentation == .eyewear { playback.replay() }
+        }
     }
 }
 
@@ -106,85 +119,99 @@ private struct LiveHomeHero: View {
 @MainActor
 private final class HomePlayback: ObservableObject {
     @Published private(set) var stage: HomeStage?
+    @Published private(set) var ready = false
     @Published private(set) var failed = false
 
-    private var timer: CADisplayLink?
+    private var assets: HomeStage.Assets?
+    private var visit: UUID?
     private var dark = false
     private var clock = HomeClock()
     var matched: Bool { clock.matched }
+    var time: Float { Float(clock.elapsed) }
 
-    func prepare(presentation: HomePresentation) async {
-        guard stage == nil && !failed else { return }
-        clock = HomeClock(presentation: presentation)
+    /// The lifetime of this task follows the visible tab, its navigation
+    /// stack, and app foregrounding. Only the current visit may unmount it.
+    func run(presentation: HomePresentation, dark: Bool) async {
+        guard !Task.isCancelled else { return }
+        let id = UUID()
+        visit = id
+        unmount()
+        self.dark = dark
+        failed = false
+        defer {
+            if visit == id {
+                unmount()
+                visit = nil
+            }
+        }
         do {
-            let scene = try await HomeStage.load(presentation: presentation)
-            try Task.checkCancellation()
-            stage = scene
-        } catch {
-            guard !Task.isCancelled else { return }
+            if assets == nil {
+                clock = HomeClock(presentation: presentation)
+                let loaded = try await HomeStage.load(presentation: presentation)
+                try Task.checkCancellation()
+                guard visit == id else { return }
+                assets = loaded
+            }
+            guard let assets else { return }
+            // One new surface on a stall. No endless retries on an
+            // unsupported renderer, and no retry while a camera is open.
+            for _ in 0..<2 {
+                let scene = try HomeStage(assets: assets)
+                stage = scene
+                await display(scene)
+                try Task.checkCancellation()
+                guard visit == id else { return }
+                unmount()
+            }
             failed = true
+        } catch {
+            guard !Task.isCancelled, visit == id else { return }
+            failed = true
+            assets = nil
             #if DEBUG
             print("Hair X home scene unavailable", error)
             #endif
         }
     }
 
-    func start(_ scene: HomeStage, dark: Bool) {
-        stop()
-        self.dark = dark
-        scene.attach()
-        scene.paint(at: Float(clock.elapsed), dark: dark)
-        let target = HomeClockTarget()
-        target.owner = self
-        let link = CADisplayLink(target: target, selector: #selector(HomeClockTarget.tick(_:)))
-        link.preferredFramesPerSecond = clock.fps
-        timer = link
-        link.add(to: .main, forMode: .common)
+    private func display(_ scene: HomeStage) async {
+        var gate = HomeFrameGate(start: CACurrentMediaTime())
+        // A renderer whose make never completes cannot report its own stall.
+        let watchdog = Task { @MainActor in
+            while !Task.isCancelled {
+                try await Task.sleep(for: .milliseconds(250))
+                guard self.stage === scene else { return }
+                if gate.stalled(at: CACurrentMediaTime()) {
+                    scene.detach()
+                    return
+                }
+            }
+        }
+        defer { watchdog.cancel() }
+
+        for await stamp in scene.updates {
+            guard !Task.isCancelled, stage === scene else { return }
+            gate.observe(at: stamp, attached: scene.attached)
+            if ready != gate.ready { ready = gate.ready }
+            guard ready else { clock.pause(); continue }
+            if clock.sample(at: stamp) { scene.paint(at: time, dark: dark) }
+        }
     }
 
-    func stop() {
-        timer?.invalidate()
-        timer = nil
+    private func unmount() {
         clock.pause()
         stage?.detach()
-    }
-
-    func leave() {
-        stop()
-        // A new visit introduces the twelve frames again. Backgrounding
-        // only calls stop(), so it resumes at the existing time.
-        if stage?.presentation == .eyewear { clock.replay() }
+        stage = nil
+        ready = false
     }
 
     func relight(_ night: Bool) {
         dark = night
-        if timer != nil { stage?.paint(at: Float(clock.elapsed), dark: dark) }
+        if ready { stage?.paint(at: time, dark: dark) }
     }
 
     func replay() {
-        guard let timer else { return }
         clock.replay()
-        timer.preferredFramesPerSecond = clock.fps
-        stage?.paint(at: 0, dark: dark)
-    }
-
-    func advance(_ link: CADisplayLink) {
-        guard timer === link else { return }
-        let fps = clock.fps
-        clock.advance(to: link.timestamp)
-        stage?.paint(at: Float(clock.elapsed), dark: dark)
-        if fps != clock.fps { link.preferredFramesPerSecond = clock.fps }
-    }
-}
-
-/// A display link retains its target, so never use the scene owner as the target.
-@available(iOS 18.0, *)
-@MainActor
-private final class HomeClockTarget: NSObject {
-    weak var owner: HomePlayback?
-
-    @objc func tick(_ link: CADisplayLink) {
-        guard let owner else { link.invalidate(); return }
-        owner.advance(link)
+        if ready { stage?.paint(at: 0, dark: dark) }
     }
 }
