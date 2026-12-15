@@ -185,6 +185,9 @@ final class HomeStage {
         )
         glass.faceCulling = .none
         glass.blending = .transparent(opacity: .init(floatLiteral: 1))
+        // Shadow margins overlap on one plane. Keep depth testing against
+        // the figure, but never let a transparent edge mask the next frame.
+        glass.writesDepth = false
         glass.custom.texture = .init(atlas)
         return Array(repeating: glass, count: FrameMotion.count)
     }

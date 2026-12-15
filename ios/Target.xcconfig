@@ -14,4 +14,4 @@ ASSETCATALOG_COMPILER_APPICON_NAME = HairXIcon
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait
 INFOPLIST_KEY_NSCameraUsageDescription = 使用前置 TrueDepth 采集面部轮廓和眼部位置，在本机分析比例并推荐发型和镜框。
 MARKETING_VERSION = 0.7.0
-CURRENT_PROJECT_VERSION = 16
+CURRENT_PROJECT_VERSION = 17

@@ -126,6 +126,22 @@ final class TabNavigationTests: XCTestCase {
         try checkHero("optics", "Eyewear-final", settled: true)
         select("测量")
         try checkHero("measure", "Measure-final", settled: true)
+
+        // No readiness waits between these tab selections. The renderer
+        // must cope with another activation while it is still preparing.
+        for name in ["发型", "眼镜", "发型", "测量", "发型", "眼镜"] { select(name) }
+        try checkHero("optics", "Eyewear-burst", settled: true)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        try checkHero("optics", "Eyewear-foreground", settled: true)
+
+        // A new process in dark mode also exercises the cold-start cover.
+        app.launchArguments += ["-hairx.appearance", "2"]
+        app.launch()
+        try checkHero("measure", "Measure-night", settled: true)
+        select("发型")
+        select("眼镜")
+        try checkHero("optics", "Eyewear-night", settled: true)
     }
 
     func testResultsAndReport() throws {
