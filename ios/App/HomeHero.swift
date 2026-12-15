@@ -17,14 +17,10 @@ struct HomeHero: View {
             let width = max(0, min(bounds.size.width, bounds.size.height * aspect))
             let night = colorScheme == .dark
             ZStack {
-                RadialGradient(
-                    colors: [night ? Color.blue.opacity(0.17) : Color.white.opacity(0.94),
-                             HairTheme.paper.opacity(0)],
-                    center: .center, startRadius: 0, endRadius: max(1, width * 0.56)
-                )
+                HomeGlow(night: night, width: width)
                 Group {
                     if #available(iOS 18.0, *), !reduceMotion {
-                        LiveHomeHero(active: active && width > 1, dark: night, presentation: presentation)
+                        LiveHomeHero(active: active && width > 1, dark: night, width: width, presentation: presentation)
                     } else {
                         HomePoster(matched: true, presentation: presentation)
                     }
@@ -34,6 +30,19 @@ struct HomeHero: View {
             }
             .frame(width: bounds.size.width, height: bounds.size.height)
         }
+    }
+}
+
+private struct HomeGlow: View {
+    let night: Bool
+    let width: CGFloat
+
+    var body: some View {
+        RadialGradient(
+            colors: [night ? Color.blue.opacity(0.17) : Color.white.opacity(0.94),
+                     HairTheme.paper.opacity(0)],
+            center: .center, startRadius: 0, endRadius: max(1, width * 0.56)
+        )
     }
 }
 
@@ -60,6 +69,7 @@ private struct HomePoster: View {
 private struct LiveHomeHero: View {
     let active: Bool
     let dark: Bool
+    let width: CGFloat
     let presentation: HomePresentation
     @Environment(\.scenePhase) private var phase
     @StateObject private var playback = HomePlayback()
@@ -69,25 +79,21 @@ private struct LiveHomeHero: View {
         let running = active && phase == .active
         let live = running && playback.ready
         ZStack {
-            // This image survives loading, an interrupted make and the time
-            // between make returning and RealityKit starting to update.
+            if running, let stage = playback.stage {
+                HomeSurface(stage: stage, time: playback.time, dark: dark, width: width)
+                    .id(ObjectIdentifier(stage))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
+            // Keep the renderer at full opacity and cover it from above until
+            // the renderer's own image contains visible artwork.
             HomePoster(matched: playback.failed || playback.matched, presentation: presentation)
+                .frame(width: width, height: width / CGFloat(HomeMotion.aspect))
+                .background { HomeGlow(night: dark, width: width).background(HairTheme.paper) }
                 .opacity(live ? 0 : 1)
                 .animation(live ? .easeOut(duration: 0.14) : nil, value: live)
-
-            if running, let stage = playback.stage {
-                RealityView { content in
-                    guard !Task.isCancelled, playback.stage === stage else { return }
-                    stage.attach(to: &content)
-                    stage.paint(at: playback.time, dark: dark)
-                }
-                .id(ObjectIdentifier(stage))
-                // Keep the surface drawable while warming up.
-                .opacity(live ? 1 : 0.01)
-                .animation(live ? .easeOut(duration: 0.14) : nil, value: live)
                 .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
 
             if running {
                 Button {
@@ -112,6 +118,38 @@ private struct LiveHomeHero: View {
         .onChange(of: active) { _, visible in
             if !visible && presentation == .eyewear { playback.replay() }
         }
+    }
+}
+
+/// A non-AR RealityKit surface exposes its own rendered image. It never
+/// opens a camera or creates a tracking session for the home artwork.
+@available(iOS 18.0, *)
+@MainActor
+private struct HomeSurface: UIViewRepresentable {
+    let stage: HomeStage
+    let time: Float
+    let dark: Bool
+    let width: CGFloat
+
+    func makeCoordinator() -> HomeStage { stage }
+
+    func makeUIView(context: Context) -> ARView {
+        let frame = CGRect(x: 0, y: 0, width: width, height: width / CGFloat(HomeMotion.aspect))
+        let view = ARView(frame: frame, cameraMode: .nonAR, automaticallyConfigureSession: false)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.environment.background = .color(.clear)
+        view.isUserInteractionEnabled = false
+        view.renderOptions.insert(.disableMotionBlur)
+        stage.attach(to: view)
+        stage.paint(at: time, dark: dark)
+        return view
+    }
+
+    func updateUIView(_ view: ARView, context: Context) {}
+
+    static func dismantleUIView(_ view: ARView, coordinator: HomeStage) {
+        coordinator.detach()
     }
 }
 
@@ -175,7 +213,7 @@ private final class HomePlayback: ObservableObject {
     }
 
     private func display(_ scene: HomeStage) async {
-        // A renderer whose make never completes cannot report its own stall.
+        // A renderer with no frames cannot report its own stall.
         let watchdog = Task { @MainActor in
             while !Task.isCancelled {
                 try await Task.sleep(for: .milliseconds(250))

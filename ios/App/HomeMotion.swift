@@ -8,14 +8,15 @@ enum HomePresentation {
     }
 }
 
-/// A completed RealityView.make only means that its entities were submitted.
-/// Keep the poster until the currently mounted camera and actor have received
-/// consecutive scene updates. A silent scene must never consume retries forever.
+/// Scene events can keep arriving while the actual render surface is blank.
+/// Require both a stable, attached scene and a nonempty image from that scene.
 struct HomeFrameGate {
     private var frames = 0
     private var lastUpdate: TimeInterval?
     private var reference: TimeInterval
-    var ready: Bool { frames >= 3 }
+    private var verified = false
+    var stable: Bool { frames >= 3 }
+    var ready: Bool { stable && verified }
 
     init(start: TimeInterval) { reference = start }
 
@@ -23,19 +24,33 @@ struct HomeFrameGate {
         guard attached else {
             frames = 0
             lastUpdate = nil
+            verified = false
             return
         }
         if let lastUpdate {
             guard now > lastUpdate else { return }
-            if now - lastUpdate > 0.35 { frames = 0 }
+            if now - lastUpdate > 0.8 {
+                frames = 0
+                verified = false
+            }
         }
         lastUpdate = now
         frames = min(3, frames + 1)
         if ready { reference = now }
     }
 
+    mutating func checkImage(_ luminance: [UInt8], at now: TimeInterval) {
+        guard stable, luminance.count >= 100 else { return }
+        // Trim isolated bright and dark pixels. A blank canvas and the soft
+        // background gradient both have much lower contrast than the figure.
+        let values = luminance.sorted()
+        let trim = values.count / 100
+        verified = Int(values[values.count - trim - 1]) - Int(values[trim]) > 40
+        if verified { reference = now }
+    }
+
     func stalled(at now: TimeInterval) -> Bool {
-        now - reference >= (ready ? 0.8 : 1.8)
+        now - reference >= (ready ? 0.8 : 2.4)
     }
 }
 

@@ -87,8 +87,17 @@ final class TabNavigationTests: XCTestCase {
         attachment.name = label + "-" + mode
         attachment.lifetime = .keepAlways
         add(attachment)
+        // An empty frame should fail the test without discarding evidence
+        // from the rest of the switches in this run.
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
         XCTAssertGreaterThan(contrast, 42, label + " artwork missing")
-        if settled { snapshot(label) }
+        if settled {
+            snapshot(label)
+            XCTAssertEqual(mode, "live", label + " renderer did not recover")
+        } else if contrast <= 42 {
+            snapshot(label + "-blank")
+        }
     }
 
     func testHomeHeroRecovery() throws {

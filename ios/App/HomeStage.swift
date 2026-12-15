@@ -1,7 +1,7 @@
+import Combine
 import Foundation
 import Metal
 import RealityKit
-import SwiftUI
 import UIKit
 import simd
 
@@ -23,7 +23,12 @@ final class HomeStage {
     private let motion: AnimationResource
     private let key = DirectionalLight(), rim = DirectionalLight(), fill = DirectionalLight()
     private var controller: AnimationPlaybackController?
-    private var subscription: EventSubscription?
+    private let anchor = AnchorEntity(world: .zero)
+    private weak var surface: ARView?
+    private var subscription: (any Cancellable)?
+    private var ended = false
+    private var probe: UUID?
+    private var nextProbe: TimeInterval = 0
     private let ticks = AsyncStream<TimeInterval>.makeStream(bufferingPolicy: .bufferingNewest(1))
     private var gate = HomeFrameGate(start: CACurrentMediaTime())
     var updates: AsyncStream<TimeInterval> { ticks.stream }
@@ -42,7 +47,7 @@ final class HomeStage {
         var order: Int32 = -1
     }
 
-    /// Only share immutable resources. A previous RealityView can still be
+    /// Only share immutable resources. A previous surface can still be
     /// tearing down while the tab's next view is already on screen.
     struct Assets {
         let presentation: HomePresentation
@@ -207,14 +212,15 @@ final class HomeStage {
 
     // Start only after attaching to the virtual scene. Scrubbing a paused
     // controller avoids separate animation clocks drifting during interruptions.
-    func attach(to content: inout RealityViewCameraContent) {
-        guard subscription == nil else { return }
-        content.camera = .virtual
-        content.add(camera)
-        content.add(root)
+    func attach(to view: ARView) {
+        guard !ended, subscription == nil else { return }
+        surface = view
+        anchor.addChild(camera)
+        anchor.addChild(root)
+        view.scene.addAnchor(anchor)
         controller = actor.playAnimation(motion, transitionDuration: 0, startsPaused: true)
         let sink = ticks.continuation
-        subscription = content.subscribe(to: SceneEvents.Update.self, on: nil, componentType: nil) { _ in
+        subscription = view.scene.subscribe(to: SceneEvents.Update.self) { _ in
             sink.yield(CACurrentMediaTime())
         }
     }
@@ -222,18 +228,58 @@ final class HomeStage {
     /// The watchdog and the frame consumer both run on the main actor and
     /// only inspect the health of their own mounted stage.
     func canReveal(at stamp: TimeInterval) -> Bool {
-        let attached = root.scene != nil && camera.scene === root.scene
+        guard let surface, !ended else { return false }
+        let attached = surface.window != nil && surface.bounds.width > 1 && surface.bounds.height > 1
+            && root.scene === surface.scene && camera.scene === surface.scene
             && root.isActive && camera.isActive && actor.isActive
         gate.observe(at: stamp, attached: attached)
+        guard gate.stable else {
+            probe = nil
+            return false
+        }
+        if !gate.ready && probe == nil && stamp >= nextProbe {
+            // This is a sample of the non-AR scene only, never the user's
+            // camera or the interface. Do not read back during normal playback.
+            let id = UUID()
+            probe = id
+            nextProbe = stamp + 0.2
+            surface.snapshot(saveToHDR: false) { [weak self] image in
+                Task { @MainActor [weak self] in
+                    guard let self, self.probe == id, !self.ended else { return }
+                    self.probe = nil
+                    guard let image = image?.cgImage else { return }
+                    self.gate.checkImage(Self.luminance(image), at: CACurrentMediaTime())
+                }
+            }
+        }
         return gate.ready
     }
 
+    private static func luminance(_ image: CGImage) -> [UInt8] {
+        let width = 48, height = 54
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            context.interpolationQuality = .low
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
+    }
+
     func detach() {
+        guard !ended else { return }
+        ended = true
+        probe = nil
         subscription?.cancel()
         subscription = nil
         ticks.continuation.finish()
         controller?.stop()
         controller = nil
+        surface?.scene.removeAnchor(anchor)
+        surface = nil
     }
 
     func paint(at time: Float, dark: Bool) {

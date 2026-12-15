@@ -87,14 +87,26 @@ enum CheckHome {
     static func checkRecovery() {
         // No make, no active camera, or duplicate callbacks must leave the cover up.
         var gate = HomeFrameGate(start: 0)
-        precondition(!gate.ready && !gate.stalled(at: 1.7) && gate.stalled(at: 1.81))
+        precondition(!gate.ready && !gate.stalled(at: 2.3) && gate.stalled(at: 2.41))
         for i in 1...60 { gate.observe(at: Double(i) / 60, attached: false) }
-        precondition(!gate.ready && gate.stalled(at: 2))
+        precondition(!gate.ready && gate.stalled(at: 3))
         gate = HomeFrameGate(start: 10)
         for _ in 0..<4 { gate.observe(at: 10.01, attached: true) }
         gate.observe(at: 10.02, attached: true)
         precondition(!gate.ready)
         gate.observe(at: 10.04, attached: true)
+        precondition(gate.stable && !gate.ready)
+        // The failure from the eyewear tab: valid updates, completely white image.
+        var blank = [UInt8](repeating: 255, count: 1000)
+        blank[123] = 0
+        gate.checkImage(blank, at: 10.04)
+        precondition(!gate.ready && gate.stalled(at: 12.5))
+        gate.checkImage([UInt8](repeating: 0, count: 1000), at: 10.04)
+        precondition(!gate.ready)
+        gate.checkImage((0..<1000).map { UInt8(224 + $0 % 30) }, at: 10.04)
+        precondition(!gate.ready)
+        let subject = [UInt8](repeating: 72, count: 125) + [UInt8](repeating: 242, count: 875)
+        gate.checkImage(subject, at: 10.04)
         precondition(gate.ready && !gate.stalled(at: 10.8) && gate.stalled(at: 10.9))
         gate.observe(at: 11, attached: true)
         precondition(!gate.ready)
@@ -104,6 +116,8 @@ enum CheckHome {
         precondition(!gate.ready)
         gate.observe(at: 11.06, attached: true)
         gate.observe(at: 11.07, attached: true)
+        precondition(gate.stable && !gate.ready)
+        gate.checkImage(subject, at: 11.07)
         precondition(gate.ready && !gate.stalled(at: 11.8))
 
         var clock = HomeClock()
@@ -117,7 +131,7 @@ enum CheckHome {
         let before = clock.elapsed
         clock.pause()
         precondition(clock.sample(at: 420) && clock.elapsed == before)
-        print("PASS: first frames, detach, stalled scene, recovery, ProMotion and idle cadence")
+        print("PASS: reject blank renders, first frames, detach, recovery, ProMotion and idle cadence")
     }
 
     static func main() {
