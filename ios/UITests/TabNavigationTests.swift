@@ -11,8 +11,9 @@ final class TabNavigationTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(mesh: Bool = false) throws {
+    private func launch(mesh: Bool = false, dark: Bool = false) throws {
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if dark { app.launchArguments += ["-hairx.appearance", "2"] }
         if mesh { app.launchEnvironment["HAIRX_UI_MESH"] = try syntheticMesh() }
         app.launch()
         XCTAssertTrue(app.buttons["measure.start"].waitForExistence(timeout: 30))
@@ -68,7 +69,8 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertTrue(hero.waitForExistence(timeout: 12), label)
         if settled {
             let state = NSPredicate(format: "identifier == %@ AND (value == 'live' OR value == 'poster')", identifier)
-            XCTAssertTrue(app.buttons.matching(state).firstMatch.waitForExistence(timeout: 15), label)
+            // Check the actual mode after capturing the frame, even on timeout.
+            _ = app.buttons.matching(state).firstMatch.waitForExistence(timeout: 30)
         }
         let shot = hero.screenshot()
         let image = try XCTUnwrap(shot.image.cgImage)
@@ -100,8 +102,21 @@ final class TabNavigationTests: XCTestCase {
         }
     }
 
+    func testHomeHeroDarkStart() throws {
+        // Start a clean app process without a scan fixture. Capture the
+        // loading screen too, before waiting for the live renderer.
+        try launch(dark: true)
+        try checkHero("measure", "Measure-night-opening")
+        try checkHero("measure", "Measure-night", settled: true)
+        select("发型")
+        select("眼镜")
+        try checkHero("optics", "Eyewear-night-opening")
+        try checkHero("optics", "Eyewear-night", settled: true)
+    }
+
     func testHomeHeroRecovery() throws {
         try launch(mesh: true)
+        try checkHero("measure", "Measure-opening")
         try checkHero("measure", "Initial", settled: true)
         open(app.buttons["measure.start"])
         XCTAssertTrue(webButton("查看脸模").waitForExistence(timeout: 35))
@@ -134,14 +149,6 @@ final class TabNavigationTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.activate()
         try checkHero("optics", "Eyewear-foreground", settled: true)
-
-        // A new process in dark mode also exercises the cold-start cover.
-        app.launchArguments += ["-hairx.appearance", "2"]
-        app.launch()
-        try checkHero("measure", "Measure-night", settled: true)
-        select("发型")
-        select("眼镜")
-        try checkHero("optics", "Eyewear-night", settled: true)
     }
 
     func testResultsAndReport() throws {

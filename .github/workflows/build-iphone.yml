@@ -62,7 +62,8 @@ jobs:
           wait "$boot"
           if [[ "$HEROES_ONLY" == true ]]; then
             xcrun simctl ui "$device" appearance light
-            settings+=(-only-testing:HairXUITests/TabNavigationTests/testHomeHeroRecovery)
+            settings+=(-only-testing:HairXUITests/TabNavigationTests/testHomeHeroDarkStart
+              -only-testing:HairXUITests/TabNavigationTests/testHomeHeroRecovery)
           else
             xcrun simctl ui "$device" appearance dark
           fi
