@@ -286,14 +286,15 @@ const OfflineCore = (() => {
         else considerations.push("这款偏向"+labels[style[name]]+"。");
       }
       return {id:style.id,name:style.name,family:style.family,sketch:style.sketch || style.family,length:style.length,
-        reason:style.description+reasons.join(""),score:round(Object.values(breakdown).reduce((a,b)=>a+b,0)),
+        reason:style.description+reasons.join(""),fit:style.fit,score:round(Object.values(breakdown).reduce((a,b)=>a+b,0)),
         breakdown,maintenance:careNames[style.maintenance],brief:style.brief,considerations};
     });
     if (!candidates.length) throw new Error("发型目录没有所选长度的款式，请换一种长度。");
     candidates.sort((a,b)=>b.score-a.score || (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
     const families=new Set(), selected=[], reserve=[];
     for (const style of candidates) {
-      const key=style.family+":"+style.length;
+      // Keep the family budget independent for each texture tier.
+      const key=[style.breakdown.texture,style.family,style.length].join(":");
       (families.has(key) ? reserve : selected).push(style);
       families.add(key);
     }

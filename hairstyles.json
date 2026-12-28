@@ -48,8 +48,10 @@
         "sides": "Blend with scissors and a 6–9 mm guard around the ears.",
         "back": "Taper the nape low and keep a rounded transition into the crown.",
         "styling": "Lift the roots against the part and work a little matte clay through the ends."
-      }
-    }
+      },
+      "fit": "A diagonal part breaks up the width of a round face. For a flatter back, keep weight behind the ears and just above the occipital bone."
+    },
+    "fit": "侧分的斜线能打破圆脸的横向轮廓。后脑偏平时，耳后和枕骨上方留一层重量。"
   },
   {
     "id": "soft_french",
@@ -101,8 +103,10 @@
         "sides": "Blend a low to mid fade from 1.5 to 6 mm.",
         "back": "Tidy the nape and keep a round shape above it.",
         "styling": "Dry forward to about 80% and pinch out small sections with matte clay."
-      }
-    }
+      },
+      "fit": "A broken fringe above the brows suits longer faces. Brush forward on a high crown and taper above the ears for wider sides."
+    },
+    "fit": "较长的脸适合眉上碎刘海。头顶偏高就把发束往前梳，头侧偏宽可在耳上收窄。"
   },
   {
     "id": "low_crew",
@@ -155,8 +159,10 @@
         "sides": "Use a low 1.5–4.5 mm fade at the temples and ears.",
         "back": "Finish with a low taper at the natural neckline.",
         "styling": "Lift the front with your fingers as you dry. Add matte wax for hold."
-      }
-    }
+      },
+      "fit": "A little lift at the front adds length to a round face. Start the fade low at the temples if the sides are wide."
+    },
+    "fit": "圆脸可以在前端多留一点高度。头侧偏宽时，低渐变从鬓角开始，别把最宽处剃得太高。"
   },
   {
     "id": "high_fade_buzz",
@@ -210,8 +216,10 @@
         "sides": "Blend a high 0–3 mm fade below the temples.",
         "back": "Carry the fade around the back and clean up the nape.",
         "styling": "Towel dry and refresh the fade every two to three weeks."
-      }
-    }
+      },
+      "fit": "A close cut keeps a high crown low in profile and shows the skull contour. For a diamond face, keep some shadow at the temples."
+    },
+    "fit": "贴头的短顶不会再增加高度，但会显露头骨曲线。菱形脸在太阳穴附近留一点深色过渡。"
   },
   {
     "id": "mid_fade_crew",
@@ -263,8 +271,10 @@
         "sides": "Fade from 0.5 to 4.5 mm and keep the upper corners square.",
         "back": "Blend into the back of the head and taper the nape.",
         "styling": "Lift the front while drying and finish with light spray or matte clay."
-      }
-    }
+      },
+      "fit": "Keep the most weight near the front for a round face. Blend from the ears through the middle for wide sides and soften the corners for a square jaw."
+    },
+    "fit": "圆脸可把最厚处留在前顶。头侧较宽时渐变从耳上往中段过渡，方脸保留柔和转角。"
   },
   {
     "id": "american_spiky",
@@ -315,8 +325,10 @@
         "sides": "Use a mid to high fade from 1.5 to 6 mm. Keep the corners close.",
         "back": "Keep the back rounded above a neat taper.",
         "styling": "Lift with salt spray and a dryer, pinch with strong matte clay and mist with spray."
-      }
-    }
+      },
+      "fit": "Upright tips and close sides add length to a round face. Extend the layers past the whorl to round out a flat back."
+    },
+    "fit": "前端向上、耳侧收紧能拉长圆脸。后脑偏平时让顶区的层次延伸到发旋后方，别直接推平。"
   },
   {
     "id": "textured_quiff",
@@ -366,8 +378,10 @@
         "sides": "Use a 1.5–6 mm mid fade and angle the sideburns.",
         "back": "Blend high into the top and keep the nape close.",
         "styling": "Use volumizing spray and a round brush. Set with matte wax and hairspray."
-      }
-    }
+      },
+      "fit": "Concentrate lift above the forehead to balance wider sides. Round the corners for a square face and keep the quiff lower on a long face."
+    },
+    "fit": "较宽的头侧适合把体积集中在前额正上方。方脸可将两侧转角剪圆，脸长则降低前顶。"
   },
   {
     "id": "caesar_crop",
@@ -421,8 +435,10 @@
         "sides": "Blend a low to mid 1.5–4.5 mm fade with squared temples.",
         "back": "Follow the head shape and blend into the top.",
         "styling": "Dry forward and work a trace of matte clay through the top."
-      }
-    }
+      },
+      "fit": "A short horizontal fringe balances a long face. Leave some weight at the temples for prominent cheekbones and cut forward over a high crown."
+    },
+    "fit": "短横刘海能缩短长脸的视觉比例。颧部突出时留住太阳穴的厚度，头顶偏高则顺着头骨向前剪。"
   },
   {
     "id": "micro_textured_fringe",
@@ -475,8 +491,10 @@
         "sides": "Clip underneath to 6–9 mm and let the top fall over the blend.",
         "back": "Keep a rounded back and taper close at the nape.",
         "styling": "Lift the roots, comb forward and part slightly. Define with clay."
-      }
-    }
+      },
+      "fit": "Light sections break up a tall forehead. Keep the part narrow on a high crown and leave a curve below the whorl for a flatter back."
+    },
+    "fit": "较高的额头可用轻薄发束分割留白。头顶偏高时缩小中缝，后脑偏平时保留发旋下方的弧度。"
   },
   {
     "id": "morgan_crop",
@@ -526,8 +544,10 @@
         "sides": "Scissor taper or use a soft low fade around the ears.",
         "back": "Preserve fullness above a tapered nape.",
         "styling": "Dry against the growth direction and separate the tips with salt spray or light clay."
-      }
-    }
+      },
+      "fit": "Lift the roots only where the hair falls flat. Add fullness behind the whorl for a flatter back and let the fringe fall forward on a long face."
+    },
+    "fit": "发根支撑放在容易塌的地方。后脑偏平时抬起发旋后侧，长脸让刘海自然下落，减少顶部高度。"
   },
   {
     "id": "open_textured_short",
@@ -579,8 +599,10 @@
         "sides": "Use a 3–6 mm low to mid fade and short sideburns.",
         "back": "Keep the nape neat with a natural curve above.",
         "styling": "Blow-dry up at the front and loosen the texture with a pea-sized amount of matte clay."
-      }
-    }
+      },
+      "fit": "An open forehead and neat sides add length to a round face. For a flatter back, keep a rounded transition from the top into the rear."
+    },
+    "fit": "露额配合短侧面能突出圆脸的纵向线条。后脑偏平时从顶部向后剪出圆弧，别把后区一并剪薄。"
   },
   {
     "id": "short_curly_taper",
@@ -633,8 +655,10 @@
         "sides": "Taper to 3–6 mm around the ears to reduce width.",
         "back": "Keep the natural curve and taper the neckline.",
         "styling": "Scrunch curl cream or salt spray into damp hair, then air-dry or diffuse on low."
-      }
-    }
+      },
+      "fit": "Trim the lower sides for a wide head. Keep curls above the temples to balance defined cheekbones and leave more length over a flat back."
+    },
+    "fit": "两侧较宽时，只收紧卷束的下半部。颧骨明显可保留鬓角上方的卷度，后脑偏平就在枕骨上留长。"
   },
   {
     "id": "coily_drop_fade",
@@ -685,8 +709,10 @@
         "sides": "Curve a 0–4.5 mm drop fade down behind each ear.",
         "back": "Leave fullness above the fade and finish the nape close.",
         "styling": "Work in curl cream while damp and use a curl sponge in small circles."
-      }
-    }
+      },
+      "fit": "A dropped fade narrows the sides while keeping a curved back. Add front height for a round face and check coil length after shrinkage."
+    },
+    "fit": "耳后下沉的渐变能收窄侧面，又给后脑留出弧度。圆脸在前顶留高，紧密卷按干发回缩后定长。"
   },
   {
     "id": "japanese_perm_short",
@@ -739,8 +765,10 @@
         "sides": "Scissor-cut the sides and leave natural sideburns.",
         "back": "Keep the back rounded with a soft tapered neckline.",
         "styling": "When nearly dry, scrunch in a little wax or mousse and let the bends set."
-      }
-    }
+      },
+      "fit": "Small bends soften the line from temples to cheekbones. Start the wave midshaft on a high crown and build fullness below the whorl for a flatter back."
+    },
+    "fit": "细小弯度能衔接太阳穴与颧骨。头顶偏高时从中段起卷，后脑偏平就把蓬度放到发旋下方。"
   },
   {
     "id": "korean_comma_part",
@@ -793,8 +821,10 @@
         "sides": "Scissor-cut close around the ears with a natural sideburn.",
         "back": "Taper low at the nape and keep the back rounded.",
         "styling": "Lift the roots with a small round brush and curl the ends inward. Finish with a light spray."
-      }
-    }
+      },
+      "fit": "The curved fringe softens the temples on a heart-shaped face. Take weight out above the ears for wider sides and keep lift behind the part for a flatter back."
+    },
+    "fit": "弧形刘海可柔化心形脸的额角。侧面宽时收紧耳上厚度，后脑偏平则让分线后段自然蓬起。"
   },
   {
     "id": "korean_bracket_fringe",
@@ -846,8 +876,10 @@
         "sides": "Undercut to 6–9 mm and blend the outer layer over the cheekbones.",
         "back": "Maintain a rounded back and clean neckline.",
         "styling": "Lift at the part, then curve both ends toward the center with a brush or iron."
-      }
-    }
+      },
+      "fit": "Paired arcs break up a tall forehead. Curve the front down on a high crown and place the widest point near the temples for prominent cheekbones."
+    },
+    "fit": "两侧弧线能分割高额头的留白。头顶偏高时让前区向下弯，颧骨明显时将最宽处放在太阳穴。"
   },
   {
     "id": "retro_curtain",
@@ -900,8 +932,10 @@
         "sides": "Leave length to the earlobes and blend it back.",
         "back": "Cover the upper nape with a soft, even edge.",
         "styling": "Dry back from the part and add a little salt spray or lightweight cream."
-      }
-    }
+      },
+      "fit": "Flip the ends above the cheekbones to add width to a long face. Keep length behind the ears for a flatter back and avoid lifting a high crown."
+    },
+    "fit": "长脸可把外翻点放在颧骨上方，让两侧更饱满。后脑偏平就在耳后留长，头顶偏高时避免垫高发根。"
   },
   {
     "id": "classic_slick_back",
@@ -951,8 +985,10 @@
         "sides": "Use a low to mid 1.5–6 mm fade with neat corners.",
         "back": "Follow the sweep of the top and taper the nape.",
         "styling": "Dry back with a vent brush and comb through water-based pomade or glossy wax."
-      }
-    }
+      },
+      "fit": "Sweeping back adds length to the upper face. Brush wide sides close to the head and soften the temple line for a square jaw."
+    },
+    "fit": "后梳能延长圆脸上半部。头侧较宽就顺着头骨向后压，方脸保留自然鬓角，避免分界过硬。"
   },
   {
     "id": "vintage_pompadour",
@@ -1002,8 +1038,10 @@
         "sides": "Use a 0.5–4.5 mm mid to high fade or a close classic taper.",
         "back": "Blend the shorter back into the swept top.",
         "styling": "Lift the front with a round brush and comb firm pomade through the roll."
-      }
-    }
+      },
+      "fit": "The front roll adds height to a shorter face. Keep volume near the center for wide sides and reduce the roll if the crown is already high."
+    },
+    "fit": "较短的脸可用前顶弧度增加高度。两侧较宽时把体积集中到中线，头顶已高就缩小前端隆起。"
   },
   {
     "id": "side_part_pomade",
@@ -1055,8 +1093,10 @@
         "sides": "Fade from 1.5 to 6 mm, staying close beneath the part.",
         "back": "Use a low taper and preserve a clean curve at the back.",
         "styling": "Dry along the part. Comb water-based pomade through with a wide-tooth comb."
-      }
-    }
+      },
+      "fit": "An off-center part softens a square forehead. Smooth down the shorter side for a wide head and blend the longer side into a fuller back."
+    },
+    "fit": "方脸可用偏分改变额头线条。两侧偏宽时把短侧梳服帖，后脑偏平就把长侧接到圆润的后区。"
   },
   {
     "id": "medium_natural_waves",
@@ -1072,8 +1112,7 @@
     "maintenance": "medium",
     "textures": [
       "wavy",
-      "curly",
-      "coily"
+      "curly"
     ],
     "densities": [
       "medium",
@@ -1109,8 +1148,10 @@
         "sides": "Cover the ears and remove some interior bulk.",
         "back": "Round the back and check the length once the waves spring up dry.",
         "styling": "Scrunch damp hair with cream or salt spray and diffuse gently until nearly dry."
-      }
-    }
+      },
+      "fit": "For a long face or square jaw, place wave crests beside the face. Leave a full bend beneath the whorl to round out a flatter back."
+    },
+    "fit": "长脸和方颌可以把波峰放在脸侧而非正上方。发旋下方留出一个完整的弯度，衔接偏平的后脑。"
   },
   {
     "id": "short_wolf_mullet",
@@ -1163,8 +1204,10 @@
         "sides": "Scissor-cut to reveal half the ear. Leave pointed sideburns.",
         "back": "Keep the tips 3–5 cm above the collar and feather the edge.",
         "styling": "Lift with salt spray, add matte clay and flick the tips out."
-      }
-    }
+      },
+      "fit": "A flick behind the ears gives a narrow chin more visual width. Keep weight over a flatter occiput and taper only the ends."
+    },
+    "fit": "窄下巴可借耳后外翻的发尾增加下半部宽度。后脑偏平时把重量留在枕骨附近，发尾再收细。"
   },
   {
     "id": "medium_textured_quiff",
@@ -1218,8 +1261,10 @@
         "sides": "Scissor taper and tidy the ears, retaining some fullness.",
         "back": "Round the back and taper at the neckline.",
         "styling": "Use salt spray on damp roots, rake back as you dry and separate with clay."
-      }
-    }
+      },
+      "fit": "Lift the front before sweeping back for a round face. Trim above the ears for wide sides and keep support at the rear crown for a flatter back."
+    },
+    "fit": "圆脸可以把前发向上再向后带。头侧偏宽时收紧耳上，后脑偏平就在后顶保留支撑。"
   },
   {
     "id": "layered_wolf_cut",
@@ -1271,8 +1316,10 @@
         "sides": "Leave long layers over the ears, following the jaw back to the nape.",
         "back": "Feather the ends around the collarbones.",
         "styling": "Lift the roots with salt spray. Flick out the ends with a touch of oil or wax."
-      }
-    }
+      },
+      "fit": "For a diamond face, let the longer layers fall near the jaw. Round the upper layers over a flat back and keep crown lift modest for a long face."
+    },
+    "fit": "菱形脸可让较长的层次落到下颌附近。后脑偏平时上层剪出圆弧，长脸则避免把发顶抓得太高。"
   },
   {
     "id": "retro_long_curtain",
@@ -1325,8 +1372,10 @@
         "sides": "Grow past the chin to tuck behind the ears or wear loose.",
         "back": "Keep a softly rounded, full edge at the neck or collarbones.",
         "styling": "Dry from the center part, lift the roots slightly and smooth a drop of oil through the ends."
-      }
-    }
+      },
+      "fit": "Let the front bend below a square jawline. Keep the part close to a high crown and retain layers at the back for a flatter profile."
+    },
+    "fit": "方颌适合让前侧发束越过下颌角再弯。头顶偏高时保持分缝自然贴合，后脑偏平则留后侧层次。"
   },
   {
     "id": "mens_long_curls",
@@ -1379,8 +1428,10 @@
         "sides": "Leave the sides long enough for full curls at jaw level.",
         "back": "Shape a rounded edge after shrinkage and keep curl clusters intact.",
         "styling": "Apply leave-in conditioner and curl cream, scrunch and air-dry or diffuse on low."
-      }
-    }
+      },
+      "fit": "Keep full curls beside a narrow chin. Reduce root lift on a high crown and leave complete curls at the rear for a flatter back."
+    },
+    "fit": "较窄的下颌可把饱满卷束留在下巴两侧。头顶偏高时减少发根蓬度，后脑偏平则保留完整后卷。"
   },
   {
     "id": "japanese_long_layers",
@@ -1432,8 +1483,10 @@
         "sides": "Leave long, fine pieces to frame the face or tuck behind the ears.",
         "back": "Shape a soft U around the collarbones.",
         "styling": "Lift the roots and use a trace of light wax through the mid-lengths and ends."
-      }
-    }
+      },
+      "fit": "Let the longer sections pass the chin for a round face. Keep supporting layers over a flatter back and start the layers lower on a high crown."
+    },
+    "fit": "圆脸可让较长发束越过下巴。后脑偏平时保留枕骨处的短层支撑，头顶偏高就把层次起点下移。"
   },
   {
     "id": "long_slick_half_up",
@@ -1485,8 +1538,10 @@
         "sides": "Leave full length to pull back and tidy the sideburns.",
         "back": "Maintain a full edge below the neck or near the collarbones.",
         "styling": "Dry back and loosely tie the upper half or wear it down with a little styling cream."
-      }
-    }
+      },
+      "fit": "A half-up style opens the forehead and adds length to a round face. Tie above the occipital bone and loosen the roots to round out a flatter back."
+    },
+    "fit": "露额和半扎能拉长圆脸的轮廓。后脑偏平时把扎点放在枕骨上方，轻轻放松发根留出圆弧。"
   },
   {
     "id": "blowout_taper",

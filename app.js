@@ -268,7 +268,7 @@ function updateResults() {
       tx(" · 下颌宽 / 颧宽 ") + format(ratios.jaw_to_cheek)
     : "";
   const options = localized?.recommendations ?? [];
-  const close = options.length >= 2 && options[0].score - options[1].score <= 2;
+  const close = options.length >= 2 && Math.abs(options[0].score - options[1].score) <= 2;
   byId("style-margin").textContent = close ? tx("前两款的排序分接近，可以先按想留的长度或刘海方向选。") : "";
   byId("style-margin").hidden = !close;
   const rows = options.map((style, i) => {
@@ -276,6 +276,7 @@ function updateResults() {
     const reason = node("p", style.reason);
     reason.className = "style-reason";
     item.append(node("strong", (i + 1) + ". " + style.name), reason);
+    if (style.fit) item.append(node("p", style.fit));
     if (style.brief) item.append(renderBrief(style, i === 0));
     return item;
   });

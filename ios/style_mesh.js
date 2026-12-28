@@ -63,12 +63,17 @@ const HairSculpt = (() => {
       const d=[s*sin(theta),cos(theta),c*sin(theta)];
       return d.map((v,k)=>center[k]+v*(axes[k]*r+scale*offset));
     }
-    return {center,scale,surface};
+    function clear(p,gap=1.5) {
+      const x=(p[0]-center[0])/axes[0],y=(p[1]-center[1])/axes[1],z=(p[2]-center[2])/axes[2];
+      const foot=surface(Math.atan2(x,z),Math.atan2(hypot(x,z),y),gap);
+      return dot(sub(p,foot),sub(foot,center))<0?foot:p;
+    }
+    return {center,scale,surface,clear};
   }
 
   function build(id,frame,head) {
     if(!ids.has(id)) return null;
-    const {center,scale:m,surface:S}=scalp(frame,head);
+    const {center,scale:m,surface:S,clear}=scalp(frame,head);
     let seed=127; for(const c of id) seed=(seed*33+c.charCodeAt(0))>>>0;
     const rand=()=> ((seed=(Math.imul(1664525,seed)+1013904223)>>>0) / 4294967296);
     const jitter=()=>2*rand()-1;
@@ -140,25 +145,37 @@ const HairSculpt = (() => {
       const ear=high?1.26:burst?1.2:edgar||hard?1.39:1.53;
       return mix(mix(front,ear,side),nape,back)+.155*Math.exp(-(((angle-1.12)/.138)**2));
     }
+    // Place the wave centre behind the vertex. Use geodesic distance so the
+    // ridges turn around the whorl instead of forming horizontal stripes.
+    function wavePhase(a,t) {
+      const d=Math.acos(clamp(cos(t)*cos(.4)-cos(a)*sin(t)*sin(.4),-1,1));
+      return 47*d+.52*sin(4*a+3*d)*sin(t)+.47*sin(13*d);
+    }
     function loft(a,t,s){
       const top=1-smooth(.35,1.55,t), f=max(0,cos(a))*sin(t), rear=max(0,-cos(a))*sin(t);
       const crest=1-smooth(.58,1,s);
       let h=6;
-      if(waves)h=3+1.15*sin(46*t+1.85*cos(a+1)*sin(t)+2.3*rear);
+      if(waves)h=2.8+.61*sin(wavePhase(a,t));
       if(high)h=10+27*top;
       if(afro)h=37+20*top+2*sin(13*a)*sin(17*t)*sin(t);
-      if(burst)h=2+21*(1-smooth(.20,.82,abs(sin(a)*sin(t))));
+      if(burst)h=2+(22+7*top)*(1-smooth(.23,.74,abs(sin(a)*sin(t))));
       if(broccoli)h=4+21*top+18*f;
       if(jaca)h=4+9*top;
       if(twists||locs)h=6+4*top;
       if(rows)h=.5;
       if(bun)h=3+7*top;
-      if(edgar)h=6+12*top+8*f;
-      if(two)h=10+12*top+9*f;
+      if(edgar)h=3+14*top+9*f;
+      if(two)h=6+14*top+7*f;
       if(mod)h=11+10*top+6*rear;
       if(hard)h=3+13*top+5*f;
       if(flow)h=10+11*top+8*rear;
-      if(blow)h=5+22*top+10*f;
+      if(blow)h=5+24*top+12*f;
+      if(jaca||burst||broccoli||afro||high) {
+        // Low relief covers the spaces between individual curly locks.
+        const u=sin(t)*cos(a),v=sin(t)*sin(a),w=cos(t);
+        const grain=sin(u*46+v*19)*cos(v*31-w*37)+.55*cos(u*36-w*37);
+        h+=(jaca?1.2:2.3)*grain*(1-smooth(.65,.97,s));
+      }
       const ramp=afro?.987:edgar?.99:.97;
       const weight=smooth(1,ramp-.18,s);
       return 1.1+h*max(weight,crest);
@@ -169,25 +186,26 @@ const HairSculpt = (() => {
       if(high){
         const y=frame.crownY+42*m;
         const percent=smooth(1.01,.74,t);
-        const ax=m*(72-4*smooth(.86,1.35,t));
-        const z=m*86;
-        const v=sin(a),w=cos(a),power=.54;
+        const ax=m*(71-5*smooth(.86,1.35,t));
+        const z=m*(cos(a)<0?94:83);
+        const v=sin(a),w=cos(a),power=.79;
         const b=[ax*Math.sign(v)*pow(abs(v),power), y, center[2]+z*Math.sign(w)*pow(abs(w),power)];
         const frac=clamp(t/.70);
         p[0]=mix(p[0],b[0]*frac,smooth(1,.58,s));
         p[2]=mix(p[2],center[2]+(b[2]-center[2])*frac,smooth(1,.58,s));
-        p[1]=mix(p[1],y-1.3*m*frac**4,percent);
+        p[1]=mix(p[1],y-6*m*frac**6,percent);
+        p=clear(p,1.5+2.8*smooth(1,.70,s));
       }
-      if(hard&&a>=0&&a<PI&&s>.36) {
+      if(hard&&cos(a)*sin(t)>-.48) {
         const part=abs(sin(a)*sin(t)-.62);
-        p=radial(p,-5*smooth(.048,.004,part));
+        p=radial(p,-7*smooth(.045,.007,part));
       }
       return p;
     };
     // Closed scalp underlay. The row style intentionally leaves real partings
     // between braids. The remaining close cuts fade into the model at the edge.
     if(!rows) {
-      const nA=96,nS=waves?84:high?50:38;
+      const nA=hard?156:116,nS=waves?92:high||jaca||burst||hard?55:40;
       for(let i=0;i<=nS;i++) for(let j=0;j<nA;j++){
         const a=TAU*j/nA,s=max(.0005,i/nS);
         let p=surfacePoint(a,s);
@@ -195,10 +213,14 @@ const HairSculpt = (() => {
         const shortSide=!(flow||afro||mod||locs);
         const fade=shortSide?smooth(.76,1.21,angle)*(1-(burst?1:.38)*smooth(1.83,2.6,angle)):0;
         const taper=waves?.21:high||jaca?.32:burst?.38:.25;
-        const opacity=mix(1,smooth(1.025,1-taper,s),fade);
+        let opacity=mix(1,smooth(1.025,1-taper,s),fade);
+        if(hard && cos(a)*sin(s*edge(a))>-.48) {
+          opacity*=smooth(.001,.034,abs(sin(a)*sin(s*edge(a))-.62));
+        }
         if(i===nS)p=radial(p,-1.6);
         const t=unit(sub(p,surfacePoint(a,s-.005)));
-        const occ=waves? .87+.13*sin(46*edge(a)*s+1.85*cos(a+1)*sin(edge(a)*s)) : .89;
+        const occ=waves? .92+.10*sin(wavePhase(a,edge(a)*s)) :
+          high||jaca||burst? .91+.13*jitter() : .86+.055*jitter();
         vertex(p,t,j/nA,s,occ,1,opacity);
         if(i){
           const k=i*nA+j,next=i*nA+(j+1)%nA;
@@ -222,35 +244,52 @@ const HairSculpt = (() => {
       });
     }
     if(afro || high || burst || broccoli || jaca){
-      const target=afro?675:high?470:broccoli?265:burst?216:245;
+      const target=afro?725:high?690:broccoli?330:burst?470:635;
+      // Distribute samples across the entire usable surface. A narrow angular
+      // cone would put too many roots together at the top and leave bald sides.
       for(let i=0;i<target;i++){
-        const a=i*2.399963+rand()*.08;
+        let a=i*2.399963+.065*jitter();
         let s=sqrt((i+.6)/target);
         if(burst) {
-          const q=rand()*2.98-1.02,d=abs(q);
-          const width=mix(.62,.38,d/2);
-          const angle=q<0?jitter()*width:PI+jitter()*width;
-          if(i%4!==0){
-            const p=S(angle,d,loft(angle,d,d/edge(angle)));
-            curl(p,4.7+rand()*3.8,1.28,3.0+rand()*1.6,11);
-            continue;
-          }
-          s*=.53;
+          const q=(i+.5)/target*3.1-1.02;
+          const w=(2*((i*.61803399)%1)-1)*(.62-.24*smooth(.3,1.9,q));
+          const theta=Math.acos(clamp(cos(q)*cos(w),-1,1));
+          a=Math.atan2(sin(w),-sin(q)*cos(w));
+          s=theta/edge(a);
+          if(s>.969)continue;
+          const r=1-.44*smooth(.33,.63,abs(w));
+          curl(surfacePoint(a,s),r*(4.8+rand()*3.6),1.24,r*(3.8+1.4*rand()),10,1.2);
+          continue;
         }
-        s*=jaca?.73:broccoli?.86:high?.75:.98;
+        if(high){
+          // Cover the upright walls as well as the flat top.
+          const theta=.50*s+.52*s*s;
+          s=min(theta/edge(a),.87);
+          const root=surfacePoint(a,s);
+          curl(radial(root,.7),2.6+rand()*2.4,1.14,2.0+rand()*1.2,7);
+          continue;
+        }
+        if(jaca){
+          s*=.97-.27*smooth(.62,1.29,Math.acos(cos(a)));
+          const r=1-.70*smooth(.6,.84,s)*smooth(.5,1.2,Math.acos(cos(a)));
+          curl(surfacePoint(a,s),r*(2.3+rand()*2.7),1.21,r*(1.7+rand()*1.2),7,.81);
+          continue;
+        }
+        s*=broccoli?.855:.985;
         const root=surfacePoint(a,s);
         if(afro)curl(root,3.8+rand()*3.5,1.18,3+rand()*2.5,8);
-        else if(high)curl(root,2.4+rand()*2.7,1.1,2.35,7);
-        else if(jaca)curl(root,2.2+rand()*2.7,1.3,1.7+rand(),8);
-        else curl(root,5.8+rand()*4.9,1.35+rand()*.4,3.3+rand()*2.4,13);
+        else curl(root,6.7+rand()*5.2,1.34+rand()*.45,3.6+rand()*2.6,13,1.13);
       }
       if(broccoli) {
-        for(let j=0;j<27;j++){
-          const a=mix(-1.04,1.04,j/26),p=surfacePoint(a,.81);
-          const twist=jitter()*PI;
-          const pts=path(17,t=>move(p,7*sin(t*9+twist)+7*t*sin(a),-t*(23+7*cos(j*2.2)),
-            9*(sin(PI*t)+.68*cos(t*9+twist))));
-          strand(pts,t=>4.8*(1-.97*t**4),{sides:6,kind:3,light:.88+.22*rand()});
+        for(let j=0;j<30;j++){
+          const a=mix(-1.05,1.05,j/29),p=surfacePoint(a,.83+rand()*.10);
+          const phase=jitter()*PI,drop=min(24+12*rand()+6*cos(a),(p[1]-frame.bridgeY)/m-10);
+          const pts=path(21,t=>{
+            const curve=t*12+phase;
+            return move(p,8*sin(curve)+7*t*sin(a), -t*drop+5*sin(curve*.85),
+              11*sin(PI*t)+7*cos(curve)+3*t);
+          });
+          strand(pts,t=>4.8*(1-.94*t**6),{sides:6,kind:3,light:.82+.29*rand()});
         }
       }
     }
@@ -262,12 +301,31 @@ const HairSculpt = (() => {
         const side=(j-4.5)/4.5;
         const phi=side*1.19;
         const front=frontEdge-.22*side*side, back=1.99-.21*side*side;
+        // Gather the roots toward each braid, leaving a narrow strip of real
+        // scalp visible between adjacent rows.
+        const root=(along,across,offset)=>{
+          const lng=mix(-front,back,along),lat=phi+.116*across;
+          const x=sin(lat)*(.84+.12*cos(lng)),y=cos(lng)*cos(lat);
+          const z=-sin(lng)*cos(lat);
+          return S(Math.atan2(x,z),Math.atan2(hypot(x,z),y),offset);
+        };
+        const start=positions.length/3;
+        const bands=8,steps=54;
+        for(let i=0;i<=steps;i++){
+          for(let k=0;k<=bands;k++){
+            const t=i/steps,u=k/bands*2-1;
+            const lift=(1-.90*u*u)*smooth(0,.04,t)*smooth(1,.96,t);
+            const p=root(t,u,.54+3.7*lift);
+            const tangent=unit(sub(root(t+.03,u*.7,1),root(t,u,1)));
+            vertex(p,tangent,(t+.032*abs(u))*5,(u+1)/2,.68+.16*lift,2);
+            if(i&&k) {
+              const n=start+i*(bands+1)+k,w=bands+1;
+              indices.push(n-w-1,n-w,n, n-w-1,n,n-1);
+            }
+          }
+        }
         const braid=path(66,t=>{
-          const v=mix(-front,back,min(t/.835,1));
-          const x=sin(phi)*(.84+.12*cos(v)),y=cos(v)*cos(phi);
-          const z=-sin(v)*cos(phi);
-          const a=Math.atan2(x,z),theta=Math.atan2(hypot(x,z),y);
-          const p=S(a,theta,4.8);
+          const p=root(min(t/.835,1),0,5.5);
           if(t<=.835)return p;
           const tail=(t-.835)/.165;
           return move(p,-side*tail*3,-tail*(44+8*cos(j*2.6)), -tail*(12+10*abs(side)));
@@ -288,23 +346,23 @@ const HairSculpt = (() => {
     }
 
     if(twists||locs){
-      const count=locs?53:30;
+      const count=locs?62:32;
       for(let j=0;j<count;j++){
         const row=locs?j%3:j%2;
-        let a=TAU*j/count+.055*jitter();
-        if(locs && abs(sin(a))<.41 && cos(a)>0)a+=sin(a)<0?-.49:.49;
+        const a=locs?mix(.43,TAU-.43,(j+.44)/count)+.04*jitter():TAU*j/count+.047*jitter();
+        const lengthVar=9*jitter(),drift=13*jitter(),sway=9*jitter();
         const front=max(0,cos(a)),back=max(0,-cos(a)),side=sin(a);
         const p=S(a,.17+row*.295+.08*rand(),8);
         const reach=locs?.98:.83;
         const route=path(locs?24:37,t=>{
           const u=clamp(t/(locs?.47:.56));
           const theta=mix(.17+row*.295,edge(a)*reach,u*(1.8-.8*u));
-          let q=S(a,theta,8+sin(PI*u)*11+row*4+3*sin(8*t+j));
+          let q=S(a,theta,8+sin(PI*u)*9+row*(locs?4:2)+2*sin(8*t+j));
           const d=max(0,(t-(locs?.47:.56))/(locs?.53:.44));
           if(locs){
-            const x=(side>=0?1:-1)*(85+row*5+3*cos(13*t+j))*(.9+.11*sin(PI*d));
-            const y=mix(q[1],frame.chinY-m*(7+18*cos(j*1.75)+23*back),d);
-            const z=q[2]+m*(-12*sin(PI*d)+5*cos(11*t+j));
+            const x=(side>=0?1:-1)*(86+row*6+3*cos(13*t+j)+sway)*(.89+.13*sin(PI*d));
+            const y=mix(q[1],frame.chinY-m*(12+lengthVar+15*cos(j*1.75)+23*back),d);
+            const z=q[2]+m*(-9*sin(PI*d)+5*cos(11*t+j)+drift*d);
             q=[mix(q[0],x*m,d*smooth(-.4,.48,cos(a))),y,z];
           }else{
             q=move(q,side*8*sin(d*PI),-d*(27+14*front+10*sin(j*3.7)),10*sin(d*PI)*cos(a));
@@ -313,8 +371,8 @@ const HairSculpt = (() => {
         });
         route[0]=p;
         if(locs){
-          const r=5.4+rand()*2.9;
-          strand(route,t=>r*(.93+.07*sin(26*t+j))*(1-.53*t**12),{sides:7,kind:3,light:.78+rand()*.31});
+          const r=4.3+rand()*2.8;
+          strand(route,t=>r*(.93+.07*sin(26*t+j))*(1-.71*t**14),{sides:7,kind:3,light:.78+rand()*.31});
         }else{
           const angle=jitter()*PI;
           for(const k of [0,PI]){
@@ -329,8 +387,37 @@ const HairSculpt = (() => {
         }
       }
     }
+    // A layer of fine, overlapping locks follows the fitted surface between
+    // the crown and the hairline. The shifted whorl gives the styles a sweep
+    // even on the back of the head.
+    if(flow||blow||two||mod||edgar||bun){
+      const n=flow||blow?114:132;
+      for(let j=0;j<n;j++){
+        const a=TAU*(j+.4*jitter())/n,f=cos(a),side=sin(a);
+        const brow=smooth(.34,.86,f);
+        const fall=bun?.71:flow?.51:blow?.24:two?.44:.32;
+        const finish=bun?.77:edgar?.71+brow*.28:two?.77+.17*brow:mod?.95:flow?.94:.81;
+        const from=.018+rand()*.20;
+        const bend=.04*jitter()+.025;
+        const h=(bun?1.5:edgar?2.3:blow?5.4:4.4)+rand()*1.7;
+        const mid=(bun?-.69:two?.17:flow?.22:mod?-.13:.08);
+        const pts=path(18,u=>{
+          const v=mix(from,finish,u);
+          const x=v*edge(a)*side+(1-v)*(bun?0:mid)+bend*sin(u*PI);
+          const z=v*edge(a)*f-(1-v)*fall;
+          const az=Math.atan2(x,z),s=hypot(x,z)/edge(az);
+          const root=surfacePoint(az,s);
+          const lift=h*(.88*sin(PI*u)+.23*sin(2.8*PI*u+j*4));
+          return radial(root,lift-1.45+u*.52);
+        });
+        strand(pts,t=>(bun?3.7:5.2)*(.48+.55*sin(t*PI))*(1-.90*t**6),{
+          flat:bun?.37:.50,sides:6,light:.91+.13*jitter(),twist:.18*jitter()
+        });
+      }
+    }
+
     if(bun){
-      const knot=move(S(PI,.72,5),0,12,-10);
+      const knot=move(S(PI,.76,5),0,6,-7);
       // Slicked hair gathers on a rear crown anchor. Wind and tuck the bundle.
       for(let j=0;j<60;j++){
         const a=j*TAU/60, from=S(a,edge(a)*.87,2);
@@ -342,34 +429,24 @@ const HairSculpt = (() => {
       for(let j=0;j<24;j++){
         const angle=TAU*j/24;
         const pts=path(19,t=>{
-          const a=angle+1.72*t,r=11+20*sin(PI*t);
-          return move(knot,r*cos(a),r*sin(a)*.86+16*t,-t*34+5*sin(a));
+          const a=angle+1.72*t,r=11+23*sin(PI*t);
+          return move(knot,r*cos(a),r*sin(a)*.78+12*t,-t*35+5*sin(a));
         });
         strand(pts,t=>6.1+1.8*sin(t*PI),{sides:7,light:.85+rand()*.19});
       }
-      const end=move(knot,0,13,-34);
+      const end=move(knot,0,11,-34);
       strand(path(24,t=>move(end,12*cos(TAU*t),10*sin(TAU*t),0)),7,{sides:8});
       strand([move(end,0,0,8),move(end,0,0,-1)],9,{sides:10});
     }
 
-    if(blow || flow || hard){
-      for(let j=0;j<72;j++){
-        const row=Math.floor(j/18),col=(j%18)/17, x=2*col-1;
+    if(blow || flow){
+      for(let j=0;j<96;j++){
+        const row=Math.floor(j/24),col=(j%24)/23, x=2*col-1;
         const a=x*1.04+.025*jitter();
         const topStart=1.03-row*.30;
         const p=S(a,topStart,6);
         const finish=S(PI-a,.49+row*.26,18);
-        if(hard){
-          // A narrow part separates the comb-over from the close side.
-          const v=mix(1.05,-.84,col),r=.63;
-          const sample=(s,z,h)=>S(Math.atan2(s,z),Math.atan2(hypot(s,z),sqrt(max(.01,1-s*s-z*z))),h);
-          const z=clamp(v*.74+.025*row,-.72,.72);
-          const q=sample(r-.025*row,z,6+row*1.1);
-          const end=sample(-.80,z*.68,6);
-          const b=sample(.37,z,31+6*max(v,0));
-          const c=sample(-.51,z-.09,28+8*max(v,0));
-          lock(arc(q,b,c,end,14),6.8,.49);
-        }else if(flow){
+        if(flow){
           const s=x<0?-1:1;
           const start=move(p,0,4,3);
           const b=move(p,s*28,44-20*abs(x),14);
@@ -379,25 +456,25 @@ const HairSculpt = (() => {
         }else{
           const side=x<-.27?-1:1;
           const start=move(p,0,-4,2);
-          const h=(44+9*rand())*(1-.36*abs(x));
+          const h=(45+11*rand())*(1-.46*abs(x));
           const b=move(p,side*10,h*.87,18);
           const c=move(p,side*25,h+4,3);
-          const d=move(p,side*(32+12*rand()),h*.66,-31-10*rand());
-          lock(arc(start,b,c,d,11),8.5+rand()*3,.51);
+          const d=move(p,side*(22+15*rand()),h*.63,-30-15*rand());
+          lock(arc(start,b,c,d,11),6.4+rand()*3.5,.51);
         }
       }
       if(blow||flow)for(let j=0;j<76;j++){
         const a=mix(-PI,PI,j/75),side=sin(a);
-        const t=.44+rand()*.44;
+        const t=.38+rand()*.24;
         const p=surfacePoint(a,t);
         const back=max(0,-cos(a));
         if(cos(a)>.56)continue;
         const end=surfacePoint(a,.91+rand()*.08);
         if(flow){
-          const d=move(end,side*(2+10*sin(j*9)), -38-back*21+10*jitter(), -23-16*back);
-          lock(arc(p,move(p,side*34,11,-9),move(end,side*14,-28,4),d,14),10.4,.57);
+          const d=move(end,side*(6+14*sin(j*9)), -26-back*21+14*jitter(), -21-14*back);
+          lock(arc(p,move(p,side*34,11,-9),move(end,side*19,-23,-12),d,16),8.8,.52);
         } else {
-          lock(arc(p,move(p,side*18,13,-10),move(end,side*20,33,-9),move(end,side*20,27,-26),9),9.7,.44);
+          lock(arc(p,move(p,side*14,6,-8),move(end,side*16,41,-9),move(end,side*13,31,-18),11),8.9,.47);
         }
       }
     }
@@ -407,18 +484,21 @@ const HairSculpt = (() => {
       for(let j=0;j<count;j++){
         const a=TAU*(j+rand()*.38)/count;
         const forward=cos(a),side=sin(a),brow=smooth(.42,.88,forward);
-        const q=surfacePoint(a,.5+.22*rand());
+        if(edgar && forward<.55)continue;
+        const q=surfacePoint(a,.42+.2*rand());
         const root=radial(q,-6);
-        let end=surfacePoint(a,.91+.067*rand());
+        let end=surfacePoint(a,(two?.79+.16*brow:.93)+.051*rand());
         if(edgar && forward>.56) {
           const y=frame.bridgeY+(frame.hairAnchorY-frame.bridgeY)*.58;
           end[1]=mix(end[1],y+m*jitter()*.6,smooth(.56,.73,forward));
         }
-        const drop=mod?mix(23+8*jitter(),9+5*jitter(),brow):two?mix(1,21+5*jitter(),brow):0;
-        const d=move(end,(two?-6:3)*brow+side*(mod?8:2),-drop,forward*5-(mod?8:0)*(1-brow));
-        const b=move(root,side*8,18+6*jitter(),forward*17);
-        const c=move(end,(two?13:2)*brow+side*10,18+rand()*11,forward*15);
-        lock(arc(root,b,c,d,11),edgar?5.3:6.6+rand()*4,mod?.52:.36);
+        const drop=mod?mix(19+8*jitter(),12+6*jitter(),brow):two?mix(.35,15+7*jitter()-15*sin(a*2.3),brow):0;
+        const d=move(end,(two?-14:3)*brow+side*(mod?8:2),-drop,forward*(mod?5:2)-(mod?8:0)*(1-brow));
+        const b=move(root,side*8+(two?12*brow:0),13+5*jitter(),forward*14);
+        const c=move(end,(two?7:2)*brow+side*8,16+rand()*10,forward*(edgar?8:14));
+        const thickness=edgar?5.9:5.2+rand()*4;
+        strand(arc(root,b,c,d,13),t=>thickness*(.58+.57*sin(t*PI))*(1-(edgar?.22:mod?.86:.72)*t**5),
+          {flat:mod?.52:.39,light:.94+.13*jitter(),sides:7});
       }
       if(mod)for(const side of [-1,1]){
         for(let i=0;i<6;i++){
@@ -428,11 +508,25 @@ const HairSculpt = (() => {
       }
     }
 
-    if(hard)for(let j=0;j<21;j++){
-      const a=1+2.75*j/21;
-      const p=S(a,.84,6);
-      const q=surfacePoint(a,.92);
-      lock(arc(p,radial(p,8),move(q,3,17,4),q),4.3,.41);
+    if(hard){
+      // The comb-over starts along an off-centre shaved part. Angular sampling
+      // keeps the two sides rooted even when the user's face is wide.
+      for(let j=0;j<98;j++){
+        const short=j%3===0;
+        const lng=mix(-1.33,1.06,(j+.48)/98);
+        const reach=mix(1.25,.96,rand());
+        const h=short?.8:(7+6*rand())*(.8+.24*sin(lng));
+        const pts=path(21,t=>{
+          const lat=short?mix(.719,1.14,t):mix(.622,-reach,t);
+          const w=lng-.19*sin(t*PI);
+          const a=Math.atan2(sin(lat),cos(lat)*sin(w));
+          const s=Math.acos(clamp(cos(lat)*cos(w),-1,1))/edge(a);
+          const p=surfacePoint(a,min(s,.94));
+          return radial(p,h*sin(t*PI)+.7-6*t**4);
+        });
+        strand(pts,t=>(short?3.4:5.6)*(.61+.41*sin(PI*t))*(1-.92*t**5),
+          {sides:7,flat:.48,light:.91+.13*jitter()});
+      }
     }
     const vCount=positions.length/3;
     let top=frame.crownY,wide=0;

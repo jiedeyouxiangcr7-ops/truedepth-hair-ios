@@ -442,13 +442,53 @@ globalThis.HairLocale = (() => {
     "符合你的剪刀自然过渡偏好。": "Matches your preference for a scissor blend.",
     "这款偏向剪刀自然过渡。": "This cut favors a scissor blend.",
     "符合你的保留耳侧长度偏好。": "Matches your preference for longer sides.",
-    "这款偏向保留耳侧长度。": "This cut favors longer sides."
+    "这款偏向保留耳侧长度。": "This cut favors longer sides.",
+    "扫描指南": "Scan Guide",
+    "更多操作": "More Actions",
+    "扫描面部轮廓，找到适合你的发型。": "Scan your face to find styles that fit.",
+    "仅在本机处理": "Processed on this device",
+    "发型图鉴": "Hairstyles",
+    "易打理": "Easy care",
+    "还没有符合条件的发型": "No matching styles",
+    "眼镜搭配": "Eyewear",
+    "示例脸模": "Demo model",
+    "找到适合你的镜框": "Find Your Frames",
+    "根据面部比例，从 48 款镜框中为你推荐 3 款。": "Get 3 picks from 48 frames based on your proportions.",
+    "查看镜框推荐": "See Frame Matches",
+    "使用最近的测量记录": "Use Last Scan",
+    "我的": "Profile",
+    "本地用户": "Local user",
+    "本机个人资料　›": "On-device profile　›",
+    "收藏的发型": "Saved Styles",
+    "外观": "Appearance",
+    "跟随系统": "System",
+    "浅色": "Light",
+    "深色": "Dark",
+    "测量": "Scan",
+    "发型": "Styles",
+    "眼镜": "Frames",
+    "重播发型匹配动画": "Replay hairstyle matching",
+    "重播 12 款镜框展示": "Replay 12 sample frames",
+    "语言": "Language",
+    "所有发质": "All textures",
+    "示例测量 · 无需相机": "Demo scan · No camera required",
+    "导入与测量工具": "Import & Measure",
+    "查看收藏": "Show saved styles"
   };
   const text = key => english && Object.hasOwn(dictionary, key) ? dictionary[key] : key;
   const choose = (zh, en) => english ? en : zh;
   let catalog = new Map();
   function setCatalog(cuts) {
     catalog = new Map(cuts.map(c => [c.id, c]));
+  }
+
+  function displayName(account) {
+    const name = account?.displayName;
+    const id = /^guest_(\d{4})$/.exec(account?.id)?.[1];
+    if (id && (name === "游客 " + id || name === "Guest " + id)) {
+      return text("游客") + " " + id;
+    }
+    return name;
   }
 
   function cut(style) {
@@ -507,5 +547,5 @@ globalThis.HairLocale = (() => {
       location.reload();
     };
   }
-  return Object.freeze({language, text, choose, cut, report, setCatalog});
+  return Object.freeze({language, text, choose, cut, report, setCatalog, displayName});
 })();

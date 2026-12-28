@@ -634,7 +634,7 @@ function createHairFlow(startScan) {
 
   function sanitizeAccount(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const rawName = typeof raw.displayName === "string" ? raw.displayName.trim().slice(0, 20) : "";
+    const rawName = typeof raw.displayName === "string" ? HairLocale.displayName(raw).trim().slice(0, 20) : "";
     const shortId = Math.floor(1000 + Math.random() * 9000);
     return {
       id: typeof raw.id === "string" && raw.id ? raw.id.slice(0, 32) : `guest_${shortId}`,
@@ -1212,6 +1212,50 @@ function createHairFlow(startScan) {
     return btoa(chunks.join(""));
   }
 
+  // Bake an offline fibre atlas for the native renderer only when a user
+  // actually requests AR, an image or USDZ. Share one grayscale tile across
+  // every swatch so changing a tint never regenerates geometry or texture.
+  let strandAtlas;
+  function nativeStrands(part) {
+    const attrs = part.strandAttributes;
+    if (!attrs) return null;
+    const size = 512;
+    if (!strandAtlas) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      const image = ctx.createImageData(size, size);
+      const pixels = image.data;
+      let seed = 217;
+      const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (let y = 0; y < size; y++) {
+        // Mirrored mapping works for both SceneKit and RealityKit UV origins.
+        const v = Math.min(y, size - 1 - y) / (size / 2 - 1);
+        const density = Math.min(1, v / .43);
+        for (let x = 0; x < size; x++) {
+          const k = 4 * (y * size + x);
+          const phase = 1.37 * x + 1.8 * Math.sin(8 * v + x * .037);
+          const lum = 151 + 16 * Math.sin(phase) + 12 * Math.sin(phase * .42) + 37 * noise();
+          pixels[k] = pixels[k + 1] = pixels[k + 2] = lum;
+          pixels[k + 3] = 255 * (noise() < density ? 1 : density * .3);
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      strandAtlas = canvas.toDataURL("image/png");
+    }
+    const uv = new Float32Array(part.uvs.length);
+    let hasAlpha = false;
+    for (let k = 0; k < uv.length; k += 2) {
+      const opacity = attrs[k * 2 + 3];
+      const u = part.uvs[k], v = part.uvs[k + 1];
+      const scalp = attrs[k * 2 + 2] === -1;
+      uv[k] = scalp ? u : .06 + .13 * (u - Math.floor(u)) + .55 * (attrs[k * 2 + 1] - .68);
+      uv[k + 1] = scalp ? .218 * opacity : .235 + .255 * v;
+      if (opacity < .99) hasAlpha = true;
+    }
+    return {uv, texB64: strandAtlas, hasAlpha};
+  }
+
   function encodeMeshPart(part, transformFn = null, normalTransformFn = null) {
     if (!part) return null;
     let positions = part.positions;
@@ -1234,16 +1278,17 @@ function createHairFlow(startScan) {
         normals[i + 2] = tn[2];
       }
     }
+    const nativeHair = nativeStrands(part);
     const texB64 = part.texKey && typeof Hair3DAssets !== "undefined" && Hair3DAssets.textures
       ? (Hair3DAssets.textures[part.texKey] || null)
       : null;
     return {
       posB64: typedArrayToBase64(positions),
       nrmB64: typedArrayToBase64(normals),
-      uvB64: typedArrayToBase64(part.uvs),
+      uvB64: typedArrayToBase64(nativeHair?.uv ?? part.uvs),
       idxB64: typedArrayToBase64(part.indices),
-      texB64,
-      hasAlpha: Boolean(part.hasAlpha),
+      texB64: nativeHair?.texB64 ?? texB64,
+      hasAlpha: nativeHair?.hasAlpha ?? Boolean(part.hasAlpha),
     };
   }
 
@@ -1673,7 +1718,7 @@ function createHairFlow(startScan) {
 
     const margin = byId("hair-style-margin");
     if (margin) {
-      const close = options.length >= 2 && options[0].score - options[1].score <= 2;
+      const close = options.length >= 2 && Math.abs(options[0].score - options[1].score) <= 2;
       margin.textContent = close ? tx("前两款匹配度接近。试戴后，看看更喜欢哪种刘海和长度。") : "";
       margin.hidden = !close;
     }

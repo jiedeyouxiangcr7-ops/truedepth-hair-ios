@@ -1915,6 +1915,9 @@ const Hair3D = (() => {
           indices: hairIdx,
           hasAlpha: Boolean(asset.hasAlpha),
           texKey: asset.tex,
+          // Native renderers do not run the WebGL material. Pass the fitted
+          // strand metadata locally for baking at the export boundary.
+          ...(fitted ? {strandAttributes: hairAtr} : {}),
         },
         arTransform,
       },

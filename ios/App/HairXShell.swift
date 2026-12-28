@@ -460,6 +460,11 @@ private struct ScanGuide: View {
 
 private struct LocalProfile: Sendable {
     var name: String?
+    var guestNumber: String?
+    var displayName: String {
+        if let guestNumber { return hx("游客 ", "Guest ") + guestNumber }
+        return name ?? hx("本地用户", "Local user")
+    }
     var count = 0
 
     static func load() -> LocalProfile {
@@ -468,6 +473,13 @@ private struct LocalProfile: Sendable {
            let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
            let name = object["displayName"] as? String, !name.isEmpty {
             profile.name = String(name.prefix(20))
+            if let id = object["id"] as? String, id.hasPrefix("guest_") {
+                let number = String(id.dropFirst(6))
+                if number.count == 4, number.allSatisfy(\.isNumber),
+                   name == "游客 " + number || name == "Guest " + number {
+                    profile.guestNumber = number
+                }
+            }
         }
         if let json = HistoryStore.load(),
            let entries = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] {
@@ -495,7 +507,7 @@ private struct MyHair: View {
                         Image("Contour").resizable().scaledToFill()
                             .frame(width: 65, height: 65).clipShape(Circle()).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(profile.name ?? hx("本地用户", "Local user")).font(.title3.bold()).lineLimit(1)
+                            Text(profile.displayName).font(.title3.bold()).lineLimit(1)
                             Text(hx("本机个人资料", "On-device profile")).foregroundStyle(.secondary).font(.subheadline)
                         }
                         Spacer()

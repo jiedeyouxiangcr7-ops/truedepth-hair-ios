@@ -240,7 +240,7 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
         candidates.append({
             "id": entry["id"], "name": style.name, "family": entry["family"],
             "sketch": entry.get("sketch", entry["family"]), "length": style.length,
-            "reason": style.description + "".join(reasons),
+            "reason": style.description + "".join(reasons), "fit": entry.get("fit"),
             "score": score_points(sum(breakdown.values())), "breakdown": breakdown,
             "maintenance": MAINTENANCE[style.maintenance],
             "brief": {key: entry["brief"][key] for key in BRIEF_FIELDS},
@@ -251,7 +251,8 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
     selected, reserve = [], []
     families = set()
     for candidate in candidates:
-        family = (candidate["family"], candidate["length"])
+        # A high-scoring mismatch cannot reserve a family slot from a match.
+        family = (candidate["breakdown"].get("texture"), candidate["family"], candidate["length"])
         if family in families:
             reserve.append(candidate)
         else:
