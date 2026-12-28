@@ -134,8 +134,8 @@ struct FaceCaptureView: View {
                         .frame(width: 146)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: capture.completed)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("扫描进度")
-                        .accessibilityValue("已完成 \(capture.completed) 个角度，共 5 个")
+                        .accessibilityLabel(hx("扫描进度", "Scan progress"))
+                        .accessibilityValue(hx("已完成 \(capture.completed) 个角度，共 5 个", "\(capture.completed) of 5 angles captured"))
                     }
                     Text(capture.heading)
                         .font(.title3.bold())
@@ -143,7 +143,7 @@ struct FaceCaptureView: View {
                         .contentTransition(.opacity)
                         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: capture.heading)
                         .accessibilityAddTraits(.isHeader)
-                    Text("拨开刘海，让头发和额头的交界完整露出。")
+                    Text(hx("拨开刘海，让头发和额头的交界完整露出。", "Sweep your hair back to show the full hairline."))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal).padding(.vertical, 12)
@@ -186,13 +186,13 @@ struct FaceCaptureView: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.32), value: capture.result != nil)
             } else if unavailable || permissionDenied {
                 ContentUnavailableView {
-                    Label(permissionDenied ? "需要相机权限" : "无法使用面部扫描",
+                    Label(permissionDenied ? hx("需要相机权限", "Camera access needed") : hx("无法使用面部扫描", "Face scanning unavailable"),
                           systemImage: permissionDenied ? "camera" : "faceid")
                 } description: {
                     Text(capture.instruction).accessibilityIdentifier("scan-status")
                 } actions: {
                     if permissionDenied {
-                        Button("打开设置") {
+                        Button(hx("打开设置", "Open Settings")) {
                             if let url = URL(string: UIApplication.openSettingsURLString) {
                                 UIApplication.shared.open(url)
                             }
@@ -201,13 +201,13 @@ struct FaceCaptureView: View {
                     }
                 }
             } else {
-                ProgressView("正在准备相机…").frame(maxHeight: .infinity)
+                ProgressView(hx("正在准备相机…", "Starting camera…")).frame(maxHeight: .infinity)
             }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(capture.foreheadOnly ? "补扫额头" : "面部扫描")
+        .navigationTitle(capture.foreheadOnly ? hx("补扫额头", "Rescan Forehead") : hx("面部扫描", "Face Scan"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -217,7 +217,7 @@ struct FaceCaptureView: View {
                     autoConfirmTask = nil
                     capture.setAutoConfirmCountdown(nil)
                     dismiss()
-                } label: { Label("取消扫描", systemImage: "xmark") }
+                } label: { Label(hx("取消扫描", "Cancel Scan"), systemImage: "xmark") }
             }
         }
         .environment(\.colorScheme, .dark)
@@ -267,7 +267,7 @@ struct FaceCaptureView: View {
                   })
             else {
                 unavailable = true
-                capture.setStatus("这台设备未提供 TrueDepth。你仍可在「我的」中导入 PLY 文件。")
+                capture.setStatus(hx("这台设备未提供 TrueDepth。你仍可在「我的」中导入 PLY 文件。", "This device has no TrueDepth camera. You can import a PLY file from Profile."))
                 return
             }
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
@@ -275,16 +275,16 @@ struct FaceCaptureView: View {
             cameraAllowed = allowed
             if !allowed {
                 permissionDenied = true
-                capture.setStatus("相机权限未开启。可在 iPhone 设置里给本 App 开启相机权限。")
+                capture.setStatus(hx("相机权限未开启。可在 iPhone 设置里给本 App 开启相机权限。", "Allow Hair X to use the camera in iPhone Settings."))
             }
         }
     }
 
     private var confirmButtonTitle: String {
         if capture.result != nil, capture.autoConfirmCountdown != nil {
-            return capture.foreheadOnly ? "补扫完成，即将使用…" : "扫描完成，即将使用…"
+            return capture.foreheadOnly ? hx("补扫完成，即将使用…", "Forehead captured. Loading…") : hx("扫描完成，即将使用…", "Scan complete. Loading…")
         }
-        return capture.foreheadOnly ? "使用补扫结果" : "使用这次扫描"
+        return capture.foreheadOnly ? hx("使用补扫结果", "Use Forehead Scan") : hx("使用这次扫描", "Use Scan")
     }
 
     private func submitScan(_ scan: FaceScan) {
@@ -510,10 +510,10 @@ private enum ScanPose: CaseIterable, Hashable {
 }
 
 private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
-    @Published private(set) var instruction = "让发际线、额头和下颌都进入画面。"
+    @Published private(set) var instruction = hx("让发际线、额头和下颌都进入画面。", "Fit your hairline, forehead and chin in the frame.")
     @Published private(set) var completed = 0
     @Published private(set) var result: FaceScan?
-    @Published private(set) var angleFeedback = "等待识别面部"
+    @Published private(set) var angleFeedback = hx("等待识别面部", "Looking for your face")
     @Published private(set) var currentPoseTarget: ScanPose?
     @Published private(set) var holdProgress: Double = 0
     @Published private(set) var poseCompletedFlags: [ScanPose: Bool]
@@ -563,20 +563,20 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var frontSkinTone: [Float]?
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
-    private var lastPublishedInstruction = "让发际线、额头和下颌都进入画面。"
-    private var lastPublishedAngleFeedback = "等待识别面部"
+    private var lastPublishedInstruction = hx("让发际线、额头和下颌都进入画面。", "Fit your hairline, forehead and chin in the frame.")
+    private var lastPublishedAngleFeedback = hx("等待识别面部", "Looking for your face")
     private var lastPublishedHoldProgress: Double = 0
     private var lastPublishedPoseTarget: ScanPose?
 
     var heading: String {
-        if foreheadOnly { return result == nil ? "正视镜头，或微微低头" : "额头补扫完成" }
+        if foreheadOnly { return result == nil ? hx("正视镜头，或微微低头", "Face forward or tilt down slightly") : hx("额头补扫完成", "Forehead captured") }
         switch completed {
-        case 0: return "1/5  正视镜头"
-        case 1: return "2/5  向任意一侧慢慢转头"
-        case 2: return "3/5  转向刚才的另一侧"
-        case 3: return "4/5  转回正面，微微抬头"
-        case 4: return "5/5  微微低头"
-        default: return "五个角度已采集"
+        case 0: return hx("1/5  正视镜头", "1/5  Look straight ahead")
+        case 1: return hx("2/5  向任意一侧慢慢转头", "2/5  Turn slowly to one side")
+        case 2: return hx("3/5  转向刚才的另一侧", "3/5  Turn to the other side")
+        case 3: return hx("4/5  转回正面，微微抬头", "4/5  Face forward and tilt up")
+        case 4: return hx("5/5  微微低头", "5/5  Tilt down slightly")
+        default: return hx("五个角度已采集", "All five angles captured")
         }
     }
 
@@ -667,8 +667,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         if hasDepth { lastDepth = frame.timestamp }
         guard let face = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first(where: \.isTracked) else {
             if let lastSample, frame.timestamp - lastSample > 0.20 { clearSamples() }
-            publishAngleFeedback("未检测到脸")
-            publishStatus("请把脸移回画面中央，转头时留一部分正脸朝向镜头。")
+            publishAngleFeedback(hx("未检测到脸", "No face detected"))
+            publishStatus(hx("请把脸移回画面中央，转头时留一部分正脸朝向镜头。", "Center your face. Keep part of it facing the camera as you turn."))
             return
         }
         if let anchorID, anchorID != face.identifier {
@@ -682,7 +682,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
               frontDistance.map({ abs($0 - distance) < 0.15 }) ?? true
         else {
             clearSamples()
-            publishStatus("请保持正常自拍距离。手机保持不动，只轻轻转头。")
+            publishStatus(hx("请保持正常自拍距离。手机保持不动，只轻轻转头。", "Keep your phone still at selfie distance. Turn only your head."))
             return
         }
         let yaw = atan2(localCamera.x, localCamera.z) * (180 / Float.pi)
@@ -696,28 +696,28 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let relative = angle - frontAngle
         let side = Int((abs(relative.x) / 2).rounded()) * 2
         let tilt = Int((abs(relative.y) / 2).rounded()) * 2
-        publishAngleFeedback("侧转 \(side)°   抬低头 \(tilt)°")
+        publishAngleFeedback(hx("侧转 \(side)°   抬低头 \(tilt)°", "Turn \(side)°   Tilt \(tilt)°"))
 
         guard let pose = nextPoses.first(where: { $0.accepts(relative, holding: $0 == samplingPose) }) else {
             clearSamples()
             if poses.count == 1 || poses.count == 2 {
                 if abs(relative.x) > 39 {
-                    publishStatus("转得有点多，请往镜头方向回一点。")
+                    publishStatus(hx("转得有点多，请往镜头方向回一点。", "Turn back toward the camera a little."))
                 } else if abs(relative.y) > 20 {
-                    publishStatus("保持下巴水平，再慢慢侧转。")
+                    publishStatus(hx("保持下巴水平，再慢慢侧转。", "Keep your chin level, then turn slowly."))
                 } else if poses.count == 2 && abs(relative.x) >= 13 {
-                    publishStatus("这侧已采到。先回正，再向另一侧转。")
+                    publishStatus(hx("这侧已采到。先回正，再向另一侧转。", "This side is done. Face forward, then turn the other way."))
                 } else {
-                    publishStatus("再侧转一点，约 13° 到 39° 就可以。")
+                    publishStatus(hx("再侧转一点，约 13° 到 39° 就可以。", "Turn a little more, about 13° to 39°."))
                 }
             } else {
-                publishStatus("按上方提示轻轻调整角度。")
+                publishStatus(hx("按上方提示轻轻调整角度。", "Follow the guide above to adjust your angle."))
             }
             return
         }
         guard (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
             clearSamples()
-            publishStatus("角度合适，请轻轻合上嘴并保持。")
+            publishStatus(hx("角度合适，请轻轻合上嘴并保持。", "Good angle. Gently close your mouth and hold still."))
             return
         }
         if samplingPose != pose || (lastSample.map { frame.timestamp - $0 > 0.25 } ?? false) {
@@ -764,7 +764,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                 // Verify the sensor during the front scan. At other angles, the tracked
                 // mesh can still contribute when the raw depth map is unavailable.
                 if (pose == .front && !depthActive) || elapsed < 0.65 {
-                    publishStatus("角度合适，正在采集，请保持片刻。")
+                    publishStatus(hx("角度合适，正在采集，请保持片刻。", "Good angle. Hold still while we capture it."))
                     if elapsed > 0.80 { clearSamples() }
                     return
                 }
@@ -775,8 +775,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             frameCount = 1
             publishPoseGuide(target: pose, progress: 0.2)
             publishStatus(lastDepth.map { frame.timestamp - $0 < 0.5 } == true
-                ? "角度合适，保持片刻…"
-                : "角度合适，正在等待 TrueDepth 深度。")
+                ? hx("角度合适，保持片刻…", "Good angle. Hold still…")
+                : hx("角度合适，正在等待 TrueDepth 深度。", "Good angle. Waiting for depth data."))
             return
         }
         if pose == .front {
@@ -822,7 +822,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             meshes.removeAll()
             forehead.reset()
             lastPublishedAngleFeedback = ""
-            let finalMessage = "已合并五个角度的面部网格，\(finalDepthViews) 个角度通过红外深度校验。"
+            let finalMessage = hx("已合并五个角度的面部网格，\(finalDepthViews) 个角度通过红外深度校验。", "Five views merged. \(finalDepthViews) passed the depth check.")
             lastPublishedInstruction = finalMessage
             lastPublishedHoldProgress = 0
             lastPublishedPoseTarget = nil
@@ -839,7 +839,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             }
         } else {
             let nextTarget = idlePoseTarget
-            let nextMessage = "刚才的角度已记录，请继续下一个方向。"
+            let nextMessage = hx("刚才的角度已记录，请继续下一个方向。", "Angle captured. Move to the next position.")
             lastPublishedInstruction = nextMessage
             lastPublishedPoseTarget = nextTarget
             lastPublishedHoldProgress = 0
@@ -859,7 +859,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         guard abs(angle.x) <= 18, angle.y >= -14, angle.y <= 31,
               (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
             publishAngleFeedback("")
-            publishStatus("保持脸朝向镜头，让整个额头留在画面内。")
+            publishStatus(hx("保持脸朝向镜头，让整个额头留在画面内。", "Face the camera and keep your forehead in the frame."))
             return
         }
         publishAngleFeedback("")
@@ -868,7 +868,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         guard frame.capturedDepthData != nil,
               abs(frame.timestamp - frame.capturedDepthDataTimestamp) < 0.12 else {
             if lastDepth.map({ frame.timestamp - $0 > 0.45 }) ?? true {
-                publishStatus("正在等额头的深度数据，请保持片刻。")
+                publishStatus(hx("正在等额头的深度数据，请保持片刻。", "Hold still while we capture forehead depth."))
             }
             return
         }
@@ -877,7 +877,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         if let view = ForeheadCapture(frame: frame, face: face), view.center != nil {
             if let combined = reference.supplementForehead(from: view, matching: face.geometry.vertices) {
                 isFinished = true
-                let doneMessage = "额头已补扫，可查看合并后的测量结果。"
+                let doneMessage = hx("额头已补扫，可查看合并后的测量结果。", "Forehead captured. Your updated scan is ready.")
                 lastPublishedInstruction = doneMessage
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
@@ -886,12 +886,12 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                     HapticEngine.trigger("success")
                 }
             } else {
-                publishStatus("请回到接近第一次扫描的位置，放松面部后保持片刻。")
+                publishStatus(hx("请回到接近第一次扫描的位置，放松面部后保持片刻。", "Return to your first position, relax your face and hold still."))
             }
         } else if frame.timestamp - began > 2 {
-            publishStatus("还没识别到发际线。试着微微低头，让额头在均匀光线下完整入镜。")
+            publishStatus(hx("还没识别到发际线。试着微微低头，让额头在均匀光线下完整入镜。", "Hairline not found. Tilt down slightly and light your forehead evenly."))
         } else {
-            publishStatus("正在识别发际线，请保持片刻。")
+            publishStatus(hx("正在识别发际线，请保持片刻。", "Finding your hairline. Hold still."))
         }
     }
 
@@ -1170,7 +1170,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         if !isFinished {
             resetCollection()
             lastDepth = nil
-            publishStatus(foreheadOnly ? "相机会话已中断，将继续补扫额头。" : "相机会话已中断，将从正面重新采集。")
+            publishStatus(foreheadOnly ? hx("相机会话已中断，将继续补扫额头。", "Camera interrupted. The forehead scan will resume.") : hx("相机会话已中断，将从正面重新采集。", "Camera interrupted. The scan will restart from the front."))
         }
     }
 
@@ -1181,7 +1181,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     func session(_ session: ARSession, didFailWithError error: Error) {
         if !isFinished {
             resetCollection()
-            publishStatus("相机启动失败，请取消后重试。")
+            publishStatus(hx("相机启动失败，请取消后重试。", "Camera couldn’t start. Cancel and try again."))
         }
     }
 }

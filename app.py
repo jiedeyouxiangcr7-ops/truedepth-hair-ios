@@ -20,6 +20,8 @@ LANDMARKS = ("cheek_l", "cheek_r", "jaw_l", "jaw_r", "bridge", "chin")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/locale.js": ("locale.js", "text/javascript; charset=utf-8"),
+    "/hairstyles.json": ("hairstyles.json", "application/json; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/viewer.js": ("viewer.js", "text/javascript; charset=utf-8"),
 }
@@ -147,7 +149,7 @@ def analyze(payload):
     density = payload.get("density", "any")
     care = payload.get("care", "any")
     tips = []
-    if hair_type == "curly":
+    if hair_type in ("curly", "coily"):
         tips.append("卷发剪短前可和发型师确认干发长度，预留回缩空间。")
     if density == "low":
         tips.append("发量偏少时可保留发尾厚度，避免过度打薄。")

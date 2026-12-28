@@ -222,6 +222,44 @@ final class TabNavigationTests: XCTestCase {
         checkTabs("导入与测量工具")
     }
 
+    func testWorldStylesAndEnglish() throws {
+        // Exercise the in-app choice on a Chinese device and verify that it
+        // survives a cold launch, including the offline fitting room.
+        try launch()
+        select("我的")
+        let settings = app.descendants(matching: .any)["settings.language"].firstMatch
+        open(settings)
+        open(app.buttons["English"].firstMatch)
+        XCTAssertTrue(app.tabBars.buttons["Styles"].waitForExistence(timeout: 10))
+        snapshot("English-Profile")
+        app.terminate()
+        try launch()
+        XCTAssertTrue(app.tabBars.buttons["Styles"].waitForExistence(timeout: 10))
+        select("Styles")
+        XCTAssertTrue(app.staticTexts["44 styles"].waitForExistence(timeout: 8))
+        open(app.buttons["Global picks"].firstMatch)
+        XCTAssertTrue(app.staticTexts["4 styles"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["look.seoul_two_block"].exists)
+        snapshot("English-Global")
+        open(app.buttons["US trends"].firstMatch)
+        XCTAssertTrue(app.staticTexts["12 styles"].waitForExistence(timeout: 8))
+        snapshot("English-US")
+        open(app.buttons["look.blowout_taper"])
+        XCTAssertTrue(app.buttons["look.tryOn"].waitForExistence(timeout: 10))
+        snapshot("English-Detail")
+        open(app.buttons["look.tryOn"])
+        XCTAssertTrue(webButton("Copper").waitForExistence(timeout: 35))
+        scrollToButton("Copper").tap()
+        XCTAssertTrue(app.webViews.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'Copper'")).firstMatch.waitForExistence(timeout: 10))
+        snapshot("English-Copper")
+        select("Profile")
+        open(settings)
+        open(app.buttons["简体中文"].firstMatch)
+        XCTAssertTrue(app.tabBars.buttons["发型"].waitForExistence(timeout: 10))
+        snapshot("Chinese-Profile")
+    }
+
     // A mathematical surface with the topology required by prepareFaceScan.
     private func syntheticMesh() throws -> String {
         var indices = Array(0..<1220)

@@ -77,9 +77,9 @@ struct OfflineAppView: View {
                 .accessibilityHidden(!ready || failed)
                 if failed {
                     ContentUnavailableView {
-                        Label("未能打开内容", systemImage: "arrow.clockwise.circle")
+                        Label(hx("未能打开内容", "Couldn’t open this page"), systemImage: "arrow.clockwise.circle")
                     } actions: {
-                        Button("重新载入") {
+                        Button(hx("重新载入", "Reload")) {
                             ready = false
                             failed = false
                             backStep = 0
@@ -87,7 +87,7 @@ struct OfflineAppView: View {
                         }
                     }
                 } else if !ready {
-                    ProgressView("正在载入…")
+                    ProgressView(hx("正在载入…", "Loading…"))
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: ready)
@@ -98,12 +98,12 @@ struct OfflineAppView: View {
                 if canGoBack {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { backStep += 1 } label: {
-                            Label("返回", systemImage: "chevron.left")
+                            Label(hx("返回", "Back"), systemImage: "chevron.left")
                         }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
+                    Button { dismiss() } label: { Label(hx("关闭", "Close"), systemImage: "xmark") }
                 }
             }
             .onAppear { appearanceCount += 1 }
@@ -111,17 +111,17 @@ struct OfflineAppView: View {
                 ShareReport(url: report.url)
                     .presentationDetents([.medium, .large])
             }
-            .alert("无法保存报告", isPresented: $exportError) {
-                Button("好", role: .cancel) {}
+            .alert(hx("无法保存报告", "Couldn’t save the report"), isPresented: $exportError) {
+                Button(hx("好", "OK"), role: .cancel) {}
             }
-            .alert("无法载入这次扫描", isPresented: $scanError) {
-                Button("好", role: .cancel) { if !ready { dismiss() } }
+            .alert(hx("无法载入这次扫描", "Couldn’t load this scan"), isPresented: $scanError) {
+                Button(hx("好", "OK"), role: .cancel) { if !ready { dismiss() } }
             } message: {
-                Text("请重新扫脸，或在「我的」中导入已有的 PLY。")
+                Text(hx("请重新扫脸，或在「我的」中导入已有的 PLY。", "Scan again or import a PLY file from Profile."))
             }
         } else {
-            ContentUnavailableView("离线页面未打包", systemImage: "exclamationmark.triangle")
-                .toolbar { Button("关闭") { dismiss() } }
+            ContentUnavailableView(hx("离线页面未打包", "Offline content is missing"), systemImage: "exclamationmark.triangle")
+                .toolbar { Button(hx("关闭", "Close")) { dismiss() } }
         }
     }
 
@@ -137,7 +137,7 @@ struct OfflineAppView: View {
     private func exportReport(_ text: String) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let url = directory.appendingPathComponent("发型测量报告.json")
+        let url = directory.appendingPathComponent(hx("发型测量报告.json", "HairX-Report.json"))
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .atomic)
@@ -167,7 +167,7 @@ struct OfflineAppView: View {
         }
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let url = directory.appendingPathComponent("HairX-3D-影棚定妆照.\(ext)")
+        let url = directory.appendingPathComponent(hx("HairX-3D-影棚定妆照.\(ext)", "HairX-Studio.\(ext)"))
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
@@ -376,7 +376,7 @@ private final class HairPreferencePresenter: NSObject, WKScriptMessageHandlerWit
         guard pending == nil, message.frameInfo.isMainFrame,
               let webView = message.webView, webView.window != nil, webView.url?.isFileURL == true,
               let data = message.body as? [String: Any],
-              let title = data["title"] as? String, title.count <= 16,
+              let title = data["title"] as? String, title.count <= 40,
               let labels = data["labels"] as? [String], (2...8).contains(labels.count),
               labels.allSatisfy({ !$0.isEmpty && $0.count <= 24 }),
               let selected = data["selected"] as? Int, labels.indices.contains(selected),
@@ -408,7 +408,7 @@ private final class HairPreferencePresenter: NSObject, WKScriptMessageHandlerWit
                 self?.finish(index)
             })
         }
-        sheet.addAction(UIAlertAction(title: "取消", style: .cancel) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: hx("取消", "Cancel"), style: .cancel) { [weak self] _ in
             self?.finish(-1)
         })
         let popover = sheet.popoverPresentationController
@@ -447,6 +447,10 @@ struct OfflineWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        let localeScript = "globalThis.HairLocale = {language:'\(HairLanguage.current)'};"
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: localeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
         configuration.userContentController.add(context.coordinator, name: "documentActions")
         configuration.userContentController.addScriptMessageHandler(
             HairPreferencePresenter(), contentWorld: .page, name: "hairPreference"

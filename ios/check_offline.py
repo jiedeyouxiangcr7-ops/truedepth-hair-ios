@@ -69,6 +69,10 @@ def payloads(report):
          "care": "low", "fringe": "covered", "sides": "short"},
         {"length": "long", "hairType": "curly", "density": "high"},
         {"shapeOverride": "diamond", "hairType": "coily", "care": "low"},
+        *({"headProfile": profile, "length": length, "hairType": texture}
+          for profile in ("flat_back", "wide_sides", "high_crown")
+          for length in ("short", "medium", "long")
+          for texture in ("straight", "wavy", "curly", "coily")),
     ]
     return [{**scan, **profile} for scan in scans for profile in profiles]
 

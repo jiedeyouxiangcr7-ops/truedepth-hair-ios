@@ -18,6 +18,13 @@ DENSITIES = {"low", "medium", "high"}
 FRINGES = {"open": "露额", "partial": "半露额", "covered": "刘海遮额"}
 SIDES = {"short": "耳周渐短", "soft": "剪刀自然过渡", "keep": "保留耳侧长度"}
 MAINTENANCE = {"low": "较少", "medium": "适中", "high": "较多"}
+# A front scan cannot observe the back of the skull. These are optional,
+# user-reported styling preferences, independent of the measured face shape.
+PROFILE_REASONS = {
+    "flat_back": "你选择了后脑偏平，这款能在后区保留或增加体积。",
+    "wide_sides": "你选择了头侧偏宽，这款能收紧耳侧轮廓。",
+    "high_crown": "你选择了头顶偏高，这款能减少向上的堆叠或增加两侧层次。",
+}
 HAIRLINES = {"high", "normal", "low", "receding"}
 BRIEF_FIELDS = ("front", "top", "sides", "back", "styling")
 TRAIT_FIELDS = ("top", "forehead", "jaw")
@@ -49,6 +56,9 @@ def load_catalog():
             if (not isinstance(values, list) or not values
                     or any(not isinstance(value, str) or value not in allowed for value in values)):
                 raise ValueError("发型目录的脸型、发质或发量字段无效。")
+        if "profiles" in entry and (not isinstance(entry["profiles"], list) or
+                any(key not in PROFILE_REASONS for key in entry["profiles"])):
+            raise ValueError("发型目录的头型偏好无效。")
         if "sketch" in entry and (not isinstance(entry["sketch"], str) or not entry["sketch"].strip()):
             raise ValueError("发型目录的线稿标识无效。")
         if "hairline" in entry:
@@ -74,6 +84,15 @@ def choice(inputs, field, allowed):
 
 def clamp(value):
     return max(0.0, min(1.0, value))
+
+
+def score_points(value):
+    """Match offline_core's half-even rule even at a binary half-cent boundary."""
+    cents = value * 100
+    lower = int(cents)
+    if abs(cents - lower - 0.5) < 1e-12:
+        return (lower + lower % 2) / 100
+    return round(cents) / 100
 
 
 def geometry_weights(front_ratios, jaw_ratio):
@@ -136,7 +155,7 @@ def depth_balance_score(entry, depth_features):
         else:
             considerations.append("三维额头倾角偏大，全露额造型可先请理发师确认发际线衔接。")
 
-    return round(score, 2), reasons, considerations
+    return score_points(score), reasons, considerations
 
 
 def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
@@ -148,6 +167,7 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
     fringe = choice(inputs, "fringe", FRINGES)
     sides = choice(inputs, "sides", SIDES)
     preferences = Preferences(desired_length=length, texture=texture, maintenance=care)
+    profile = choice(inputs, "headProfile", PROFILE_REASONS)
     geometry = geometry_weights(front_ratios, jaw_ratio)
     if length != "any":
         catalog = [entry for entry in catalog if entry["length"] == length]
@@ -164,7 +184,7 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
         )
         original = score_hairstyle(style, shape or UNKNOWN_SHAPE, preferences).breakdown
         breakdown = {
-            key: round(weight * (1 - abs(target - entry["traits"][key])), 2)
+            key: score_points(weight * (1 - abs(target - entry["traits"][key])))
             for key, (target, weight) in geometry.items()
         }
         reasons = []
@@ -188,6 +208,11 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
                 reasons.append("目录适配所选发质。")
             else:
                 considerations.append("这款对所选发质的兼容性较低，可先确认自然干发是否能成形。")
+        if profile != "any":
+            matches_profile = profile in entry.get("profiles", ())
+            breakdown["head_profile"] = 9 if matches_profile else 0
+            if matches_profile:
+                reasons.append(PROFILE_REASONS[profile])
         if density != "any":
             density_match = density in entry["densities"]
             breakdown["density"] = 12 if density_match else 2
@@ -200,7 +225,7 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
             if style.maintenance == "low":
                 reasons.append("平时打理较省时。")
             else:
-                considerations.append("这款需要额外吹整时间。")
+                considerations.append("这款需要多留一些造型或维护时间。")
         for key, desired, options, weight in (
             ("fringe", fringe, FRINGES, 15), ("sides", sides, SIDES, 12),
         ):
@@ -216,7 +241,7 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
             "id": entry["id"], "name": style.name, "family": entry["family"],
             "sketch": entry.get("sketch", entry["family"]), "length": style.length,
             "reason": style.description + "".join(reasons),
-            "score": round(sum(breakdown.values()), 2), "breakdown": breakdown,
+            "score": score_points(sum(breakdown.values())), "breakdown": breakdown,
             "maintenance": MAINTENANCE[style.maintenance],
             "brief": {key: entry["brief"][key] for key in BRIEF_FIELDS},
             "considerations": considerations,
@@ -232,4 +257,8 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
         else:
             selected.append(candidate)
             families.add(family)
-    return (selected + reserve)[:3]
+    # Match the stated natural texture first, then diversify within that tier.
+    ordered = selected + reserve
+    if texture != "any":
+        ordered.sort(key=lambda item: item["breakdown"]["texture"] != 24)
+    return ordered[:3]

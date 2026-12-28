@@ -1,0 +1,154 @@
+{
+  "hair": [
+    {
+      "key": "black",
+      "zh": "自然乌黑",
+      "en": "Soft black",
+      "base": "272933",
+      "sheen": "A4B1C1",
+      "effect": "深色外轮廓最清楚，发束之间的明暗更含蓄。",
+      "effectEn": "A strong outline with subtle separation between strands."
+    },
+    {
+      "key": "espresso",
+      "zh": "深咖棕",
+      "en": "Espresso",
+      "base": "482C20",
+      "sheen": "BA8964",
+      "effect": "暗部接近黑色，转到光线下会出现暖棕光泽。",
+      "effectEn": "Nearly black in shade, with a warm brown sheen in the light."
+    },
+    {
+      "key": "ash",
+      "zh": "冷灰棕",
+      "en": "Ash brown",
+      "base": "665D56",
+      "sheen": "B4B4BA",
+      "effect": "低饱和灰调减弱暖光，层次过渡更柔和。",
+      "effectEn": "Muted cool brown softens the transition between layers."
+    },
+    {
+      "key": "chestnut",
+      "zh": "栗棕",
+      "en": "Chestnut",
+      "base": "864934",
+      "sheen": "E9A37D",
+      "effect": "红棕反光能突出弧形刘海和卷束的转折。",
+      "effectEn": "Reddish brown brings out bends in a fringe or curl."
+    },
+    {
+      "key": "copper",
+      "zh": "赤铜橘",
+      "en": "Copper",
+      "base": "C56333",
+      "sheen": "FFD29D",
+      "effect": "明亮的橙红反光让卷度和发尾更醒目。",
+      "effectEn": "Warm orange highlights emphasize curls and separated ends."
+    },
+    {
+      "key": "honey",
+      "zh": "蜂蜜金",
+      "en": "Honey blond",
+      "base": "D6A05D",
+      "sheen": "FFDE9E",
+      "effect": "金色高光让波浪和编发更容易分辨。",
+      "effectEn": "Golden light makes individual waves and braids easier to see."
+    },
+    {
+      "key": "platinum",
+      "zh": "白金",
+      "en": "Platinum",
+      "base": "E8DCC4",
+      "sheen": "FFF6E4",
+      "effect": "浅色降低轮廓的厚重感，阴影处更能看出发束走向。",
+      "effectEn": "A light silhouette reveals the direction of strands in shadow."
+    },
+    {
+      "key": "silver",
+      "zh": "雾银灰",
+      "en": "Silver",
+      "base": "AFB5C2",
+      "sheen": "E7F3FF",
+      "effect": "冷银高光突出发面曲线，侧光下层次更分明。",
+      "effectEn": "Cool highlights trace the curves of the cut under side light."
+    },
+    {
+      "key": "wine",
+      "zh": "勃艮第红",
+      "en": "Burgundy",
+      "base": "74213B",
+      "sheen": "E997AB",
+      "effect": "暗处偏深棕红，转向光源时酒红色更鲜明。",
+      "effectEn": "Deep red shadows shift to a brighter wine hue in the light."
+    },
+    {
+      "key": "indigo",
+      "zh": "午夜靛蓝",
+      "en": "Midnight blue",
+      "base": "303F78",
+      "sheen": "97C6FF",
+      "effect": "阴影近墨色，朝光的一面泛出靛蓝。",
+      "effectEn": "Inky in shadow, with indigo reflections on the lit side."
+    },
+    {
+      "key": "violet",
+      "zh": "烟紫",
+      "en": "Smoky violet",
+      "base": "825BA5",
+      "sheen": "E0BEFF",
+      "effect": "柔和的紫色能把分线和叠层的暗部衬出来。",
+      "effectEn": "Soft violet draws attention to the part and layered shadows."
+    },
+    {
+      "key": "rose",
+      "zh": "玫瑰粉",
+      "en": "Rose pink",
+      "base": "D48A9B",
+      "sheen": "FFDFE8",
+      "effect": "浅粉高光对比柔和，碎发边缘显得更轻盈。",
+      "effectEn": "Pale pink softens contrast and gives wispy ends a lighter look."
+    }
+  ],
+  "tones": [
+    {
+      "zh": "雕塑灰",
+      "en": "Slate",
+      "base": "ACB4C6"
+    },
+    {
+      "zh": "瓷白",
+      "en": "Porcelain",
+      "base": "E5E4E1"
+    },
+    {
+      "zh": "浅米",
+      "en": "Ivory",
+      "base": "F0D3BF"
+    },
+    {
+      "zh": "暖杏",
+      "en": "Apricot",
+      "base": "E3B18E"
+    },
+    {
+      "zh": "琥珀",
+      "en": "Amber",
+      "base": "C78B60"
+    },
+    {
+      "zh": "棕褐",
+      "en": "Umber",
+      "base": "966040"
+    },
+    {
+      "zh": "深棕",
+      "en": "Deep brown",
+      "base": "633E32"
+    },
+    {
+      "zh": "深可可",
+      "en": "Cocoa",
+      "base": "422A24"
+    }
+  ]
+}

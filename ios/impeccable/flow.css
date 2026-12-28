@@ -289,18 +289,24 @@ html:has(.hair-choice-menu[open]) {overflow:hidden}
 .hair-studio-bar {display:grid;gap:9px}
 .hair-studio-angles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .hair-x .hair-chip.is-active {background:var(--hair-accent-soft);color:var(--hair-accent)}
-.hair-studio-appearance {display:flex;align-items:center;justify-content:space-between;gap:8px}
-.hair-segmented {position:relative;display:grid;grid-template-columns:1fr 1fr;flex:1;max-width:186px;background:var(--hair-recessed);padding:3px;border-radius:14px}
-.hair-seg-thumb {position:absolute;top:3px;left:3px;width:calc(50% - 3px);height:calc(100% - 6px);background:var(--thumb);border-radius:11px;box-shadow:0 1px 3px #0002;transition:transform .34s var(--ease-spring);pointer-events:none}
-.hair-segmented[data-index="1"] .hair-seg-thumb {transform:translateX(100%)}
-.hair-x .hair-seg,.hair-x .hair-seg:hover:not(:disabled) {font-size:13px;z-index:1;background:none;border:0;min-height:38px;padding:4px}
-.hair-color-dots {display:flex;align-items:center}
-.hair-x .hair-dot,.hair-x .hair-dot:hover:not(:disabled) {border:0;display:grid;place-content:center;width:44px;height:44px;background:none;padding:0}
-.hair-dot::after {content:"";width:26px;height:26px;border-radius:50%;border:2px solid var(--hair-surface);box-shadow:0 0 0 1px var(--hair-line);transition:transform .36s var(--ease-spring),box-shadow .22s}
-.hair-dot[data-color="black"]::after {background:#1c1d22}
-.hair-dot[data-color="espresso"]::after {background:#472c1e}
-.hair-dot[data-color="ash"]::after {background:#635c55}
-.hair-dot.is-active::after {transform:scale(1.1);box-shadow:0 0 0 2px var(--hair-accent)}
+.hair-palette {padding:8px 2px 0;border-top:1px solid var(--hair-line);min-width:0}
+.hair-palette header {display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px}
+.hair-palette strong {font-size:14px;font-weight:620;letter-spacing:-.01em}
+.hair-palette p,.hair-palette small,.hair-fit-note {font-size:13px;line-height:1.45;color:var(--hair-secondary);margin:4px 0}
+.hair-x #hair-compare-black {font-size:13px;min-height:36px;line-height:1.2;background:var(--hair-recessed);color:var(--hair-accent);border-radius:22px;padding:5px 12px;border:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#hair-compare-black:disabled {opacity:.46}
+.hair-swatch-row {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:center;gap:0}
+#hair-skin-modes {grid-template-columns:repeat(8,minmax(0,1fr))}
+.hair-x .hair-dot,.hair-x .hair-dot:hover:not(:disabled) {border:0;display:grid;place-content:center;width:100%;min-width:0;height:44px;background:none;padding:0}
+.hair-dot::after {content:"";background:var(--swatch);width:26px;height:26px;border-radius:50%;border:2px solid var(--hair-surface);box-shadow:0 0 0 1px var(--hair-line);transition:transform .3s var(--ease-spring),box-shadow .2s}
+.hair-dot.is-active::after {transform:scale(1.06);box-shadow:0 0 0 2px var(--hair-accent)}
+.hair-dot:focus-visible {outline:2px solid var(--hair-accent);outline-offset:-2px}
+:lang(en) .hair-style-title, :lang(en) .hair-studio-badge {overflow-wrap:anywhere;min-width:0}
+:lang(en) .hair-style-title strong {font-size:18px}
+:lang(en) .hair-choice-chip {white-space:normal;line-height:1.2;text-align:center;max-width:57%}
+:lang(en) .hair-pickers>button {font-size:15px;text-align:left}
+:lang(en) .hair-ratio-values span, :lang(en) .hair-depth-card span {font-size:13px}
+@media(max-width:365px){#hair-skin-modes{grid-template-columns:repeat(4,minmax(0,1fr))}.hair-dot::after{width:24px;height:24px}}
 .hair-studio-note {font-size:14px;color:var(--hair-secondary);line-height:1.55}
 .hair-studio-note strong {color:var(--hair-ink)}
 .hair-studio-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -365,7 +371,6 @@ html:has(.hair-choice-menu[open]) {overflow:hidden}
   .hair-look-cover {width:70px}
   .style-head {gap:10px}
   .hair-studio-badge {font-size:17px}
-  .hair-studio-appearance {flex-wrap:wrap;justify-content:center}
   .hair-studio-stage {height:280px}
   .hair-metrics .metric,.hair-depth-card {padding:14px}
   .hair-x .hair-secondary-cta,.hair-x .hair-primary {font-size:15px;padding-inline:8px}

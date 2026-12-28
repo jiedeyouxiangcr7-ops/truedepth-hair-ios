@@ -15,6 +15,7 @@ const Hair3D = (() => {
   const DEFAULT_CHEEK_HALF_W = 0.072;
   const BASE_POINT_KEYS = ["cheek_l", "cheek_r", "jaw_l", "jaw_r", "bridge", "chin"];
 
+  const sculpt = typeof HairSculpt !== "undefined" ? HairSculpt : require("./style_mesh.js");
   const Assets =
     typeof Hair3DAssets !== "undefined"
       ? Hair3DAssets
@@ -1297,6 +1298,7 @@ const Hair3D = (() => {
 
   function resolveStyleSpec(style) {
     const id = style?.id || "";
+    if (sculpt.supports(id)) return {asset: "sculpt", id};
     if (STYLE_ASSET_MAP[id]) return STYLE_ASSET_MAP[id];
     const sketch = style?.sketch || "";
     const bySketch = {
@@ -1583,7 +1585,7 @@ const Hair3D = (() => {
     const headAttribs = new Float32Array(head.attribs);
 
     const headCenter = [0, frame.bridgeY + 0.16 * frame.chinToBridge, -0.38 * frame.cheekHalfW];
-    const isCardHair = showHair && spec.asset !== "buzz";
+    const isCardHair = showHair && !["buzz", "sculpt"].includes(spec.asset);
 
     // Make a mutable copy of headPositions when we tuck covered upper scalp & supra-auricular temple away from wig cap
     const outHeadPositions = isCardHair ? new Float32Array(headPositions) : headPositions;
@@ -1618,7 +1620,7 @@ const Hair3D = (() => {
     }
 
     const headOnlyCenter = [0, 0.5 * (frame.neckBaseY + frame.crownY) + 0.008, -0.22 * frame.cheekHalfW];
-    const headOnlySpan = Math.max(2.65 * frame.cheekHalfW, (frame.crownY - frame.neckBaseY) * 1.18);
+    let headOnlySpan = Math.max(2.65 * frame.cheekHalfW, (frame.crownY - frame.neckBaseY) * 1.18);
 
     const arTransform = frame.has3D
       ? { has3D: true, origin: frame.origin, uX: frame.uX, uY: frame.uY, uZ: frame.uZ }
@@ -1661,7 +1663,14 @@ const Hair3D = (() => {
 
     applyHairContactShadowAO(headAttribs, outHeadPositions, hvCount, frame, spec);
 
-    const asset = Assets.getHair(spec.asset);
+    const fitted = spec.asset === "sculpt" ? sculpt.build(spec.id, frame, head) : null;
+    const asset = fitted || Assets.getHair(spec.asset);
+    if (fitted) {
+      // Preserve the full top and nape around the turntable and in exports.
+      headOnlyCenter[1] += fitted.height * .55;
+      headOnlyCenter[2] = headCenter[2];
+      headOnlySpan = Math.max(headOnlySpan + fitted.height * .96, fitted.width * 1.04);
+    }
     const cvCount = asset.vCount;
     const hairPos = new Float32Array(cvCount * 3);
     const hairNrm = new Float32Array(cvCount * 3);
@@ -1669,6 +1678,11 @@ const Hair3D = (() => {
     const hairUV = new Float32Array(asset.uvs || cvCount * 2);
     const hairAtr = new Float32Array(cvCount * 4);
 
+    if (fitted) {
+      hairPos.set(fitted.positions);
+      hairTan.set(fitted.tangents);
+      hairAtr.set(fitted.attributes);
+    }
     const signX = spec.mirrorX ? -1 : 1;
     const sideTuck = spec.sideTuck ?? 1.0;
     const topLoft = spec.topLoft ?? 0.0;
@@ -1707,8 +1721,8 @@ const Hair3D = (() => {
     const canUseMhclo = Boolean(asset.bindIdx && asset.bindW && asset.bindOff && targetPos.length >= canonHead.vCount * 3);
     const tailScaleY = frame.skullHeight / Math.max(1e-5, Assets.canon.crownY - Assets.canon.chinY);
 
-    // Deform each artist vertex onto user's scan-merged HeadFrame via .mhclo surface binding + barber tailoring
-    for (let v = 0; v < cvCount; v++) {
+    // Procedural locks are already in the fitted frame. Deform only artist assets.
+    if (!fitted) for (let v = 0; v < cvCount; v++) {
       const o = v * 3;
       const acx = asset.positions[o];
       const acy = asset.positions[o + 1];
@@ -1825,7 +1839,7 @@ const Hair3D = (() => {
     }
 
     // Nearest-scalp minimum clearance (>=1.4mm) + 3-pass Laplacian displacement smoothing
-    enforceScalpClearanceSmooth(
+    if (!fitted) enforceScalpClearanceSmooth(
       hairPos,
       hairIdx,
       cvCount,
@@ -1836,7 +1850,7 @@ const Hair3D = (() => {
       spec.asset === "buzz"
     );
 
-    const scalpCover = spec.asset === "buzz"
+    const scalpCover = fitted || spec.asset === "buzz"
       ? new Float32Array(hvCount)
       : computeScalpCover(outHeadPositions, hvCount, hairPos, cvCount, frame);
     for (let v = 0; v < hvCount; v++) {

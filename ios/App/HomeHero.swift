@@ -103,7 +103,7 @@ private struct LiveHomeHero: View {
                     Color.clear.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(presentation == .hair ? "重播发型匹配演示" : "重播 12 款镜框展示")
+                .accessibilityLabel(presentation == .hair ? hx("重播发型匹配演示", "Replay hairstyle matching") : hx("重播 12 款镜框展示", "Replay 12 sample frames"))
                 .accessibilityIdentifier(presentation == .hair ? "measure.hero.replay" : "optics.hero.replay")
                 #if targetEnvironment(simulator)
                 .accessibilityValue(Text(verbatim: live ? "live" : playback.failed ? "poster-" + playback.failurePhase : "warming"))

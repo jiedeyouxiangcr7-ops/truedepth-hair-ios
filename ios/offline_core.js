@@ -221,6 +221,13 @@ const OfflineCore = (() => {
     const fringe=pick(inputs,"fringe",Object.keys(fringeNames));
     const sides=pick(inputs,"sides",Object.keys(sideNames));
     const care=inputs.care==="low";
+    // The user describes the skull profile. It isn't measured by a front scan.
+    const profileReasons = {
+      flat_back: "你选择了后脑偏平，这款能在后区保留或增加体积。",
+      wide_sides: "你选择了头侧偏宽，这款能收紧耳侧轮廓。",
+      high_crown: "你选择了头顶偏高，这款能减少向上的堆叠或增加两侧层次。",
+    };
+    const profile=pick(inputs,"headProfile",Object.keys(profileReasons));
     const geometry={jaw:[clamp((.96-(front?.jaw_to_cheek ?? jaw))/.36),11]};
     if (front) {
       geometry.top=[clamp((1.66-front.length_to_width)/.46),15];
@@ -255,6 +262,11 @@ const OfflineCore = (() => {
         if (match) reasons.push("目录适配所选发质。");
         else considerations.push("这款对所选发质的兼容性较低，可先确认自然干发是否能成形。");
       }
+      if (profile!=="any") {
+        const match = style.profiles?.includes(profile);
+        breakdown.head_profile = match ? 9 : 0;
+        if (match) reasons.push(profileReasons[profile]);
+      }
       if (density!=="any") {
         const match=style.densities.includes(density);
         breakdown.density=match ? 12 : 2;
@@ -264,7 +276,7 @@ const OfflineCore = (() => {
       if (care) {
         breakdown.maintenance={low:12,medium:6.6,high:1.44}[style.maintenance];
         if (style.maintenance==="low") reasons.push("平时打理较省时。");
-        else considerations.push("这款需要额外吹整时间。");
+        else considerations.push("这款需要多留一些造型或维护时间。");
       }
       for (const [name,value,labels,weight] of [["fringe",fringe,fringeNames,15],["sides",sides,sideNames,12]]) {
         if (value==="any") continue;
@@ -285,7 +297,9 @@ const OfflineCore = (() => {
       (families.has(key) ? reserve : selected).push(style);
       families.add(key);
     }
-    return [...selected,...reserve].slice(0,3);
+    const ordered = selected.concat(reserve);
+    if (texture !== "any") ordered.sort((a,b)=>b.breakdown.texture - a.breakdown.texture);
+    return ordered.slice(0,3);
   }
 
   function analyze(payload,catalog) {
@@ -317,7 +331,7 @@ const OfflineCore = (() => {
     const label=override==="auto" ? automatic?.label : override;
     const faceShape=label ? {label,name:shapes[label],source:override==="auto" ? "geometry" : "manual",automatic} : null;
     const tips=[];
-    if (payload.hairType==="curly") tips.push("卷发剪短前可和发型师确认干发长度，预留回缩空间。");
+    if (["curly","coily"].includes(payload.hairType)) tips.push("卷发剪短前可和发型师确认干发长度，预留回缩空间。");
     if (payload.density==="low") tips.push("发量偏少时可保留发尾厚度，避免过度打薄。");
     if (payload.care==="low") tips.push("打理时间有限时，可按自然发流选长度和层次。");
     return {mode,inputUnit:unit,unit:mesh ? "mm" : "px",dimensions:{cheek,jaw,height},ratios,

@@ -161,18 +161,17 @@
             <button type="button" class="hair-chip" data-yaw="-1.52" data-pitch="-0.04">90° 侧面</button>
             <button type="button" class="hair-chip" data-yaw="2.88" data-pitch="-0.08">后脑</button>
           </div>
-          <div class="hair-studio-appearance">
-            <div id="hair-skin-modes" class="hair-segmented" data-index="0" aria-label="头模材质">
-              <div class="hair-seg-thumb" aria-hidden="true"></div>
-              <button type="button" class="hair-seg is-active" data-skin="0">雕塑灰</button>
-              <button type="button" class="hair-seg" data-skin="1">浅灰白</button>
-            </div>
-            <div id="hair-color-dots" class="hair-color-dots" aria-label="发色预览">
-              <button type="button" class="hair-dot is-active" data-color="black" title="自然乌黑" aria-label="自然乌黑"></button>
-              <button type="button" class="hair-dot" data-color="espresso" title="深咖棕" aria-label="深咖棕"></button>
-              <button type="button" class="hair-dot" data-color="ash" title="冷灰棕" aria-label="冷灰棕"></button>
-            </div>
-          </div>
+          <section class="hair-palette" id="hair-shades">
+            <header><strong id="hair-color-label" aria-live="polite"></strong>
+              <button type="button" id="hair-compare-black">按住对比黑发</button></header>
+            <div id="hair-color-dots" class="hair-swatch-row" role="group" aria-label="发色预览"></div>
+            <p id="hair-shade-effect"></p>
+          </section>
+          <section class="hair-palette">
+            <header><strong id="hair-tone-label"></strong></header>
+            <div id="hair-skin-modes" class="hair-swatch-row" role="group" aria-label="自选头模底色"></div>
+            <small>示意色，实际效果受发底和光线影响。</small>
+          </section>
         </div>
       </div>
       <div class="hair-studio-actions">
@@ -249,7 +248,7 @@
     </section>
     <section id="hair-preferences" class="hair-preferences" aria-labelledby="hair-preferences-title">
       <h2 id="hair-preferences-title">发质与剪裁偏好</h2>
-      <p class="hair-subtitle">按实际发质和想留的长度选择，也可以保留默认设置。</p>
+      <p class="hair-subtitle">头型靠自己选择，前置扫描无法看到后脑。不确定时可留空。</p>
     </section>
     <button id="hair-generate" class="primary hair-primary" type="button">
       <span>生成发型报告</span>

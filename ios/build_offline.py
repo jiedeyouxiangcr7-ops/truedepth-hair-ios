@@ -26,13 +26,19 @@ def build(original=False):
         screens = screens.replace("__WELCOME_MODEL__", "data:image/jpeg;base64," + welcome_data)
     core = (IOS / "offline_core.js").read_text(encoding="utf-8")
     hair3d_assets = (IOS / "hair3d_assets.js").read_text(encoding="utf-8")
+    sculpt = (IOS / "style_mesh.js").read_text(encoding="utf-8")
     hair3d = (IOS / "hair3d.js").read_text(encoding="utf-8")
     viewer = (ROOT / "viewer.js").read_text(encoding="utf-8").replace("export class MeshView", "class MeshView")
     app = (ROOT / "app.js").read_text(encoding="utf-8").split("\n", 1)[1]
     catalog = json.loads((ROOT / "hairstyles.json").read_text(encoding="utf-8"))
+    locale = (ROOT / "locale.js").read_text(encoding="utf-8")
+    palette = json.loads((IOS / "App" / "StudioPalette.json").read_text(encoding="utf-8"))
+    palette_js = json.dumps(palette, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     catalog_js = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     runtime = f"""
 const bundledStyles = {catalog_js};
+globalThis.HairLocale.setCatalog(bundledStyles);
+globalThis.StudioPalette = {palette_js};
 globalThis.TrueDepthOffline = {{
   analyze: payload => OfflineCore.analyze(payload, bundledStyles),
   parsePLY: OfflineCore.parsePLY,
@@ -44,6 +50,7 @@ globalThis.TrueDepthOffline = {{
         '<title>TrueDepth 发型原型</title>': '<title>Hair X</title>',
         'width=device-width, initial-scale=1"': 'width=device-width, initial-scale=1, viewport-fit=cover"',
         '<link rel="stylesheet" href="/style.css">': f"<style>\n{css}</style>",
+        '  <script defer src="/locale.js"></script>\n': "",
         '  <script type="module" src="/app.js"></script>\n': "",
         '<meta charset="utf-8">': (
             '<meta charset="utf-8">\n'
@@ -53,6 +60,10 @@ globalThis.TrueDepthOffline = {{
         ),
         'id="mesh-file" accept=".ply"': 'id="mesh-file"',
     }
+    # Language is controlled by Profile in iOS. The desktop toolbar is not embedded.
+    start = html.index('<div class="language-tools">')
+    end = html.index("</div>", start) + len("</div>")
+    html = html[:start] + html[end:]
     for before, after in markup.items():
         if before not in html:
             raise RuntimeError(f"Expected offline anchor missing: {before}")
@@ -67,7 +78,7 @@ globalThis.TrueDepthOffline = {{
     )
     notice = notice + assets_notice
     eyewear = (IOS / "eyewear.js").read_text(encoding="utf-8")
-    scripts = "\n".join((core, eyewear, hair3d_assets, hair3d, runtime, viewer, flow, app))
+    scripts = "\n".join((locale, core, eyewear, hair3d_assets, sculpt, hair3d, runtime, viewer, flow, app))
     if "</script" in scripts.lower():
         raise RuntimeError("Embedded scripts contain an unexpected HTML closing tag")
     html = html.replace("</body>", f"{screens}\n<!--\n{notice}\n-->\n<script>\n{scripts}\n</script>\n</body>", 1)

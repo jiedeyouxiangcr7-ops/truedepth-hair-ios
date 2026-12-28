@@ -37,11 +37,12 @@ struct ARHairTryOnView: View {
     @State private var shareFile: ARSnapshotItem?
     @State private var snapshotBusy = false
 
-    private let colorChoices: [(key: String, label: String, color: Color)] = [
-        ("black", "自然乌黑", Color(red: 0.14, green: 0.15, blue: 0.18)),
-        ("espresso", "深咖棕", Color(red: 0.25, green: 0.16, blue: 0.11)),
-        ("ash", "冷灰棕", Color(red: 0.31, green: 0.29, blue: 0.28)),
-    ]
+    private var colorChoices: [(key: String, label: String, color: Color)] {
+        StudioPalette.shared.hair.compactMap { swatch in
+            guard let key = swatch.key else { return nil }
+            return (key, swatch.name, Color(uiColor: swatch.tint))
+        }
+    }
 
     init(request: ARTryOnRequest) {
         self.request = request
@@ -70,27 +71,27 @@ struct ARHairTryOnView: View {
                     adjustments
                 }
             } else {
-                ContentUnavailableView("此设备不支持实时试戴", systemImage: "camera.viewfinder",
-                                       description: Text("请在支持 TrueDepth 的 iPhone 上使用。"))
+                ContentUnavailableView(hx("此设备不支持实时试戴", "Live try-on is unavailable"), systemImage: "camera.viewfinder",
+                                       description: Text(hx("请在支持 TrueDepth 的 iPhone 上使用。", "Use an iPhone with a TrueDepth camera.")))
             }
         }
-        .navigationTitle("实时试戴")
+        .navigationTitle(hx("实时试戴", "Live Try-On"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: { Label("关闭", systemImage: "xmark") }
+                Button { dismiss() } label: { Label(hx("关闭", "Close"), systemImage: "xmark") }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: snapshot) {
-                    Label("拍照并分享", systemImage: snapshotBusy ? "hourglass" : "camera.fill")
+                    Label(hx("拍照并分享", "Capture and Share"), systemImage: snapshotBusy ? "hourglass" : "camera.fill")
                 }
                 .disabled(snapshotBusy || snapshotAction == nil)
             }
         }
         .environment(\.colorScheme, .dark)
         .toolbarColorScheme(.dark, for: .navigationBar, .tabBar)
-        .alert("未能拍摄照片", isPresented: $snapshotError) {
-            Button("好", role: .cancel) {}
+        .alert(hx("未能拍摄照片", "Couldn’t take a photo"), isPresented: $snapshotError) {
+            Button(hx("好", "OK"), role: .cancel) {}
         }
         .sheet(item: $shareFile) { item in
             ARShareSheet(url: item.url)
@@ -121,7 +122,8 @@ struct ARHairTryOnView: View {
             } else if let only = request.styles.first {
                 Text(only.name).font(.headline)
             }
-            HStack {
+            VStack(spacing: 2) {
+                ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
                     ForEach(colorChoices, id: \.key) { item in
                         Button {
@@ -138,20 +140,23 @@ struct ARHairTryOnView: View {
                                 .scaleEffect(selectedColor == item.key ? 1.16 : 1)
                                 .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
+                        .id(item.key)
                         .accessibilityLabel(item.label)
                         .accessibilityAddTraits(selectedColor == item.key ? .isSelected : [])
                     }
                 }
+                .scrollTargetLayout()
                 .animation(reduceMotion ? nil : .spring(duration: 0.3), value: selectedColor)
-                Spacer()
+                }
+                .scrollPosition(id: Binding<String?>(get: { selectedColor }, set: { _ in }), anchor: .center)
                 Text(colorChoices.first(where: { $0.key == selectedColor })?.label ?? "")
                     .font(.subheadline.weight(.medium)).contentTransition(.opacity)
             }
             HStack(spacing: 12) {
                 Image(systemName: "arrow.up.and.down")
                 Slider(value: $yOffsetMm, in: -18...18, step: 1)
-                    .tint(.white).accessibilityLabel("发型高度")
-                    .accessibilityValue("\(Int(yOffsetMm)) 毫米")
+                    .tint(.white).accessibilityLabel(hx("发型高度", "Hair height"))
+                    .accessibilityValue(hx("\(Int(yOffsetMm)) 毫米", "\(Int(yOffsetMm)) millimeters"))
                 Text("\(Int(yOffsetMm)) mm")
                     .font(.caption.monospacedDigit()).frame(width: 54, alignment: .trailing)
                     .contentTransition(.numericText())
@@ -160,7 +165,7 @@ struct ARHairTryOnView: View {
                 } label: {
                     Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("重置高度")
+                .accessibilityLabel(hx("重置高度", "Reset height"))
             }
         }
         .foregroundStyle(.white).tint(.white)
@@ -180,7 +185,7 @@ struct ARHairTryOnView: View {
             }
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            let url = dir.appendingPathComponent("HairX-AR-实时试戴.jpg")
+            let url = dir.appendingPathComponent(hx("HairX-AR-实时试戴.jpg", "HairX-AR-TryOn.jpg"))
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try jpg.write(to: url, options: .atomic)

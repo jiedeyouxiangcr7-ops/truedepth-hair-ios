@@ -2,7 +2,10 @@ const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const DEPTH_SCALE = 0.55;
 const PICK_RANGE = 16777215;
 
-const HAIR_PRESETS = {
+const paletteRGB = hex => hex.match(/../g).map(pair => parseInt(pair, 16) / 255);
+const HAIR_PRESETS = globalThis.StudioPalette ? Object.fromEntries(
+  globalThis.StudioPalette.hair.map(s => [s.key, {base: paletteRGB(s.base), sheen: paletteRGB(s.sheen)}])
+) : {
   black: {base: [0.185, 0.190, 0.215], sheen: [0.62, 0.66, 0.74]},
   espresso: {base: [0.26, 0.175, 0.12], sheen: [0.70, 0.50, 0.35]},
   ash: {base: [0.31, 0.29, 0.28], sheen: [0.70, 0.66, 0.62]},
@@ -99,7 +102,7 @@ function program(gl) {
       float fillDiff = max(0.0, dot(N, L2));
       if (uStudio) {
         // Diffuse porcelain with a wide cool softbox and a warm rim opposite it.
-        vec3 base = skinMode == 1 ? vec3(0.92, 0.91, 0.90) : vec3(0.71, 0.77, 0.86);
+        vec3 base = skinMode >= 2 ? uSkinBaseColor : skinMode == 1 ? vec3(0.92, 0.91, 0.90) : vec3(0.71, 0.77, 0.86);
         float wrap = clamp((dot(N, L) + 0.32) / 1.32, 0.0, 1.0);
         float sky = max(0.0, dot(N, normalize(vec3(-0.82, 0.26, -0.33))));
         float edge = max(0.0, dot(N, normalize(vec3(0.78, 0.31, -0.50))));
@@ -197,10 +200,19 @@ function program(gl) {
         }
       } else if (matId < 2.5) {
         vec3 domeN = safeNormalize(domeNormalInView, N);
-        N = safeNormalize(mix(N, domeN, 0.48), N);
+        bool sculpted = param < -0.5;
+        N = safeNormalize(mix(N, domeN, sculpted ? 0.28 : 0.48), N);
         float rim = pow(max(1e-4, 1.0 - max(0.0, N.z)), 2.5);
 
         float fiberLum = uHasHairAlpha ? clamp(hairTex.r, 0.38, 1.25) : clamp(hairTex.r, 0.48, 1.20);
+        if (sculpted) {
+          // Micro-fibres follow the lock UVs. Keep them in model space while rotating.
+          float grain = hash31(floor(vModelPos * 370.0));
+          float phase = vUV.x * (param > -1.5 ? 1970. : 72.) + 3.5*sin(vUV.y*6.28+14.*vUV.x);
+          float fiber = 0.5 + 0.5*sin(phase+0.6*sin(phase*2.35));
+          fiberLum = 0.69 + 0.18*fiber + 0.21*grain;
+          if (param < -2.5) fiberLum = 0.65 + 0.36*grain;
+        }
         vec3 H1 = normalize(L + V);
         vec3 T1 = safeNormalize(T + (-0.10) * N, T);
         vec3 T2 = safeNormalize(T + 0.18 * N, T);
@@ -224,6 +236,15 @@ function program(gl) {
           float contour = max(0.0, dot(N, normalize(vec3(-0.86, 0.35, -0.44))));
           col = baseCol * 0.94 + specCol * 0.58 + hairRim
               + vec3(0.35, 0.54, 0.91) * contour * contour * 0.18 * ao;
+        }
+        if (sculpted) {
+          col = baseCol * 0.98 + specCol * 0.31 + hairRim * 0.77;
+          if (strandV < 0.999) {
+            vec3 bare = shadeSkin(N, L, L2, V, rim, 0.0, 1.0, uSkinBaseColor, 0.0);
+            float grain = hash31(floor(vModelPos * 250.0));
+            float density = clamp(strandV + (grain - .5)*.26, 0., 1.);
+            col = mix(bare, col, density);
+          }
         }
       } else {
         // Matte charcoal-slate ribbed knit mock-neck collar & shoulders
@@ -360,7 +381,7 @@ export class MeshView {
       alpha: true,
       powerPreference: "high-performance",
     });
-    if (!gl) throw new Error("当前浏览器无法启用 WebGL 2，无法预览三维网格。");
+    if (!gl) throw new Error(globalThis.HairLocale.text("当前浏览器无法启用 WebGL 2，无法预览三维网格。"));
     const handle = program(gl);
     this.gl = gl;
     this.uniforms = Object.fromEntries(
@@ -495,12 +516,12 @@ export class MeshView {
     const vertices = header.getUint32(0, true);
     const faces = header.getUint32(4, true);
     if (buffer.byteLength !== 8 + (vertices + faces) * 12) {
-      throw new Error("无法读取网格预览数据。");
+      throw new Error(globalThis.HairLocale.text("无法读取网格预览数据。"));
     }
     const coords = new Float32Array(buffer, 8, vertices * 3);
     const triangles = new Uint32Array(buffer, 8 + vertices * 12, faces * 3);
     const {center, span} = computeBounds(coords);
-    if (!(span > 0)) throw new Error("网格尺寸无效。");
+    if (!(span > 0)) throw new Error(globalThis.HairLocale.text("网格尺寸无效。"));
     this.center = center;
     this.span = span;
     this.domeCenterNorm = [0, 0, 0];
@@ -540,7 +561,7 @@ export class MeshView {
       ? [fixedCenter[0], fixedCenter[1], fixedCenter[2]]
       : bounds.center;
     this.span = hasFixedSpan ? fixedSpan : bounds.span;
-    if (!(this.span > 0)) throw new Error("网格尺寸无效。");
+    if (!(this.span > 0)) throw new Error(globalThis.HairLocale.text("网格尺寸无效。"));
 
     const normPos = new Float32Array(positions.length);
     const invHalfSpan = 2 / this.span;
@@ -568,7 +589,9 @@ export class MeshView {
 
   setAppearance({skinMode, hairColor} = {}) {
     if (skinMode !== undefined) {
-      this.skinMode = Number(skinMode) === 1 ? 1 : 0;
+      const tone = globalThis.StudioPalette?.tones[skinMode];
+      this.skinMode = tone ? Number(skinMode) : 0;
+      if (tone) this.skinBaseColor = paletteRGB(tone.base);
     }
     if (hairColor !== undefined) {
       this.hairColorKey = hairColor;
@@ -803,7 +826,7 @@ export class MeshView {
     height = 1440,
     yaw = -0.30,
     pitch = -0.04,
-    styleName = "Hair X 造型推荐",
+    styleName = globalThis.HairLocale.text("Hair X 造型推荐"),
     shapeName = "",
     note = "",
     colorLabel = "",
@@ -868,7 +891,7 @@ export class MeshView {
       ctx.textBaseline = "middle";
       ctx.fillText("Hair X", pad, 62);
 
-      const tagText = "TrueDepth 3D 建模";
+      const tagText = globalThis.HairLocale.text("TrueDepth 3D 建模");
       ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
       const tw = ctx.measureText(tagText).width + 38;
       const pillX = width - pad - tw;
@@ -886,7 +909,7 @@ export class MeshView {
       ctx.font = '700 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
       ctx.fillText(styleName, pad, height - 134);
 
-      const metaParts = [shapeName, colorLabel ? `发色：${colorLabel}` : ""].filter(Boolean);
+      const metaParts = [shapeName, colorLabel ? globalThis.HairLocale.text("发色") + " · " + colorLabel : ""].filter(Boolean);
       if (metaParts.length) {
         ctx.fillStyle = "rgba(255,255,255,0.86)";
         ctx.font = '500 25px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
@@ -908,7 +931,7 @@ export class MeshView {
       ctx.textAlign = "right";
       ctx.fillStyle = "rgba(255,255,255,0.68)";
       ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif';
-      ctx.fillText("3D 影棚定妆照", width - pad, height - 48);
+      ctx.fillText(globalThis.HairLocale.text("3D 影棚定妆照"), width - pad, height - 48);
       ctx.textAlign = "left";
 
       return out.toDataURL("image/jpeg", 0.93);

@@ -5,20 +5,66 @@ struct Haircut: Decodable, Identifiable, Hashable {
         let front, top, sides, back, styling: String
     }
 
-    let id, name, description, length, maintenance: String
-    let brief: Brief
+    struct Translation: Decodable, Hashable {
+        let name, description: String
+        let brief: Brief
+        let fit: String?
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, length, maintenance, collection, textures, profiles, en
+        case faceShapes = "face_shapes"
+        case zhName = "name", zhDescription = "description", zhBrief = "brief", zhFit = "fit"
+    }
+
+    let id, length, maintenance, collection: String
+    let faceShapes, textures, profiles: [String]
+    private let zhName, zhDescription: String
+    private let zhBrief: Brief
+    private let zhFit: String?
+    private let en: Translation
+    var name: String { hx(zhName, en.name) }
+    var description: String { hx(zhDescription, en.description) }
+    var brief: Brief { HairLanguage.english ? en.brief : zhBrief }
+    var fit: String? { HairLanguage.english ? en.fit : zhFit }
+
+    static func title(_ key: String) -> String {
+        switch key {
+        case "round": return hx("圆脸", "Round")
+        case "oval": return hx("鹅蛋脸", "Oval")
+        case "square": return hx("方脸", "Square")
+        case "oblong": return hx("长脸", "Oblong")
+        case "heart": return hx("心形脸", "Heart")
+        case "diamond": return hx("菱形脸", "Diamond")
+        case "straight": return hx("直发", "Straight")
+        case "wavy": return hx("微卷", "Wavy")
+        case "curly": return hx("卷发", "Curly")
+        case "coily": return hx("紧密卷", "Coily")
+        case "flat_back": return hx("后脑偏平", "Flatter back")
+        case "wide_sides": return hx("头侧偏宽", "Wider sides")
+        case "high_crown": return hx("头顶偏高", "High crown")
+        case "us": return hx("美式热门", "US trends")
+        case "world": return hx("环球灵感", "Global picks")
+        case "classic": return hx("原有图鉴", "Classics")
+        default: return hx("全部", "All")
+        }
+    }
+
+    static func titles(_ keys: [String]) -> String {
+        keys.map { title($0) }.joined(separator: " · ")
+    }
     var lengthTitle: String {
         switch length {
-        case "short": return "短发"
-        case "long": return "长发"
-        default: return "中发"
+        case "short": return hx("短发", "Short")
+        case "long": return hx("长发", "Long")
+        default: return hx("中发", "Medium")
         }
     }
     var effort: String {
         switch maintenance {
-        case "low": return "易打理"
-        case "high": return "精细造型"
-        default: return "日常打理"
+        case "low": return hx("易打理", "Easy care")
+        case "high": return hx("精细造型", "High effort")
+        default: return hx("日常打理", "Daily styling")
         }
     }
 }
@@ -54,7 +100,11 @@ enum HairPortrait {
         ["coily_drop_fade", "japanese_perm_short", "korean_comma_part", "korean_bracket_fringe"],
         ["retro_curtain", "classic_slick_back", "vintage_pompadour", "side_part_pomade"],
         ["medium_natural_waves", "short_wolf_mullet", "medium_textured_quiff", "layered_wolf_cut"],
-        ["retro_long_curtain", "mens_long_curls", "japanese_long_layers", "long_slick_half_up"]
+        ["retro_long_curtain", "mens_long_curls", "japanese_long_layers", "long_slick_half_up"],
+        ["blowout_taper", "burst_frohawk", "edgar_crop", "hockey_flow"],
+        ["waves_360", "high_top_fade", "two_strand_twists", "rounded_afro"],
+        ["straight_cornrows", "shoulder_locs", "curly_broccoli", "hard_part_fade"],
+        ["seoul_two_block", "london_mod", "rio_jaca", "tokyo_topknot"]
     ]
 
     private static let memory = NSCache<NSString, UIImage>()
@@ -91,10 +141,55 @@ struct Lookbook: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var length = ""
     @State private var lowCare = false
+    @State private var collection = ""
+    @State private var texture = ""
+
+    private func resetFilters() {
+        length = ""
+        lowCare = false
+        collection = ""
+        texture = ""
+    }
+
+    private var filters: some View {
+        VStack(spacing: 10) {
+            Picker(hx("风格系列", "Collection"), selection: $collection) {
+                ForEach(["", "us", "world", "classic"], id: \.self) { key in
+                    Text(Haircut.title(key)).tag(key)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("looks.collection")
+            HStack {
+                Menu {
+                    Picker(hx("发质", "Texture"), selection: $texture) {
+                        ForEach(["", "straight", "wavy", "curly", "coily"], id: \.self) { key in
+                            Text(Haircut.title(key)).tag(key)
+                        }
+                    }
+                } label: {
+                    Label(texture.isEmpty ? hx("所有发质", "All textures") : Haircut.title(texture),
+                          systemImage: "line.3.horizontal.decrease")
+                        .font(.subheadline.weight(.medium))
+                }
+                .accessibilityIdentifier("looks.texture")
+                Spacer()
+                Button { lowCare.toggle() } label: {
+                    Label(hx("易打理", "Easy care"), systemImage: lowCare ? "checkmark.circle.fill" : "circle")
+                        .font(.subheadline.weight(.medium))
+                }
+                .tint(lowCare ? HairTheme.accent : Color.secondary)
+                .accessibilityValue(lowCare ? hx("已选中", "Selected") : hx("未选中", "Not selected"))
+            }
+            .frame(minHeight: 34)
+        }
+    }
 
     private var displayed: [Haircut] {
         catalog.cuts.filter { cut in
             (!favoritesOnly || catalog.favorites.contains(cut.id)) &&
+            (collection.isEmpty || collection == cut.collection) &&
+            (texture.isEmpty || cut.textures.contains(texture) || cut.textures.contains("all")) &&
             (length.isEmpty || length == cut.length) &&
             (!lowCare || cut.maintenance == "low")
         }
@@ -103,38 +198,31 @@ struct Lookbook: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Picker("发型长度", selection: $length) {
-                    Text("全部").tag("")
-                    Text("短发").tag("short")
-                    Text("中发").tag("medium")
-                    Text("长发").tag("long")
+                Picker(hx("发型长度", "Hair length"), selection: $length) {
+                    Text(hx("全部", "All")).tag("")
+                    Text(hx("短发", "Short")).tag("short")
+                    Text(hx("中发", "Medium")).tag("medium")
+                    Text(hx("长发", "Long")).tag("long")
                 }
                 .pickerStyle(.segmented)
-                HStack {
-                    Text("\(displayed.count) 款\(favoritesOnly ? "收藏" : "发型")")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
-                    Spacer()
-                    Button { lowCare.toggle() } label: {
-                        Label("易打理", systemImage: lowCare ? "checkmark.circle.fill" : "circle")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .tint(lowCare ? HairTheme.accent : Color.secondary)
-                    .accessibilityValue(lowCare ? "已选中" : "未选中")
-                }
-                .frame(minHeight: 36)
-                .padding(.vertical, -8)
+                filters
+                    .padding(.vertical, -6)
+                Text(hx("\(displayed.count) 款\(favoritesOnly ? "收藏" : "发型")",
+                        "\(displayed.count) " + (favoritesOnly ? "saved" : (displayed.count == 1 ? "style" : "styles"))))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, -6)
                 if displayed.isEmpty {
                     ContentUnavailableView {
-                        Label(favoritesOnly && catalog.favorites.isEmpty ? "还没有收藏" : "没有符合条件的发型",
+                        Label(favoritesOnly && catalog.favorites.isEmpty ? hx("还没有收藏", "No saved styles") : hx("没有符合条件的发型", "No matching styles"),
                               systemImage: favoritesOnly ? "heart" : "scissors")
                     } description: {
-                        Text("打开喜欢的发型，轻点爱心即可收藏。")
+                        Text(hx("打开喜欢的发型，轻点爱心即可收藏。", "Open a style and tap the heart to save it."))
                     } actions: {
-                        Button("浏览全部发型") {
+                        Button(hx("浏览全部发型", "Show all styles")) {
                             favoritesOnly = false
-                            length = ""
-                            lowCare = false
+                            resetFilters()
                         }.buttonStyle(.bordered)
                     }
                     .padding(.top, 64)
@@ -151,13 +239,13 @@ struct Lookbook: View {
                         }
                     }
                 }
-                Text("发型图片为 AI 生成的示意图。").font(.caption).foregroundStyle(.secondary)
+                Text(hx("发型图片为 AI 生成的示意图。", "AI-generated images for style reference.")).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical)
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: displayed.map(\.id))
         }
-        .navigationTitle(favoritesOnly ? "我的收藏" : "发型图鉴")
+        .navigationTitle(favoritesOnly ? hx("我的收藏", "Saved") : hx("发型图鉴", "Hairstyles"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { favoritesOnly.toggle() } label: {
@@ -165,11 +253,11 @@ struct Lookbook: View {
                         .foregroundStyle(favoritesOnly ? Color.pink : Color.primary)
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .accessibilityLabel(favoritesOnly ? "查看全部发型" : "只看收藏")
+                .accessibilityLabel(favoritesOnly ? hx("查看全部发型", "Show all hairstyles") : hx("只看收藏", "Show saved styles"))
             }
         }
         .onChange(of: favoritesOnly) { _, showSaved in
-            if showSaved { length = ""; lowCare = false }
+            if showSaved { resetFilters() }
         }
     }
 
@@ -221,7 +309,7 @@ struct LookDetail: View {
                     .frame(maxWidth: 440)
                     .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
                     .overlay(alignment: .bottomLeading) {
-                        Text("AI 发型参考").font(.caption.weight(.medium))
+                        Text(hx("AI 发型参考", "AI style reference")).font(.caption.weight(.medium))
                             .foregroundStyle(.white).padding(18)
                     }
                 VStack(alignment: .leading, spacing: 8) {
@@ -230,12 +318,18 @@ struct LookDetail: View {
                     Text(cut.description).lineSpacing(3).foregroundStyle(.secondary)
                 }
                 Divider()
-                Text("给理发师看").font(.title2.bold())
-                detail("刘海", cut.brief.front)
-                detail("头顶", cut.brief.top)
-                detail("两侧", cut.brief.sides)
-                detail("后区", cut.brief.back)
-                detail("打理", cut.brief.styling)
+                Text(hx("适配参考", "Fit guide")).font(.title2.bold())
+                detail(hx("脸型", "Face"), Haircut.titles(cut.faceShapes))
+                detail(hx("发质", "Texture"), Haircut.titles(cut.textures))
+                detail(hx("头型", "Profile"), Haircut.titles(cut.profiles))
+                if let fit = cut.fit { Text(fit).font(.subheadline).lineSpacing(3).foregroundStyle(.secondary) }
+                Divider()
+                Text(hx("给理发师看", "Show your barber")).font(.title2.bold())
+                detail(hx("刘海", "Fringe"), cut.brief.front)
+                detail(hx("头顶", "Top"), cut.brief.top)
+                detail(hx("两侧", "Sides"), cut.brief.sides)
+                detail(hx("后区", "Back"), cut.brief.back)
+                detail(hx("打理", "Styling"), cut.brief.styling)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
@@ -249,12 +343,12 @@ struct LookDetail: View {
                         .symbolEffect(.bounce, value: reduceMotion ? false : favorite)
                 }
                 .accessibilityIdentifier("look.favorite")
-                .accessibilityLabel(favorite ? "取消收藏" : "收藏发型")
+                .accessibilityLabel(favorite ? hx("取消收藏", "Remove from saved") : hx("收藏发型", "Save style"))
             }
         }
         .safeAreaInset(edge: .bottom) {
             Button { tryOn(cut.id) } label: {
-                Label("3D 试戴", systemImage: "cube.transparent")
+                Label(hx("3D 试戴", "Try in 3D"), systemImage: "cube.transparent")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
             }
             .primaryAction()

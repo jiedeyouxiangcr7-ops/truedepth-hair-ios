@@ -1,21 +1,23 @@
 import {MeshView} from "/viewer.js";
 
+const {text: tx, choose: bi} = globalThis.HairLocale;
 const byId = id => document.getElementById(id);
 const offline = globalThis.TrueDepthOffline;
+let desktopCatalog;
 const native = globalThis.webkit?.messageHandlers?.documentActions;
 const overlay = byId("overlay");
 const context = overlay.getContext("2d");
 const viewer = new MeshView(byId("mesh-canvas"));
 const marks = [
-  ["cheek_l", "左颧部", "颧骨外侧"],
-  ["cheek_r", "右颧部", "颧骨外侧"],
-  ["jaw_l", "左下颌角", "下颌轮廓转折"],
-  ["jaw_r", "右下颌角", "下颌轮廓转折"],
-  ["bridge", "鼻根", "两眼之间"],
-  ["chin", "下巴尖", "下巴中线最低点"],
-  ["forehead_l", "左上额", "上额轮廓外缘"],
-  ["forehead_r", "右上额", "上额轮廓外缘"],
-  ["forehead_top", "额头上缘中点", "额头中线靠发际处"],
+  ["cheek_l", tx("左颧部"), tx("颧骨外侧")],
+  ["cheek_r", tx("右颧部"), tx("颧骨外侧")],
+  ["jaw_l", tx("左下颌角"), tx("下颌轮廓转折")],
+  ["jaw_r", tx("右下颌角"), tx("下颌轮廓转折")],
+  ["bridge", tx("鼻根"), tx("两眼之间")],
+  ["chin", tx("下巴尖"), tx("下巴中线最低点")],
+  ["forehead_l", tx("左上额"), tx("上额轮廓外缘")],
+  ["forehead_r", tx("右上额"), tx("上额轮廓外缘")],
+  ["forehead_top", tx("额头上缘中点"), tx("额头中线靠发际处")],
 ];
 const baseCount = 6;
 const marksReady = () => marks.slice(0, nativeScan ? marks.length : baseCount)
@@ -24,15 +26,15 @@ const rescanRequired = () => nativeScan && !marksReady();
 const canRescanForehead = () => rescanRequired() && Boolean(measureNativeForehead) &&
   marks.slice(0, baseCount).every(([key]) => key in points);
 const metrics = [
-  ["颧宽", "dimensions", "cheek"],
-  ["下颌宽", "dimensions", "jaw"],
-  ["鼻根至下巴", "dimensions", "height"],
-  ["长度 / 颧宽", "ratios", "height"],
-  ["下颌宽 / 颧宽", "ratios", "jaw"],
+  [tx("颧宽"), "dimensions", "cheek"],
+  [tx("下颌宽"), "dimensions", "jaw"],
+  [tx("鼻根至下巴"), "dimensions", "height"],
+  [tx("长度 / 颧宽"), "ratios", "height"],
+  [tx("下颌宽 / 颧宽"), "ratios", "jaw"],
 ];
 const preferences = {
   length: "length", hairType: "hair-type", density: "density", care: "care",
-  shapeOverride: "shape-override", fringe: "fringe", sides: "sides",
+  shapeOverride: "shape-override", fringe: "fringe", sides: "sides", headProfile: "head-profile",
 };
 let mode = null;
 let sourceName = "";
@@ -80,7 +82,7 @@ const markButtons = marks.map(([, name, hint], i) => {
   button.addEventListener("click", () => {
     selected = i;
     updateMarks();
-    status("在画布中点击" + name + "。");
+    status(tx("在画布中点击") + name + tx("。"));
   });
   item.append(button);
   byId(i < baseCount ? "landmarks" : "forehead-landmarks").append(item);
@@ -93,7 +95,7 @@ function updateMarks() {
     const set = Boolean(points[marks[i][0]]);
     button.disabled = !mode || retry;
     button.setAttribute("aria-pressed", String(Boolean(mode) && i === selected));
-    button.lastChild.textContent = set ? (retry ? "已标记" : "已标记 · 可重选") : marks[i][2];
+    button.lastChild.textContent = set ? (retry ? tx("已标记") : tx("已标记 · 可重选")) : marks[i][2];
   });
   byId("clear-marks").disabled = retry || !Object.keys(points).length;
   byId("calculate").disabled = !marksReady();
@@ -101,10 +103,10 @@ function updateMarks() {
   if (retry) {
     const missing = marks.flatMap(([key], i) => (key in points ? [] : [i + 1]));
     const foreheadOnly = canRescanForehead();
-    byId("rescan-face").textContent = foreheadOnly ? "补扫额头" : "重新扫描";
-    byId("scan-retry-message").textContent = "本次扫描缺少第 " + missing.join("、") +
-      (foreheadOnly ? " 点。已保留脸模。请拨开刘海，让头发和额头的交界完整露出，再补扫额头。"
-        : " 点。请拨开刘海，让头发和额头的交界完整露出，再重新扫描。");
+    byId("rescan-face").textContent = foreheadOnly ? tx("补扫额头") : tx("重新扫描");
+    byId("scan-retry-message").textContent = tx("本次扫描缺少第 ") + missing.join(tx("、")) +
+      (foreheadOnly ? tx(" 点。已保留脸模。请拨开刘海，让头发和额头的交界完整露出，再补扫额头。")
+        : tx(" 点。请拨开刘海，让头发和额头的交界完整露出，再重新扫描。"));
   }
 }
 
@@ -153,12 +155,12 @@ function format(value, unit) {
 }
 
 const briefLabels = {
-  front: "前额和刘海", top: "顶部", sides: "耳周和鬓角", back: "后颈", styling: "日常打理",
+  front: tx("前额和刘海"), top: tx("顶部"), sides: tx("耳周和鬓角"), back: tx("后颈"), styling: tx("日常打理"),
 };
 const factorLabels = {
-  top: "脸长与顶部", forehead: "额宽与前额覆盖", jaw: "下颌附近体积", face_shape: "脸型",
-  length: "长度", texture: "发质", density: "发量", maintenance: "打理", fringe: "刘海", sides: "两侧",
-  depth_balance: "三维立体轮廓",
+  top: tx("脸长与顶部"), forehead: tx("额宽与前额覆盖"), jaw: tx("下颌附近体积"), face_shape: tx("脸型"),
+  length: tx("长度"), texture: tx("发质"), density: tx("发量"), maintenance: tx("打理"), fringe: tx("刘海"), sides: tx("两侧"),
+  depth_balance: tx("三维立体轮廓"), head_profile: tx("自选头型"),
 };
 
 const sketchPaths = {
@@ -201,13 +203,13 @@ function renderBrief(style, expanded) {
   const details = node("details", "");
   details.className = "haircut-brief";
   details.open = expanded;
-  details.append(node("summary", "理发师沟通单 · 打理" + style.maintenance));
+  details.append(node("summary", tx("理发师沟通单 · 打理") + style.maintenance));
   const grid = node("dl", "");
   grid.className = "brief-grid";
   const lines = [style.name];
   for (const [key, label] of Object.entries(briefLabels)) {
     grid.append(node("dt", label), node("dd", style.brief[key]));
-    lines.push(label + "：" + style.brief[key]);
+    lines.push(label + tx("：") + style.brief[key]);
   }
   details.append(grid);
   if (style.considerations.length) {
@@ -218,19 +220,19 @@ function renderBrief(style, expanded) {
   }
   const factors = Object.entries(style.breakdown)
     .map(([key, value]) => factorLabels[key] + " " + value.toFixed(1));
-  const breakdown = node("p", "排序分拆　" + factors.join(" · "));
+  const breakdown = node("p", tx("排序分拆　") + factors.join(" · "));
   breakdown.className = "score-breakdown";
   details.append(breakdown);
-  const copy = node("button", "复制给理发师");
+  const copy = node("button", tx("复制给理发师"));
   copy.type = "button";
   copy.addEventListener("click", async () => {
     try {
       const text = lines.join("\n");
       if (native) native.postMessage({action: "copy", text});
       else await navigator.clipboard.writeText(text);
-      copy.textContent = "已复制";
+      copy.textContent = tx("已复制");
     } catch {
-      copy.textContent = "请选中文字复制";
+      copy.textContent = tx("请选中文字复制");
     }
   });
   details.append(copy);
@@ -245,28 +247,29 @@ function updateResults() {
     card.append(node("span", label), node("strong", value));
     return card;
   }));
-  const shape = current?.faceShape;
+  const localized = HairLocale.report(current);
+  const shape = localized?.faceShape;
   const automatic = shape?.automatic;
   let shapeStatus = rescanRequired()
-    ? (canRescanForehead() ? "请补扫额头，完成本次测量。" : "本次扫描的标记不齐，请重新扫描。")
-    : "补齐额头三点可自动判断脸型，也可以手动指定。";
-  if (current?.engine === "basic") shapeStatus = "已按基础轮廓和填写的偏好推荐。补齐额头三点可以加入全脸长、额宽和脸型。";
+    ? (canRescanForehead() ? tx("请补扫额头，完成本次测量。") : tx("本次扫描的标记不齐，请重新扫描。"))
+    : tx("补齐额头三点可自动判断脸型，也可以手动指定。");
+  if (current?.engine === "basic") shapeStatus = tx("已按基础轮廓和填写的偏好推荐。补齐额头三点可以加入全脸长、额宽和脸型。");
   if (shape) {
-    shapeStatus = "脸型参考 · " + shape.name + (shape.source === "manual" ? "（手动指定）" : "（几何估计）");
-    if (automatic?.ambiguous) shapeStatus += " · 自动候选接近：" + automatic.name + "、" + automatic.runnerUpName;
-    else if (shape.source === "manual" && automatic) shapeStatus += " · 自动候选 " + automatic.name;
+    shapeStatus = tx("脸型参考 · ") + shape.name + (shape.source === "manual" ? tx("（手动指定）") : tx("（几何估计）"));
+    if (automatic?.ambiguous) shapeStatus += tx(" · 自动候选接近：") + automatic.name + tx("、") + automatic.runnerUpName;
+    else if (shape.source === "manual" && automatic) shapeStatus += tx(" · 自动候选 ") + automatic.name;
   }
   byId("shape-status").textContent = shapeStatus;
   const ratios = current?.frontRatios;
   byId("front-ratios").hidden = !ratios;
   byId("front-ratios").textContent = ratios
-    ? "正面比例 · 全脸长 / 颧宽 " + format(ratios.length_to_width) +
-      " · 额宽 / 颧宽 " + format(ratios.forehead_to_cheek) +
-      " · 下颌宽 / 颧宽 " + format(ratios.jaw_to_cheek)
+    ? tx("正面比例 · 全脸长 / 颧宽 ") + format(ratios.length_to_width) +
+      tx(" · 额宽 / 颧宽 ") + format(ratios.forehead_to_cheek) +
+      tx(" · 下颌宽 / 颧宽 ") + format(ratios.jaw_to_cheek)
     : "";
-  const options = current?.recommendations ?? [];
+  const options = localized?.recommendations ?? [];
   const close = options.length >= 2 && options[0].score - options[1].score <= 2;
-  byId("style-margin").textContent = close ? "前两款的排序分接近，可以先按想留的长度或刘海方向选。" : "";
+  byId("style-margin").textContent = close ? tx("前两款的排序分接近，可以先按想留的长度或刘海方向选。") : "";
   byId("style-margin").hidden = !close;
   const rows = options.map((style, i) => {
     const item = node("li", "");
@@ -277,7 +280,7 @@ function updateResults() {
     return item;
   });
   byId("recommendations").replaceChildren(...rows);
-  byId("tips").replaceChildren(...(current?.tips ?? []).map(tip => node("li", tip)));
+  byId("tips").replaceChildren(...(localized?.tips ?? []).map(tip => node("li", tip)));
   byId("add-compare").disabled = !current;
   byId("export-report").disabled = !current && !samples.length;
   hairFlow?.render(current);
@@ -301,8 +304,8 @@ function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) 
   byId("source-info").textContent = name + " · " + detail;
   byId("empty").hidden = true;
   byId("view-label").hidden = false;
-  byId("view-label").textContent = nativeScan ? "3D 脸模" :
-    demo ? "合成网格" : newMode === "mesh" ? "三维网格" : "二维照片";
+  byId("view-label").textContent = nativeScan ? tx("3D 脸模") :
+    demo ? tx("合成网格") : newMode === "mesh" ? tx("三维网格") : tx("二维照片");
   byId("mesh-tools").hidden = newMode !== "mesh";
   measureNativeForehead = null;
   autoForeheadSides.clear();
@@ -310,29 +313,29 @@ function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) 
   setPanMode(false);
   byId("unit").value = "m";
   byId("unit").disabled = isDemo || nativeScan;
-  byId("viewer-hint").textContent = nativeScan ? "拖动查看不同角度。" :
+  byId("viewer-hint").textContent = nativeScan ? tx("拖动查看不同角度。") :
     newMode === "mesh"
-      ? "拖动旋转，使用 ＋／− 缩放。开启「平移」后拖动可移动模型。请核对导出单位。"
-      : "点击照片标记六个部位。请尽量使用同一人的原图，并保持标记定义一致。";
+      ? tx("拖动旋转，使用 ＋／− 缩放。开启「平移」后拖动可移动模型。请核对导出单位。")
+      : tx("点击照片标记六个部位。请尽量使用同一人的原图，并保持标记定义一致。");
   invalidateResult();
   updateMarks();
-  status(nativeScan ? "正在检查面部标记…" : "请在画布中点击左颧部。");
+  status(nativeScan ? tx("正在检查面部标记…") : tx("请在画布中点击左颧部。"));
   draw();
 }
 
 async function check(response) {
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    throw new Error(detail.error || "请求失败，请重试。");
+    throw new Error(detail.error || tx("请求失败，请重试。"));
   }
   return response;
 }
 
 async function loadMesh(file) {
   const requestId = ++sourceRequest;
-  status(file ? "正在读取 PLY…" : "正在载入合成网格…");
+  status(file ? tx("正在读取 PLY…") : tx("正在载入合成网格…"));
   try {
-    if (file && file.size > 120 * 1024 * 1024) throw new Error("PLY 最大支持 120 MiB。");
+    if (file && file.size > 120 * 1024 * 1024) throw new Error(tx("PLY 最大支持 120 MiB。"));
     let buffer;
     if (offline) {
       const bytes = file ? await file.arrayBuffer() : null;
@@ -350,10 +353,10 @@ async function loadMesh(file) {
     latestFaceTexture = null;
     latestFaceUVs = null;
     latestSkinTone = null;
-    setSource("mesh", file?.name ?? "合成示例", stats.vertices.toLocaleString() + " 顶点 · " +
-      stats.faces.toLocaleString() + " 三角面", !file);
+    setSource("mesh", file?.name ?? tx("合成示例"), stats.vertices.toLocaleString() + tx(" 顶点 · ") +
+      stats.faces.toLocaleString() + tx(" 三角面"), !file);
   } catch (error) {
-    if (requestId === sourceRequest) status(error.message, true);
+    if (requestId === sourceRequest) status(tx(error.message), true);
   }
 }
 
@@ -390,9 +393,9 @@ if (native && offline) {
       latestSkinTone = Array.isArray(scan.skinTone) && scan.skinTone.length === 3 ? scan.skinTone : null;
       sourceRequest += 1;
       const depth = Number.isInteger(scan.depthViews) && scan.depthViews >= 0 && scan.depthViews <= 5
-        ? " · " + scan.depthViews + "/5 角度通过红外深度校验" : "";
-      setSource("mesh", "TrueDepth 多角度扫描", stats.vertices.toLocaleString() + " 顶点 · " +
-        stats.faces.toLocaleString() + " 三角面" + depth, false, true);
+        ? " · " + scan.depthViews + tx("/5 角度通过红外深度校验") : "";
+      setSource("mesh", tx("TrueDepth 多角度扫描"), stats.vertices.toLocaleString() + tx(" 顶点 · ") +
+        stats.faces.toLocaleString() + tx(" 三角面") + depth, false, true);
       points = suggested ?? {};
       if (suggested && scan.opticalMetrics && typeof Eyewear !== "undefined") {
         latestOpticalMetrics = Eyewear.measureOptics(scan,suggested);
@@ -407,14 +410,14 @@ if (native && offline) {
       updateMarks();
       if (marksReady()) await calculate();
       else {
-        status(canRescanForehead() ? "额头标记不齐，请补扫额头。" : "面部标记不齐，请重新扫描。", true);
+        status(canRescanForehead() ? tx("额头标记不齐，请补扫额头。") : tx("面部标记不齐，请重新扫描。"), true);
         updateResults();
       }
       hairFlow?.render(current);
       hairFlow?.showScan();
       return true;
     } catch (error) {
-      status(error.message, true);
+      status(tx(error.message), true);
       return false;
     }
   };
@@ -423,7 +426,7 @@ if (native && offline) {
 async function loadPhoto(file) {
   const requestId = ++sourceRequest;
   const url = URL.createObjectURL(file);
-  status("正在打开照片…");
+  status(tx("正在打开照片…"));
   try {
     const image = new Image();
     image.src = url;
@@ -436,7 +439,7 @@ async function loadPhoto(file) {
     latestSkinTone = null;
     setSource("photo", file.name, photo.width + " × " + photo.height + " px");
   } catch {
-    if (requestId === sourceRequest) status("无法打开这张照片。若为 HEIC，请转换成 JPEG 或 PNG。", true);
+    if (requestId === sourceRequest) status(tx("无法打开这张照片。若为 HEIC，请转换成 JPEG 或 PNG。"), true);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -504,7 +507,7 @@ overlay.addEventListener("pointerup", event => {
   if (moved || !mode || selected < 0 || rescanRequired()) return;
   const point = pick(event);
   if (!point) {
-    status("请点击可见的面部表面或照片范围内。", true);
+    status(tx("请点击可见的面部表面或照片范围内。"), true);
     return;
   }
   const key = marks[selected][0];
@@ -519,9 +522,9 @@ overlay.addEventListener("pointerup", event => {
   invalidateResult();
   updateMarks();
   draw();
-  if (next === -1) status("九个部位已标记，可以计算脸型与推荐。");
-  else if (next >= baseCount && !byId("extra-marks").open) status("已完成基础标记，可以计算，或展开额头标记以判断脸型。");
-  else status("下一点为" + marks[next][1] + "。");
+  if (next === -1) status(tx("九个部位已标记，可以计算脸型与推荐。"));
+  else if (next >= baseCount && !byId("extra-marks").open) status(tx("已完成基础标记，可以计算，或展开额头标记以判断脸型。"));
+  else status(tx("下一点为") + marks[next][1] + tx("。"));
 });
 overlay.addEventListener("wheel", event => {
   if (mode !== "mesh") return;
@@ -537,19 +540,19 @@ function zoomBy(factor) {
 function setPanMode(active) {
   panMode = active;
   byId("pan-toggle").setAttribute("aria-pressed", String(active));
-  byId("pan-toggle").textContent = active ? "结束平移" : "平移";
+  byId("pan-toggle").textContent = active ? tx("结束平移") : tx("平移");
 }
 
 async function importLandmarks(file) {
   if (!mode || demo) return;
   const requestId = sourceRequest;
   try {
-    if (file.size > 8 * 1024 * 1024) throw new Error("请选择 8 MiB 以内的标点 JSON。");
+    if (file.size > 8 * 1024 * 1024) throw new Error(tx("请选择 8 MiB 以内的标点 JSON。"));
     const report = JSON.parse(await file.text());
     if (requestId !== sourceRequest) return;
     const samples = [report.current, ...(Array.isArray(report.samples) ? report.samples : [])];
     const sample = samples.find(item => item?.source?.name === sourceName && item.mode === mode);
-    if (!sample) throw new Error("报告没有当前文件的标点。请先打开同名的原始扫描或照片。");
+    if (!sample) throw new Error(tx("报告没有当前文件的标点。请先打开同名的原始扫描或照片。"));
     const unit = sample.inputUnit;
     const prefs = Object.fromEntries(Object.entries(preferences).map(([key, id]) => {
       const value = sample.preferences?.[key];
@@ -568,9 +571,9 @@ async function importLandmarks(file) {
     draw();
     current = {...analysis, source: {name: sourceName, synthetic: false}, points: {...points}, preferences: prefs};
     updateResults();
-    status("已恢复标点并在本机重新计算。");
+    status(tx("已恢复标点并在本机重新计算。"));
   } catch (error) {
-    if (requestId === sourceRequest) status(error.message, true);
+    if (requestId === sourceRequest) status(tx(error.message), true);
   }
 }
 
@@ -581,26 +584,30 @@ async function calculate() {
   const data = {mode, unit: mode === "mesh" ? byId("unit").value : "px", points, ...prefs};
   const source = {name: sourceName, synthetic: demo};
   try {
+    if (!offline && HairLocale.language === "en") {
+      desktopCatalog ??= fetch("/hairstyles.json").then(check).then(r => r.json()).then(HairLocale.setCatalog);
+      await desktopCatalog;
+    }
     const analysis = offline ? offline.analyze(data) : await (await check(await fetch("/api/analyze", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
     }))).json();
     if (requestId !== analysisRequest) return;
     current = {...analysis, source, points: {...points}, preferences: prefs};
     updateResults();
-    status("测量完成，可将结果加入对照。");
+    status(tx("测量完成，可将结果加入对照。"));
     return current;
   } catch (error) {
-    if (requestId === analysisRequest) status(error.message, true);
+    if (requestId === analysisRequest) status(tx(error.message), true);
   }
 }
 
 function updateComparison() {
   byId("table-wrap").hidden = !samples.length;
   byId("clear-compare").disabled = !samples.length;
-  byId("compare-rows").replaceChildren(...samples.map((sample, i) => {
+  byId("compare-rows").replaceChildren(...samples.map(HairLocale.report).map((sample, i) => {
     const row = node("tr", "");
-    const type = sample.source.synthetic ? "合成" : sample.mode === "mesh" ? "3D" : "2D";
-    const title = (i + 1) + ". " + sample.source.name + "（" + type + "）";
+    const type = sample.source.synthetic ? tx("合成") : sample.mode === "mesh" ? "3D" : "2D";
+    const title = (i + 1) + ". " + sample.source.name + bi("（", " (") + type + tx("）");
     const values = metrics.map(([, group, key]) => format(sample[group][key],
       group === "dimensions" ? sample.unit : ""));
     const faceShape = sample.faceShape?.name ?? "—";
@@ -615,22 +622,22 @@ function updateComparison() {
   const scans = samples.filter(s => !s.source.synthetic && s.mode === "mesh");
   const photos = samples.filter(s => s.mode === "photo");
   const summaries = [];
-  for (const [label, group] of [["3D 扫描", scans], ["2D 照片", photos]]) {
+  for (const [label, group] of [[tx("3D 扫描"), scans], [tx("2D 照片"), photos]]) {
     if (group.length < 2) continue;
     const span = key => {
       const ratios = group.map(sample => sample.ratios[key]);
       return (Math.max(...ratios) - Math.min(...ratios)).toFixed(3);
     };
-    summaries.push(label + "组内极差（长度 / 颧宽 " + span("height") +
-      "，下颌宽 / 颧宽 " + span("jaw") + "）");
+    summaries.push(label + tx("组内极差（长度 / 颧宽 ") + span("height") +
+      tx("，下颌宽 / 颧宽 ") + span("jaw") + tx("）"));
   }
-  byId("spread").textContent = summaries.join("。");
+  byId("spread").textContent = summaries.join(tx("。"));
   byId("spread").hidden = !summaries.length;
   updateResults();
 }
 
 function exportReport() {
-  const report = {version: 3, savedAt: new Date().toISOString(), current, samples};
+  const report = {version: 3, savedAt: new Date().toISOString(), current: HairLocale.report(current), samples: samples.map(HairLocale.report)};
   const text = JSON.stringify(report, null, 2);
   if (native) {
     native.postMessage({action: "share", text});
@@ -665,8 +672,8 @@ byId("clear-marks").addEventListener("click", () => {
   invalidateResult();
   updateMarks();
   draw();
-  if (nativeScan) status("面部标记已清除，请重新扫描。", true);
-  else status("已清除标记。");
+  if (nativeScan) status(tx("面部标记已清除，请重新扫描。"), true);
+  else status(tx("已清除标记。"));
 });
 byId("extra-marks").addEventListener("toggle", event => {
   if (!mode || nativeScan || !marksReady()) return;
@@ -679,7 +686,7 @@ byId("extra-marks").addEventListener("toggle", event => {
   if (missing !== -1) {
     selected = missing;
     updateMarks();
-    status("请在画布中点击" + marks[missing][1] + "。");
+    status(tx("请在画布中点击") + marks[missing][1] + tx("。"));
   }
 });
 byId("calculate").addEventListener("click", calculate);
@@ -692,12 +699,12 @@ for (const id of [...Object.values(preferences), "unit"]) {
 }
 byId("add-compare").addEventListener("click", () => {
   if (!current || samples.includes(current)) {
-    status("这次测量已加入对照。");
+    status(tx("这次测量已加入对照。"));
     return;
   }
   samples.push(current);
   updateComparison();
-  status("已加入对照，目前有 " + samples.length + " 个样本。");
+  status(tx("已加入对照，目前有 ") + samples.length + tx(" 个样本。"));
 });
 byId("clear-compare").addEventListener("click", () => { samples = []; updateComparison(); });
 byId("export-report").addEventListener("click", exportReport);

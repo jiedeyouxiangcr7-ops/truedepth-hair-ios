@@ -118,6 +118,7 @@ struct HairXShell: View {
     @State private var profile = LocalProfile()
     @State private var profileRevision = 0
     @StateObject private var catalog = HairCatalog()
+    @AppStorage(HairLanguage.preference) private var language = "system"
     @AppStorage("hairx.appearance") private var appearance = 0
     private var pendingForehead: Bool {
         guard let scan else { return false }
@@ -137,12 +138,12 @@ struct HairXShell: View {
                 )
                 .toolbar(.hidden, for: .navigationBar)
             }
-            .tabItem { Label("测量", systemImage: "faceid") }.tag(HairTab.measure)
+            .tabItem { Label(hx("测量", "Scan"), systemImage: "faceid") }.tag(HairTab.measure)
 
             stack(.looks) {
                 Lookbook(favoritesOnly: $favoritesOnly, zoom: lookZoom)
             }
-            .tabItem { Label("发型", systemImage: "square.grid.2x2") }.tag(HairTab.looks)
+            .tabItem { Label(hx("发型", "Styles"), systemImage: "square.grid.2x2") }.tag(HairTab.looks)
 
             stack(.optical) {
                 OpticalHome(active: tab == .optical && paths[.optical, default: []].isEmpty,
@@ -151,16 +152,18 @@ struct HairXShell: View {
                             capture: { startScan(in: .optical) })
                     .toolbar(.hidden, for: .navigationBar)
             }
-            .tabItem { Label("眼镜", systemImage: "eyeglasses") }.tag(HairTab.optical)
+            .tabItem { Label(hx("眼镜", "Frames"), systemImage: "eyeglasses") }.tag(HairTab.optical)
 
             stack(.profile) {
-                MyHair(profile: profile, appearance: $appearance,
+                MyHair(profile: profile, appearance: $appearance, language: $language,
                        open: { push(.workspace($0), in: .profile) },
                        favorites: { paths[.looks] = []; favoritesOnly = true; tab = .looks },
                        guide: { push(.guide, in: .profile) })
             }
-            .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(HairTab.profile)
+            .tabItem { Label(hx("我的", "Profile"), systemImage: "person.crop.circle") }.tag(HairTab.profile)
         }
+        .id(language)
+        .environment(\.locale, Locale(identifier: HairLanguage.resolve(language)))
         .persistentTabs()
         .tint(HairTheme.accent)
         .environmentObject(catalog)
@@ -288,28 +291,28 @@ private struct MeasureHome: View {
                     .layoutPriority(-1)
                 VStack(spacing: compact ? 11 : 16) {
                     VStack(spacing: 7) {
-                        Text("面部测量")
+                        Text(hx("面部测量", "Face Scan"))
                             .font(compact ? .title.bold() : .largeTitle.bold())
                             .tracking(-0.7)
                             .accessibilityAddTraits(.isHeader)
-                        Text(pendingForehead ? "脸模已保留，只需补扫发际线。" : "扫描面部轮廓，找到适合你的发型。")
+                        Text(pendingForehead ? hx("脸模已保留，只需补扫发际线。", "Your scan is saved. Capture just the hairline.") : hx("扫描面部轮廓，找到适合你的发型。", "Scan your face to find styles that fit."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
                     .padding(.bottom, 4)
                     Button(action: start) {
-                        Label(pendingForehead ? "继续补扫额头" : hasScan ? "重新测量" : "开始测量", systemImage: "faceid")
+                        Label(pendingForehead ? hx("继续补扫额头", "Finish Forehead Scan") : hasScan ? hx("重新测量", "Scan Again") : hx("开始测量", "Start Scan"), systemImage: "faceid")
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 28)
                     }
                     .primaryAction()
                     .accessibilityIdentifier("measure.start")
                     if hasScan {
-                        Button(pendingForehead ? "查看已扫描的脸模" : "查看本次测量", action: resume).font(.subheadline.weight(.medium))
+                        Button(pendingForehead ? hx("查看已扫描的脸模", "View Face Model") : hx("查看本次测量", "View Current Scan"), action: resume).font(.subheadline.weight(.medium))
                             .frame(minHeight: 38)
                     } else {
-                        Label("仅在本机处理", systemImage: "lock.fill")
+                        Label(hx("仅在本机处理", "Processed on this device"), systemImage: "lock.fill")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -327,10 +330,10 @@ private struct MeasureHome: View {
     private var shortcuts: some View {
         HStack(spacing: 10) {
             if expanded {
-                tool("questionmark", title: "扫描指南", action: guide)
-                tool("clock.arrow.circlepath", title: "测量记录", action: history)
+                tool("questionmark", title: hx("扫描指南", "Scan Guide"), action: guide)
+                tool("clock.arrow.circlepath", title: hx("测量记录", "Scan History"), action: history)
             }
-            tool(expanded ? "xmark" : "ellipsis", title: expanded ? "收起" : "更多操作", key: "more",
+            tool(expanded ? "xmark" : "ellipsis", title: expanded ? hx("收起", "Collapse") : hx("更多操作", "More actions"), key: "more",
                  action: toggleTools)
         }
     }
@@ -368,12 +371,12 @@ private struct OpticalHome: View {
             let compact = proxy.size.height < 670
             VStack(spacing: 0) {
                 HStack {
-                    Text("眼镜搭配")
+                    Text(hx("眼镜搭配", "Eyewear"))
                         .font(.system(size: compact ? 31 : 34, weight: .bold))
                         .tracking(-0.9)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
-                    Text(hasScan ? "已有扫描" : "TrueDepth")
+                    Text(hasScan ? hx("已有扫描", "Scan ready") : "TrueDepth")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(HairTheme.accent)
                         .padding(.horizontal, 11).padding(.vertical, 7)
@@ -386,11 +389,11 @@ private struct OpticalHome: View {
                     .layoutPriority(-1)
                 VStack(spacing: compact ? 10 : 16) {
                     VStack(spacing: 7) {
-                        Text("找到适合你的镜框")
+                        Text(hx("找到适合你的镜框", "Find Your Frames"))
                             .font(compact ? .title2.bold() : .title.bold())
                             .tracking(-0.7)
                             .accessibilityAddTraits(.isHeader)
-                        Text("根据面部比例，从 12 种框型中为你推荐 3 款。")
+                        Text(hx("根据面部比例，从 48 款镜框中为你推荐 3 款。", "Get 3 picks from 48 frames based on your proportions."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -398,13 +401,13 @@ private struct OpticalHome: View {
                     .multilineTextAlignment(.center)
                     .padding(.bottom, compact ? 0 : 4)
                     Button(action: hasScan ? open : capture) {
-                        Label(hasScan ? "查看我的镜框推荐" : "扫描面部选镜框", systemImage: "eyeglasses")
+                        Label(hasScan ? hx("查看我的镜框推荐", "See My Frames") : hx("扫描面部选镜框", "Scan for Frames"), systemImage: "eyeglasses")
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 28)
                     }
                     .primaryAction()
                     if hasScan || hasHistory {
-                        Button(hasScan ? "重新测量" : "使用最近的测量记录", action: hasScan ? capture : open)
+                        Button(hasScan ? hx("重新测量", "Scan Again") : hx("使用最近的测量记录", "Use Last Scan"), action: hasScan ? capture : open)
                             .font(.subheadline.weight(.medium))
                             .frame(minHeight: 38).frame(maxWidth: .infinity)
                     }
@@ -428,16 +431,16 @@ private struct ScanGuide: View {
                     .font(.system(size: 60, weight: .light))
                     .foregroundStyle(HairTheme.accent)
                     .accessibilityHidden(true)
-                Text("开始之前").font(.largeTitle.bold())
-                step("sun.max", "面向柔和的光线", "将 iPhone 竖直举到眼睛高度，保持自然表情。")
-                step("person.crop.square", "露出完整发际线", "摘下眼镜，拨开刘海，让头发与额头的交界完整露出。")
-                step("arrow.triangle.2.circlepath", "跟随提示缓慢转头", "每个角度稳定片刻。额头采集不完整时，只需补扫额头。")
+                Text(hx("开始之前", "Before You Scan")).font(.largeTitle.bold())
+                step("sun.max", hx("面向柔和的光线", "Face soft light"), hx("将 iPhone 竖直举到眼睛高度，保持自然表情。", "Hold your iPhone upright at eye level. Relax your face."))
+                step("person.crop.square", hx("露出完整发际线", "Show your hairline"), hx("摘下眼镜，拨开刘海，让头发与额头的交界完整露出。", "Remove your glasses and sweep your hair back so the full hairline is visible."))
+                step("arrow.triangle.2.circlepath", hx("跟随提示缓慢转头", "Turn slowly as directed"), hx("每个角度稳定片刻。额头采集不完整时，只需补扫额头。", "Pause briefly at each angle. If the forehead is missing, you can rescan just that area."))
             }
             .padding(26)
         }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { dismiss() }
+                Button(hx("完成", "Done")) { dismiss() }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -456,7 +459,7 @@ private struct ScanGuide: View {
 }
 
 private struct LocalProfile: Sendable {
-    var name = "本地用户"
+    var name: String?
     var count = 0
 
     static func load() -> LocalProfile {
@@ -477,6 +480,7 @@ private struct LocalProfile: Sendable {
 private struct MyHair: View {
     let profile: LocalProfile
     @Binding var appearance: Int
+    @Binding var language: String
     let open: (WorkspaceRoute) -> Void
     let favorites: () -> Void
     let guide: () -> Void
@@ -491,8 +495,8 @@ private struct MyHair: View {
                         Image("Contour").resizable().scaledToFill()
                             .frame(width: 65, height: 65).clipShape(Circle()).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(profile.name).font(.title3.bold()).lineLimit(1)
-                            Text("本机个人资料").foregroundStyle(.secondary).font(.subheadline)
+                            Text(profile.name ?? hx("本地用户", "Local user")).font(.title3.bold()).lineLimit(1)
+                            Text(hx("本机个人资料", "On-device profile")).foregroundStyle(.secondary).font(.subheadline)
                         }
                         Spacer()
                         chevron
@@ -501,25 +505,33 @@ private struct MyHair: View {
                 }.buttonStyle(.plain)
             }
             Section {
-                item("测量记录", icon: "clock.arrow.circlepath", value: "\(profile.count)") { open(.history) }
-                item("收藏的发型", icon: "heart", value: "\(catalog.favorites.count)", action: favorites)
-                item("导入与测量工具", icon: "square.and.arrow.down") { open(.tools) }
+                item(hx("测量记录", "Scan History"), icon: "clock.arrow.circlepath", value: "\(profile.count)") { open(.history) }
+                item(hx("收藏的发型", "Saved Styles"), icon: "heart", value: "\(catalog.favorites.count)", action: favorites)
+                item(hx("导入与测量工具", "Import & Measure"), icon: "square.and.arrow.down") { open(.tools) }
             }
             Section {
-                Picker(selection: $appearance) {
-                    Text("跟随系统").tag(0)
-                    Text("浅色").tag(1)
-                    Text("深色").tag(2)
+                Picker(selection: $language) {
+                    Text(hx("跟随系统", "System")).tag("system")
+                    Text(verbatim: "简体中文").tag("zh-Hans")
+                    Text(verbatim: "English").tag("en")
                 } label: {
-                    Label("外观", systemImage: "circle.lefthalf.filled")
+                    Label(hx("语言", "Language"), systemImage: "globe")
+                }
+                .accessibilityIdentifier("settings.language")
+                Picker(selection: $appearance) {
+                    Text(hx("跟随系统", "System")).tag(0)
+                    Text(hx("浅色", "Light")).tag(1)
+                    Text(hx("深色", "Dark")).tag(2)
+                } label: {
+                    Label(hx("外观", "Appearance"), systemImage: "circle.lefthalf.filled")
                 }
                 Toggle(isOn: Binding(get: { !disableFeedback }, set: { disableFeedback = !$0 })) {
-                    Label("触感反馈", systemImage: "waveform")
+                    Label(hx("触感反馈", "Haptics"), systemImage: "waveform")
                 }
-                item("扫描指南", icon: "questionmark.circle", action: guide)
+                item(hx("扫描指南", "Scan Guide"), icon: "questionmark.circle", action: guide)
             } footer: {
                 VStack(spacing: 8) {
-                    Label("扫描和发型分析均在 iPhone 上完成", systemImage: "lock.shield")
+                    Label(hx("扫描和发型分析均在 iPhone 上完成", "Scans and style matching run on this iPhone."), systemImage: "lock.shield")
                     Text("Hair X  " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
                         .font(.caption2)
                 }
@@ -528,7 +540,7 @@ private struct MyHair: View {
                 .padding(.top, 14)
             }
         }
-        .navigationTitle("我的")
+        .navigationTitle(hx("我的", "Profile"))
     }
 
     private var chevron: some View {

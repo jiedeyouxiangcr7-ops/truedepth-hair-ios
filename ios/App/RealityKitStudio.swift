@@ -43,21 +43,12 @@ struct USDZExportRequest: Decodable {
 
 enum HairStudioKit {
     static func headColor(skinMode: Int) -> UIColor {
-        if skinMode == 1 {
-            return UIColor(red: 0.84, green: 0.85, blue: 0.87, alpha: 1.0)
-        }
-        return UIColor(red: 0.67, green: 0.68, blue: 0.70, alpha: 1.0)
+        let tones = StudioPalette.shared.tones
+        return tones.indices.contains(skinMode) ? tones[skinMode].tint : .lightGray
     }
 
     static func hairTintColor(key: String) -> UIColor {
-        switch key {
-        case "espresso":
-            return UIColor(red: 0.25, green: 0.16, blue: 0.11, alpha: 1.0)
-        case "ash":
-            return UIColor(red: 0.31, green: 0.29, blue: 0.28, alpha: 1.0)
-        default:
-            return UIColor(red: 0.14, green: 0.15, blue: 0.18, alpha: 1.0)
-        }
+        StudioPalette.shared.hair.first { $0.key == key }?.tint ?? StudioPalette.shared.hair[0].tint
     }
 
     static func decodePackedFloats(_ b64: String) -> [Float]? {
@@ -497,7 +488,7 @@ enum RealityKitPosterRenderer {
 
             let metaParts = [
                 request.shapeName,
-                request.colorLabel.isEmpty ? "" : "发色：\(request.colorLabel)",
+                request.colorLabel.isEmpty ? "" : hx("发色：\(request.colorLabel)", "Hair color · \(request.colorLabel)"),
             ].filter { !$0.isEmpty }
             if !metaParts.isEmpty {
                 let metaAttrs: [NSAttributedString.Key: Any] = [
@@ -529,8 +520,8 @@ enum RealityKitPosterRenderer {
                 .font: UIFont.systemFont(ofSize: 22, weight: .medium),
                 .foregroundColor: UIColor(white: 1.0, alpha: 0.70),
             ]
-            let tagSize = NSString(string: "3D 影棚定妆照").size(withAttributes: tagAttrs)
-            NSString(string: "3D 影棚定妆照").draw(
+            let tagSize = NSString(string: hx("3D 影棚定妆照", "3D Studio")).size(withAttributes: tagAttrs)
+            NSString(string: hx("3D 影棚定妆照", "3D Studio")).draw(
                 at: CGPoint(x: size.width - pad - tagSize.width, y: size.height - 76),
                 withAttributes: tagAttrs
             )
@@ -598,7 +589,7 @@ enum USDZExporter {
         let safeStyle = request.styleName
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
-        let name = safeStyle.isEmpty ? "HairX-3D-发型模型.usdz" : "HairX-\(safeStyle).usdz"
+        let name = safeStyle.isEmpty ? hx("HairX-3D-发型模型.usdz", "HairX-3D-Style.usdz") : "HairX-\(safeStyle).usdz"
         let outURL = dir.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
