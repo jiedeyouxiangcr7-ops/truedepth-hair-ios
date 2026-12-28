@@ -298,6 +298,7 @@ html:has(.hair-choice-menu[open]) {overflow:hidden}
 .hair-swatch-row {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:center;gap:0}
 #hair-skin-modes {grid-template-columns:repeat(8,minmax(0,1fr))}
 .hair-x .hair-dot,.hair-x .hair-dot:hover:not(:disabled) {border:0;display:grid;place-content:center;width:100%;min-width:0;height:44px;background:none;padding:0}
+.hair-dot-name {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .hair-dot::after {content:"";background:var(--swatch);width:26px;height:26px;border-radius:50%;border:2px solid var(--hair-surface);box-shadow:0 0 0 1px var(--hair-line);transition:transform .3s var(--ease-spring),box-shadow .2s}
 .hair-dot.is-active::after {transform:scale(1.06);box-shadow:0 0 0 2px var(--hair-accent)}
 .hair-dot:focus-visible {outline:2px solid var(--hair-accent);outline-offset:-2px}

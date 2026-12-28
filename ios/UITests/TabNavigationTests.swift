@@ -48,15 +48,26 @@ final class TabNavigationTests: XCTestCase {
         app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
     }
 
-    private func scrollToButton(_ label: String) -> XCUIElement {
-        let button = webButton(label)
+    // WKWebView exposes pop-ups and aria-pressed swatches under different
+    // accessibility roles on different iOS releases. Match their accessible
+    // names or DOM identifiers, never a hard-coded location on the screen.
+    private func webControl(_ identifier: String, name: String) -> XCUIElement {
+        let matches = NSPredicate(
+            format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+            identifier, name, name + "，", name + ",", name + " "
+        )
+        return app.webViews.descendants(matching: .any).matching(matches).firstMatch
+    }
+
+    private func scrollToButton(_ label: String, element: XCUIElement? = nil) -> XCUIElement {
+        let button = element ?? webButton(label)
         let page = app.webViews.firstMatch
         for _ in 0..<5 {
             if button.exists && button.isHittable && button.frame.maxY <= app.tabBars.firstMatch.frame.minY { break }
             page.swipeUp(velocity: .slow)
         }
         snapshot("底部操作-" + label)
-        XCTAssertTrue(button.isHittable, label)
+        XCTAssertTrue(button.isHittable, label + " " + app.debugDescription)
         XCTAssertLessThanOrEqual(button.frame.maxY, app.tabBars.firstMatch.frame.minY + 1, label)
         return button
     }
@@ -163,13 +174,16 @@ final class TabNavigationTests: XCTestCase {
         checkTabs("滚动中的测量结果")
         let generate = scrollToButton("生成发型报告")
         print("Hair X CTA", generate.frame, "tab bar", app.tabBars.firstMatch.frame)
-        let texture = webButton("发质")
-        open(texture)
+        let texture = webControl("hair-choice-hair-type", name: "发质")
+        XCTAssertTrue(texture.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(texture.isHittable, app.debugDescription)
+        texture.tap()
         let wave = app.buttons.matching(NSPredicate(format: "label CONTAINS '微卷'")).firstMatch
         XCTAssertTrue(wave.waitForExistence(timeout: 12), app.debugDescription)
         wave.tap()
-        let chosen = webButton("微卷")
-        XCTAssertTrue(chosen.waitForExistence(timeout: 6))
+        let chosen = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS '微卷' OR value == '微卷'")).firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout: 8), app.debugDescription)
         let originalY = chosen.frame.midY
         select("发型")
         checkTabs("图鉴")
@@ -248,10 +262,15 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["look.tryOn"].waitForExistence(timeout: 10))
         snapshot("English-Detail")
         open(app.buttons["look.tryOn"])
-        XCTAssertTrue(webButton("Copper").waitForExistence(timeout: 35))
-        scrollToButton("Copper").tap()
-        XCTAssertTrue(app.webViews.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS 'Copper'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 25), app.debugDescription)
+        let studio = webControl("hair-toggle-hair", name: "Hide hair")
+        XCTAssertTrue(studio.waitForExistence(timeout: 30), app.debugDescription)
+        snapshot("English-Studio")
+        let copper = webControl("hair-color-copper", name: "Copper")
+        scrollToButton("Copper", element: copper).tap()
+        let chosenShade = app.webViews.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Hair color · Copper' OR label CONTAINS 'Warm orange highlights'")).firstMatch
+        XCTAssertTrue(chosenShade.waitForExistence(timeout: 10), app.debugDescription)
         snapshot("English-Copper")
         select("Profile")
         open(settings)

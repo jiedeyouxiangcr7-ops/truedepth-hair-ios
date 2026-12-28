@@ -124,6 +124,7 @@ function createHairPickers(panel, destination) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.preference = select.id;
+    button.id = "hair-choice-" + select.id;
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
     const chip = document.createElement("span");
@@ -1133,9 +1134,15 @@ function createHairFlow(startScan) {
       b.type = "button";
       b.className = "hair-dot";
       b.dataset[kind] = s.key ?? String(index);
+      b.id = "hair-" + kind + "-" + b.dataset[kind];
       b.style.setProperty("--swatch", "#" + s.base);
       b.title = bi(s.zh, s.en);
       b.setAttribute("aria-label", b.title);
+      // Keep a native text alternative for iOS switch/toggle representations.
+      const name = document.createElement("span");
+      name.className = "hair-dot-name";
+      name.textContent = b.title;
+      b.append(name);
       b.onclick = () => {
         if (kind === "color") hairColor = s.key;
         else skinMode = index;
