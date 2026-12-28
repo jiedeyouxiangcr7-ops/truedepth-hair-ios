@@ -180,9 +180,9 @@ struct FrameMotion {
 struct HomeMotion {
     typealias V = SIMD3<Float>
     static let portraits = [
-        "side_part", "american_spiky", "mens_long_curls", "short_curly_taper",
-        "korean_bracket_fringe", "low_crew", "retro_long_curtain", "textured_quiff",
-        "caesar_crop", "medium_natural_waves", "vintage_pompadour", "japanese_perm_short"
+        "side_part", "hard_part_fade", "two_strand_twists", "blowout_taper",
+        "korean_bracket_fringe", "hockey_flow", "straight_cornrows", "textured_quiff",
+        "rio_jaca", "london_mod", "rounded_afro", "tokyo_topknot"
     ]
     static let aspect: Float = 402 / 451
     static let duration: Float = 4.5

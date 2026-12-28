@@ -6386,10 +6386,14 @@ function createHairFlow(startScan) {
   legacy.before(nav);
   nav.after(historyView, authView, studioView);
   body.classList.add("hair-x");
+  // The native host supplies the initial route after WKWebView finishes loading.
+  // Keep the desktop import form out of its first composited frame.
+  if (native) legacy.hidden = true;
 
   const HISTORY_KEY = "hairx_history_v2";
   const ACCOUNT_KEY = "hairx_account_v1";
   let screen = "welcome";
+  let navigationRevision = 0;
   let previousScreen = "home";
   let resultsScrollY = 0;
   let reviewReady = false;
@@ -7043,12 +7047,12 @@ function createHairFlow(startScan) {
     if (screen === "auth" && next !== "auth") {
       resetLogoutConfirm();
     }
+    const revision = ++navigationRevision;
     screen = next;
     body.dataset.hairScreen = screen;
     titleCollapsed = restoreScroll && resultsScrollY > 48;
     body.classList.toggle("is-restored", viewingHistory);
     body.classList.toggle("is-catalog", Boolean(catalogModel));
-    syncWorkspace();
     if (welcome) welcome.hidden = screen !== "welcome";
     home.hidden = screen !== "home";
     nav.hidden = Boolean(workspaceRoot) || screen === "welcome" || screen === "home";
@@ -7091,9 +7095,28 @@ function createHairFlow(startScan) {
       window.scrollTo(0, 0);
     }
 
-    if (screen === "studio") {
-      requestAnimationFrame(() => renderTryonStudio({keepView: false}));
+    if (screen !== "studio") {
+      syncWorkspace();
+      return;
     }
+
+    // SwiftUI fades the web view in on the workspace message. Give WebKit
+    // a frame to commit the canvas first. A hidden view may throttle RAF.
+    let announced = false;
+    const presentStudio = () => {
+      if (announced || revision !== navigationRevision) return;
+      announced = true;
+      syncWorkspace();
+    };
+    const fallback = setTimeout(presentStudio, 800);
+    requestAnimationFrame(() => {
+      if (revision !== navigationRevision) return;
+      renderTryonStudio({keepView: false});
+      requestAnimationFrame(() => {
+        clearTimeout(fallback);
+        presentStudio();
+      });
+    });
   }
 
   byId("hair-start").addEventListener("click", () => {

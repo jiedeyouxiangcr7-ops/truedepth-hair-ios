@@ -265,6 +265,10 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 25), app.debugDescription)
         let studio = webControl("hair-toggle-hair", name: "Hide hair")
         XCTAssertTrue(studio.waitForExistence(timeout: 30), app.debugDescription)
+        let fittedStyle = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Blowout Taper'")).firstMatch
+        XCTAssertTrue(fittedStyle.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(webButton("Open PLY").exists)
         snapshot("English-Studio")
         let copper = webControl("hair-color-copper", name: "Copper")
         scrollToButton("Copper", element: copper).tap()
