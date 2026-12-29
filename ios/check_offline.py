@@ -15,7 +15,7 @@ ROOT = IOS.parent
 sys.path.insert(0, str(ROOT))
 
 from app import analyze, read_ply
-from test_face_adapter import POINTS
+from test_face_adapter import LAYOUT, POINTS
 
 NODE_RUNNER = """
 const fs=require('node:fs'), crypto=require('node:crypto');
@@ -69,12 +69,33 @@ def payloads(report):
          "care": "low", "fringe": "covered", "sides": "short"},
         {"length": "long", "hairType": "curly", "density": "high"},
         {"shapeOverride": "diamond", "hairType": "coily", "care": "low"},
+        *({"length": length, "hairType": texture, "density": density, "fringe": "partial"}
+          for length in ("short", "medium", "long")
+          for texture in ("straight", "wavy", "curly", "coily")
+          for density in ("low", "medium", "high")),
         *({"headProfile": profile, "length": length, "hairType": texture}
           for profile in ("flat_back", "wide_sides", "high_crown")
           for length in ("short", "medium", "long")
           for texture in ("straight", "wavy", "curly", "coily")),
     ]
-    return [{**scan, **profile} for scan in scans for profile in profiles]
+    cases = [{**scan, **profile} for scan in scans for profile in profiles]
+    for scan in scans[:6]:
+        for delta in ({}, {"eyeChinMM": 125}, {"band0": .25, "band2": .10, "band4": .25},
+                      {"noseDrop": .49}, {"mouthDrop": .71}, {"lipSpan": .41},
+                      {"browRise": .12}, {"band1": None}, {"band3": .33}, {"mouthDrop": .25}):
+            for profile in (profiles[0], profiles[1], profiles[4]):
+                cases.append({**scan, **profile, "layoutInput": {**LAYOUT, **delta}})
+    readings = [("templeLeft", 6.5), ("templeRight", 2), ("cornerLeft", 17), ("cornerRight", -1)]
+    for mask in range(16):
+        areas = {key: dict(mm=value, spreadMM=1, samples=5)
+                 for i, (key, value) in enumerate(readings) if mask & (1 << i)}
+        for scan in scans[:6]:
+            for profile in (profiles[0], profiles[1], profiles[4], {"length": "long", "fringe": "open"}):
+                cases.append({**scan, **profile, "layoutInput": LAYOUT, "regionInput": areas})
+    for item in (None, [], {}, 4, {"mm": True, "samples": 3, "spreadMM": 0},
+                 {"mm": 5, "samples": 2, "spreadMM": 0}, {"mm": 9, "samples": 5, "spreadMM": 3}):
+        cases.append({**scans[0], "regionInput": {"templeRight": item, "cornerLeft": item}})
+    return cases
 
 
 def small_meshes():

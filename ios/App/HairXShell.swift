@@ -25,9 +25,11 @@ enum WorkspaceRoute: Identifiable, Hashable {
 enum HairTab: Hashable, CaseIterable { case measure, looks, optical, profile }
 
 // Camera requests are short-lived. The navigation path compares identities, never face meshes.
+enum CaptureKind: String { case scan, forehead, regions }
+
 struct HairCamera: Hashable {
     enum Mode {
-        case scan(reference: FaceScan?, complete: (FaceScan) -> Void)
+        case scan(reference: FaceScan?, regionsOnly: Bool = false, complete: (FaceScan) -> Void)
         case tryOn(ARTryOnRequest)
     }
 
@@ -215,8 +217,8 @@ struct HairXShell: View {
             if tab == owner {
                 Group {
                     switch request.mode {
-                    case .scan(let reference, let complete):
-                        FaceCaptureView(reference: reference) { value in
+                    case .scan(let reference, let regionsOnly, let complete):
+                        FaceCaptureView(reference: reference, regionsOnly: regionsOnly) { value in
                             guard tab == owner, paths[owner]?.last == page else { return }
                             paths[owner]?.removeLast()
                             complete(value)

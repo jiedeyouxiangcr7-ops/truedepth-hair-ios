@@ -148,7 +148,7 @@ def analyze(payload):
     hair_type = payload.get("hairType", "any")
     density = payload.get("density", "any")
     care = payload.get("care", "any")
-    tips = []
+    tips = list(recommendation.get("tips", []))
     if hair_type in ("curly", "coily"):
         tips.append("卷发剪短前可和发型师确认干发长度，预留回缩空间。")
     if density == "low":

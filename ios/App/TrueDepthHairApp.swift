@@ -125,10 +125,15 @@ struct OfflineAppView: View {
         }
     }
 
-    private func startCapture(foreheadOnly: Bool) {
-        let reference = foreheadOnly && latestScan?.supportsForeheadRescan == true ? latestScan : nil
+    private func startCapture(_ kind: CaptureKind) {
+        let reference = kind != .scan && latestScan?.supportsForeheadRescan == true ? latestScan : nil
+        if kind == .regions {
+            guard let reference, reference.hairlineCenter != nil,
+                  RegionStep.next(reference.regions) != nil else { return }
+        }
         let result = $latestScan
-        openCamera(HairCamera(.scan(reference: reference) { [onScan] value in
+        openCamera(HairCamera(.scan(reference: reference, regionsOnly: kind == .regions) { [onScan] value in
+            guard value.id != reference?.id else { return }
             result.wrappedValue = value
             onScan(value)
         }))
@@ -434,7 +439,7 @@ struct OfflineWebView: UIViewRepresentable {
     let onRenderPoster: (String, WKWebView?) -> Void
     let onStartARTryOn: (String) -> Void
     let onExportUSDZ: (String) -> Void
-    let onCapture: (Bool) -> Void
+    let onCapture: (CaptureKind) -> Void
     let onScreen: (String, Bool) -> Void
     let onDismiss: () -> Void
     let onLoadError: () -> Void
@@ -657,8 +662,8 @@ struct OfflineWebView: UIViewRepresentable {
                 ) { _ in }
                 return
             }
-            if value["action"] == "scan" || value["action"] == "forehead" {
-                parent.onCapture(value["action"] == "forehead")
+            if let action = value["action"], let kind = CaptureKind(rawValue: action) {
+                parent.onCapture(kind)
                 return
             }
             if value["action"] == "loadHistory" {

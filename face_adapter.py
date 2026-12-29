@@ -6,7 +6,7 @@ import numpy as np
 
 from trim_sync.face_shape import classify_face_shape
 from trim_sync.types import FaceMeasurements, FaceShapeResult
-from style_recommender import SHAPES, rank_styles
+from style_recommender import SHAPES, rank_styles, region_profile
 
 
 FOREHEAD_POINTS = ("forehead_l", "forehead_r", "forehead_top")
@@ -126,6 +126,32 @@ def front_measurements(points, scale):
     }
 
 
+def facial_layout(m, front):
+    """Image-left to right bands and vertical fractions measured down from the hairline."""
+    if not front or not isinstance(m, dict):
+        return None
+    h, b, n, p, w = (m.get(k) for k in ("eyeChinMM", "browRise", "noseDrop", "mouthDrop", "lipSpan"))
+    bands = [m.get(f"band{i}") for i in range(5)]
+    if (not all(type(x) in (int, float) and -1000 < x < 1000 for x in (h, b, n, p, w, *bands))
+            or not 55 <= h <= 155 or not 0.04 <= b <= 0.30 or not 0.18 <= n <= 0.58
+            or not 0.07 <= p - n <= 0.38 or p > 0.82 or not 0.18 <= w <= 0.56
+            or any(not 0.06 <= x <= 0.36 for x in bands) or abs(sum(bands) - 1) > 0.002
+            or abs(bands[0] - bands[4]) > 0.10 or abs(bands[1] - bands[3]) > 0.055):
+        return None
+    scale = h / front["length"]
+    eye = 1 - scale
+    brow, nose, mouth = eye - b * scale, eye + n * scale, eye + p * scale
+    thirds = [brow, nose - brow, 1 - nose]
+    if any(not 0.16 <= x <= 0.51 for x in thirds) or not 0.30 <= eye <= 0.64 or mouth > 0.91:
+        return None
+    eye_width = (bands[1] + bands[3]) / 2
+    return {"thirds": thirds, "fiveEyes": bands, "brow": brow, "eye": eye, "nose": nose,
+            "mouth": mouth, "lipSpan": w, "eyeSpread": bands[2] + eye_width,
+            "outerSpace": (bands[0] + bands[4]) / 2,
+            "centerY": 0.15 * brow + 0.40 * eye + 0.20 * nose + 0.25 * mouth}
+
+
+
 def shape_recommendations(points, scale, jaw_ratio, inputs):
     has_forehead = all(key in points for key in FOREHEAD_POINTS)
     depth_features = extract_depth_features(points) if inputs.get("mode", "mesh") == "mesh" else None
@@ -146,7 +172,10 @@ def shape_recommendations(points, scale, jaw_ratio, inputs):
     shape = automatic if override == "auto" else FaceShapeResult(
         label=override, confidence=0.0, runner_up="", ambiguous=False, scores={}, reasons=(),
     )
-    recommendations = rank_styles(shape, ratios, jaw_ratio, inputs, depth_features=depth_features)
+    layout = facial_layout(inputs.get("layoutInput"), front) if inputs.get("mode") == "mesh" else None
+    regions = region_profile(inputs.get("regionInput"), front) if inputs.get("mode") == "mesh" else None
+    recommendations = rank_styles(shape, ratios, jaw_ratio, inputs, depth_features=depth_features,
+                                   layout=layout, regions=regions)
     face_shape = None
     if shape is not None:
         face_shape = {
@@ -161,7 +190,10 @@ def shape_recommendations(points, scale, jaw_ratio, inputs):
 
     return {
         "engine": "trimsync" if shape else "basic",
-        "recommendationVersion": 1,
+        "recommendationVersion": 5 if regions else 4 if layout else 3,
+        **({"regionInput": regions["readings"], "regionWeights": regions["weights"],
+            "tips": regions["tips"]} if regions else {}),
+        **({"featureLayout": layout} if layout else {}),
         "frontDimensions": front,
         "frontRatios": ratios,
         "depthFeatures": depth_features,

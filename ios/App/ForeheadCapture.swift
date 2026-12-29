@@ -8,6 +8,10 @@ struct ForeheadCapture {
     private static let rim = [330, 212, 211, 131, 352, 425, 20, 853, 783, 580, 659, 660, 765]
     private let rows: [[SIMD3<Float>?]]
     private let boundaries: [SIMD3<Float>?]
+    // Lateral rim vertices start lower than the center. Scan farther on the sides
+    // for the corner estimate only, without extending the original patch or center.
+    private let regionalEdges: [SIMD3<Float>?]
+    private typealias BoundaryScan = (rows: [[SIMD3<Float>?]], boundaries: [SIMD3<Float>?], edges: [SIMD3<Float>?])
 
     var score: Int { reliableLine.count * 200 + patchCells.count }
 
@@ -21,7 +25,9 @@ struct ForeheadCapture {
         let cells = patchCells
         func visiblePoint(_ column: Int) -> SIMD3<Float>? {
             guard let point = boundaries[column], let rim = rows[0][column] else { return nil }
-            if point.y <= rim.y + 0.0015 { return point }
+            // A confirmed line within one 3 mm patch step has no room for
+            // another mesh row. Requiring that row would lose low hairlines.
+            if point.y <= rim.y + 0.003 { return point }
             guard let last = cells.last(where: { $0.column == column || $0.column + 1 == column }),
                   let upper = rows[last.row][column], point.y <= upper.y + 0.004 else { return nil }
             return point
@@ -45,6 +51,25 @@ struct ForeheadCapture {
     }
 
     var center: SIMD3<Float>? { reliableLine.first { $0.column == Self.rim.count / 2 }?.point }
+
+    func recordCorners(in evidence: inout RegionalEvidence, mesh: [SIMD3<Float>], time: Double) {
+        let middle = Self.rim.count / 2
+        guard mesh.count == 1220, center != nil, let refinedCenter = regionalEdges[middle] else { return }
+        let halfWidth = (mesh[1028].x - mesh[471].x) / 2
+        for region: FaceRegion in [.cornerLeft, .cornerRight] {
+            // Stop at the first missing column, even when two columns would fit
+            // inside the spatial continuity threshold on a small face.
+            let direction = region.left ? 1 : -1
+            var column = middle + direction
+            var line = [SIMD3<Float>]()
+            while regionalEdges.indices.contains(column), let point = regionalEdges[column] {
+                line.append(point)
+                column += direction
+            }
+            let mm = RegionalGeometry.corner(region, line: line, center: refinedCenter, halfWidth: halfWidth)
+            evidence.add(region, mm: mm, time: time)
+        }
+    }
 
     private var connectedCells: [(row: Int, column: Int)] {
         var cells: [(Int, Int)] = []
@@ -71,6 +96,7 @@ struct ForeheadCapture {
         let scan = Self.sampleForehead(frame: frame, camera: camera, border: border)
         rows = scan.rows
         boundaries = scan.boundaries
+        regionalEdges = scan.edges
     }
 
     func append(to vertices: inout [Float], triangles: inout [Int], offset: SIMD3<Float> = .zero) {
@@ -136,64 +162,19 @@ struct ForeheadCapture {
 
     private static func sampleForehead(
         frame: ARFrame, camera: CameraProjection, border: [SIMD3<Float>]
-    ) -> (rows: [[SIMD3<Float>?]], boundaries: [SIMD3<Float>?]) {
+    ) -> BoundaryScan {
         let base = border.map(Optional.some)
-        let empty = ([base], Array<SIMD3<Float>?>(repeating: nil, count: border.count))
-        guard let raw = frame.capturedDepthData else { return empty }
-        let depth = raw.depthDataType == kCVPixelFormatType_DepthFloat32
-            ? raw : raw.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
-        let depthMap = depth.depthDataMap
-        let rgb = frame.capturedImage
-        let width = CVPixelBufferGetWidth(depthMap)
-        let height = CVPixelBufferGetHeight(depthMap)
-        let aspect = Float(width) / Float(height)
-        let colorAspect = camera.resolution.x / camera.resolution.y
-        guard width > 2, height > 2, abs(aspect / colorAspect - 1) < 0.025,
-              CVPixelBufferLockBaseAddress(depthMap, .readOnly) == kCVReturnSuccess else { return empty }
-        defer { CVPixelBufferUnlockBaseAddress(depthMap, .readOnly) }
-        guard CVPixelBufferGetPlaneCount(rgb) == 2,
-              CVPixelBufferLockBaseAddress(rgb, .readOnly) == kCVReturnSuccess else { return empty }
-        defer { CVPixelBufferUnlockBaseAddress(rgb, .readOnly) }
-        guard let baseAddress = CVPixelBufferGetBaseAddress(depthMap),
-              let color = SkinPixels(buffer: rgb) else { return empty }
+        let empty: BoundaryScan = ([base], Array(repeating: nil, count: border.count), Array(repeating: nil, count: border.count))
+        return SkinDepthFrame.read(frame, camera: camera) { depth in
+            sampleBoundary(depth: depth, border: border)
+        } ?? empty
+    }
 
-        let map = baseAddress.assumingMemoryBound(to: Float.self)
-        let stride = CVPixelBufferGetBytesPerRow(depthMap) / MemoryLayout<Float>.stride
-        let scale = SIMD2(Float(width), Float(height)) / camera.resolution
-
-        func depthMetrics(
-            at seed: SIMD3<Float>
-        ) -> (ray: (pixel: SIMD2<Float>, direction: SIMD2<Float>, depth: Float), measured: Float, roughness: Float)? {
-            guard let ray = camera.project(seed) else { return nil }
-            let pixel = ray.pixel * scale
-            guard pixel.x >= 0, pixel.x < Float(width - 1), pixel.y >= 0, pixel.y < Float(height - 1) else { return nil }
-            let x = Int(pixel.x), y = Int(pixel.y)
-            let offset = y * stride + x
-            let a = map[offset], b = map[offset + 1]
-            let c = map[offset + stride], d = map[offset + stride + 1]
-            guard a.isFinite, b.isFinite, c.isFinite, d.isFinite,
-                  a > 0.15, b > 0.15, c > 0.15, d > 0.15 else { return nil }
-            let lo = min(min(a, b), min(c, d))
-            let hi = max(max(a, b), max(c, d))
-            let fx = pixel.x - Float(x), fy = pixel.y - Float(y)
-            let top = a + (b - a) * fx
-            let bottom = c + (d - c) * fx
-            let measured = top + (bottom - top) * fy
-            return (ray, measured, hi - lo)
-        }
-
-        func observe(_ seed: SIMD3<Float>) -> (point: SIMD3<Float>, color: SIMD3<Float>, roughness: Float)? {
-            guard let metrics = depthMetrics(at: seed),
-                  abs(metrics.measured - metrics.ray.depth) < 0.015,
-                  metrics.roughness < 0.008,
-                  let appearance = color.at(metrics.ray.pixel, resolution: camera.resolution) else { return nil }
-            return (camera.backProject(metrics.ray.direction, depth: metrics.measured), appearance, metrics.roughness)
-        }
-
-        func tone(at point: SIMD3<Float>) -> SIMD3<Float>? {
-            guard let pixel = camera.project(point)?.pixel else { return nil }
-            return color.at(pixel, resolution: camera.resolution)
-        }
+    private static func sampleBoundary(depth: SkinDepthFrame, border: [SIMD3<Float>])
+        -> BoundaryScan {
+        let base = border.map(Optional.some)
+        let observe = depth.observe
+        func tone(at point: SIMD3<Float>) -> SIMD3<Float>? { depth.tone(at: point) }
 
         // Calibrate from this person's forehead. Hairline detection combines sustained
         // color contrast with local depth-discontinuity evidence against a running skin model.
@@ -212,7 +193,7 @@ struct ForeheadCapture {
         }
 
         func hasDepthDiscontinuity(at probe: SIMD3<Float>, expectedRoughness: Float) -> Bool {
-            guard let metrics = depthMetrics(at: probe) else { return false }
+            guard let metrics = depth.depthMetrics(at: probe) else { return false }
             let depthOffset = abs(metrics.measured - metrics.ray.depth)
             let roughnessJump = max(Float(0.0045), expectedRoughness * 2.5)
             return metrics.roughness >= roughnessJump || depthOffset >= 0.0055
@@ -224,7 +205,8 @@ struct ForeheadCapture {
             SIMD3(0, -0.012, 0.004)
         ]
 
-        let boundaries = border.map { edge -> SIMD3<Float>? in
+        var edges = [SIMD3<Float>?](repeating: nil, count: border.count)
+        let boundaries = border.enumerated().map { column, edge -> SIMD3<Float>? in
             var seedSamples: [(point: SIMD3<Float>, color: SIMD3<Float>, roughness: Float)] = []
             for seedOffset in seedOffsets {
                 let seed = edge + seedOffset
@@ -239,8 +221,24 @@ struct ForeheadCapture {
             var runningRoughness = seedSamples.map(\.roughness).reduce(0, +) / Float(seedSamples.count)
             let step = SIMD3<Float>(0, 0.002, -0.0007)
             var previous = firstSeed.point
+            func confirmedEdge(_ index: Int, moderate: Bool = false) -> SIMD3<Float>? {
+                // Bisect only the last 2 mm interval after the sustained contrast test passed.
+                var lo: Float = 0, hi: Float = 1
+                for _ in 0..<3 {
+                    let t = (lo + hi) * 0.5
+                    guard let pixel = tone(at: previous + step * t) else { break }
+                    let hair = moderate ? isModerateHair(pixel, versus: runningSkin)
+                                        : isHair(pixel, versus: runningSkin)
+                    if hair { hi = t } else { lo = t }
+                }
+                edges[column] = previous + step * ((lo + hi) * 0.5)
+                return index < 25 ? previous : nil
+            }
             var skinSamples = 1
-            for _ in 0..<25 {
+            // Beyond the original 25 steps, still require continuous skin and
+            // depth support for each 2 mm step. Never fill a gap by extrapolation.
+            let maxSteps = column == border.count / 2 ? 25 : 48
+            for index in 0..<maxSteps {
                 let probe = previous + step
                 guard let currentTone = tone(at: probe) else { return nil }
 
@@ -250,10 +248,10 @@ struct ForeheadCapture {
                        isHair(next1, versus: runningSkin) {
                         if let next2 = tone(at: probe + step * 2),
                            isModerateHair(next2, versus: runningSkin) {
-                            return previous
+                            return confirmedEdge(index)
                         }
                         if hasDepthDiscontinuity(at: probe, expectedRoughness: runningRoughness) {
-                            return previous
+                            return confirmedEdge(index)
                         }
                     }
                     return nil
@@ -264,7 +262,7 @@ struct ForeheadCapture {
                    hasDepthDiscontinuity(at: probe, expectedRoughness: runningRoughness) {
                     if let next1 = tone(at: probe + step),
                        isModerateHair(next1, versus: runningSkin) {
-                        return previous
+                        return confirmedEdge(index, moderate: true)
                     }
                 }
 
@@ -305,7 +303,7 @@ struct ForeheadCapture {
             guard next.contains(where: { $0 != nil }) else { break }
             rows.append(next)
         }
-        return (rows, boundaries)
+        return (rows, boundaries, edges)
     }
 
 }
@@ -363,6 +361,95 @@ struct ForeheadAccumulator {
             return (sorted[mid - 1] + sorted[mid]) * 0.5
         }
         return sorted[mid]
+    }
+}
+
+
+// The image buffers are locked only while reading a single matched pair.
+// Return scalar summaries or value arrays, never buffer pointers.
+private struct SkinDepthFrame {
+    let camera: CameraProjection
+    let width: Int
+    let height: Int
+    let map: UnsafeMutablePointer<Float>
+    let stride: Int
+    let scale: SIMD2<Float>
+    let color: SkinPixels
+
+    static func read<T>(_ frame: ARFrame, camera: CameraProjection,
+                        _ body: (SkinDepthFrame) -> T) -> T? {
+        guard let raw = frame.capturedDepthData else { return nil }
+        let depth = raw.depthDataType == kCVPixelFormatType_DepthFloat32
+            ? raw : raw.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
+        let depthMap = depth.depthDataMap
+        let rgb = frame.capturedImage
+        let width = CVPixelBufferGetWidth(depthMap)
+        let height = CVPixelBufferGetHeight(depthMap)
+        let aspect = Float(width) / Float(height)
+        let colorAspect = camera.resolution.x / camera.resolution.y
+        guard width > 2, height > 2, abs(aspect / colorAspect - 1) < 0.025,
+              CVPixelBufferLockBaseAddress(depthMap, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(depthMap, .readOnly) }
+        guard CVPixelBufferGetPlaneCount(rgb) == 2,
+              CVPixelBufferLockBaseAddress(rgb, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(rgb, .readOnly) }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(depthMap),
+              let color = SkinPixels(buffer: rgb) else { return nil }
+
+        let map = baseAddress.assumingMemoryBound(to: Float.self)
+        let stride = CVPixelBufferGetBytesPerRow(depthMap) / MemoryLayout<Float>.stride
+        let scale = SIMD2(Float(width), Float(height)) / camera.resolution
+
+        return body(SkinDepthFrame(camera: camera, width: width, height: height,
+                                   map: map, stride: stride, scale: scale, color: color))
+    }
+
+    func depthMetrics(
+        at seed: SIMD3<Float>
+    ) -> (ray: (pixel: SIMD2<Float>, direction: SIMD2<Float>, depth: Float), measured: Float, roughness: Float)? {
+        guard let ray = camera.project(seed) else { return nil }
+        let pixel = ray.pixel * scale
+        guard pixel.x >= 0, pixel.x < Float(width - 1), pixel.y >= 0, pixel.y < Float(height - 1) else { return nil }
+        let x = Int(pixel.x), y = Int(pixel.y)
+        let offset = y * stride + x
+        let a = map[offset], b = map[offset + 1]
+        let c = map[offset + stride], d = map[offset + stride + 1]
+        guard a.isFinite, b.isFinite, c.isFinite, d.isFinite,
+              a > 0.15, b > 0.15, c > 0.15, d > 0.15 else { return nil }
+        let lo = min(min(a, b), min(c, d))
+        let hi = max(max(a, b), max(c, d))
+        let fx = pixel.x - Float(x), fy = pixel.y - Float(y)
+        let top = a + (b - a) * fx
+        let bottom = c + (d - c) * fx
+        let measured = top + (bottom - top) * fy
+        return (ray, measured, hi - lo)
+    }
+
+    func observe(_ seed: SIMD3<Float>) -> (point: SIMD3<Float>, color: SIMD3<Float>, roughness: Float)? {
+        guard let metrics = depthMetrics(at: seed),
+              abs(metrics.measured - metrics.ray.depth) < 0.015,
+              metrics.roughness < 0.008,
+              let appearance = color.at(metrics.ray.pixel, resolution: camera.resolution) else { return nil }
+        return (camera.backProject(metrics.ray.direction, depth: metrics.measured), appearance, metrics.roughness)
+    }
+
+    func tone(at point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard let pixel = camera.project(point)?.pixel else { return nil }
+        return color.at(pixel, resolution: camera.resolution)
+    }
+}
+
+extension RegionalEvidence {
+    mutating func recordTemple(_ region: FaceRegion, frame: ARFrame, face: ARFaceAnchor) {
+        let camera = CameraProjection(frame: frame, face: face)
+        let measurement: Float? = SkinDepthFrame.read(frame, camera: camera) { depth in
+            RegionalGeometry.temple(region, mesh: face.geometry.vertices) { seed in
+                guard let sample = depth.observe(seed), sample.roughness < 0.006,
+                      simd_distance(seed, sample.point) < 0.014 else { return nil }
+                return (sample.point, sample.color)
+            }
+        } ?? nil
+        add(region, mm: measurement, time: frame.capturedDepthDataTimestamp)
     }
 }
 

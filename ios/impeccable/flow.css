@@ -158,6 +158,23 @@ html:has(.has-native-navigation) { scroll-padding-bottom:var(--hair-tab-inset,0p
 .hair-depth-card span {margin-bottom:6px}
 .hair-depth-card strong {font-weight:650;font-size:17px}
 .hair-depth-card small {color:var(--hair-accent)}
+.hair-region-card {padding:0 17px}
+#hair-region-rows > div {
+  display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:6px;
+  padding:13px 0;text-align:center;line-height:1.28;font-size:15px;overflow-wrap:anywhere;
+}
+#hair-region-rows > div:first-child {color:var(--hair-secondary);font-size:13px;padding-bottom:7px}
+#hair-region-rows > div + div {border-top:1px solid var(--hair-line)}
+#hair-region-rows > div > :first-child {text-align:left}
+#hair-region-rows strong {font-weight:590}
+#hair-region-rows .unseen {color:var(--hair-secondary);font-weight:400;font-size:13px}
+.hair-x #hair-scan-regions {
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;
+  border:none;border-top:1px solid var(--hair-line);border-radius:0;background:none;
+  font-size:16px;font-weight:580;color:var(--hair-accent);
+}
+.hair-x #hair-scan-regions[hidden] {display:none}
+#hair-region-note {color:var(--hair-secondary);font-size:14px;line-height:1.45;margin:9px 4px 0}
 .hair-pickers {
   margin-top:16px; background:var(--hair-surface); border-radius:24px;
   padding:3px 14px 3px 17px;

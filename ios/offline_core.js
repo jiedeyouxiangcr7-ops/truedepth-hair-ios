@@ -160,41 +160,39 @@ const OfflineCore = (() => {
 
   const pick = (data,field,choices) => choices.includes(data[field]) ? data[field] : "any";
 
-  function depthBalanceScore(style, depthFeatures) {
+  // Same normalized visual effects as style_recommender.contour_effects.
+  function contourEffects(v, front) {
+    const height=.55*v.crown+.45*v.lift;
+    const breadth=.45*v.span+.55*v.ear;
+    const lower=.60*v.jaw+.20*v.cheek+.12*v.nape+.08*v.ear;
+    if (!front) return {jaw:lower};
+    const coverage=.65*v.fringe+.25*v.temple+.10*v.asymmetry;
+    return {
+      top:clamp(height+.35*(.5-breadth)-.15*v.fringe),
+      forehead:coverage,
+      jaw:lower,
+    };
+  }
+
+  function depthBalanceScore(style, depthFeatures, v) {
     const jawSharpness = depthFeatures.jaw_sharpness;
     const cheekProminence = depthFeatures.cheek_prominence;
     const foreheadSlope = depthFeatures.forehead_slope;
 
-    let jawFit;
-    if (jawSharpness >= 0.62) {
-      const sideFit = style.sides !== "short" ? 1.0 : 0.35;
-      const jawTraitFit = 1.0 - Math.abs(0.45 - style.traits.jaw);
-      jawFit = 0.6 * sideFit + 0.4 * jawTraitFit;
-    } else if (jawSharpness <= 0.38) {
-      const sideFit = style.sides === "short" ? 1.0 : (style.sides === "soft" ? 0.65 : 0.35);
-      const topFit = clamp(style.traits.top / 0.70);
-      jawFit = 0.6 * sideFit + 0.4 * topFit;
-    } else {
-      jawFit = 0.75 + 0.25 * (1.0 - Math.abs(0.50 - style.traits.jaw));
-    }
-
-    const cheekFit = cheekProminence >= 0.62
-      ? (style.sides === "soft" ? 1.0 : (style.sides === "keep" ? 0.8 : 0.45))
-      : 0.85;
-
-    let score;
+    // Blend continuously around neutral. Thresholds below only control copy.
+    const soft = clamp((.50-jawSharpness)/.24);
+    const sharp = clamp((jawSharpness-.50)/.24);
+    const definition=.50*v.edge+.30*(1-v.ear)+.20*v.texture;
+    const framing=.55*v.cheek+.25*v.temple+.20*v.ear;
+    const jawFit=1-soft*(1-definition)-sharp*(.60*definition+.40*(1-framing));
+    const cheekFit=.85+clamp((cheekProminence-.50)/.24)*(framing-.85);
+    let score = 10*jawFit + 6*cheekFit;
     if (foreheadSlope != null) {
-      let foreheadFit;
-      if (foreheadSlope >= 0.58) {
-        foreheadFit = style.fringe === "covered" ? 1.0 : (style.fringe === "partial" ? 0.85 : 0.35);
-      } else if (foreheadSlope <= 0.30) {
-        foreheadFit = (style.fringe === "open" || style.fringe === "partial") ? 1.0 : 0.65;
-      } else {
-        foreheadFit = 0.85;
-      }
-      score = 4.0 * jawFit + 2.0 * cheekFit + 2.0 * foreheadFit;
-    } else {
-      score = 5.0 * jawFit + 3.0 * cheekFit;
+      const low = clamp((.44-foreheadSlope)/.28);
+      const high = clamp((foreheadSlope-.44)/.28);
+      const coverage=.75*v.fringe+.25*v.temple;
+      const foreheadFit=.85*(1-low-high)+low*(1-.5*coverage)+high*(.35+.65*coverage);
+      score = 8*jawFit + 4*cheekFit + 4*foreheadFit;
     }
 
     const reasons = [], considerations = [];
@@ -214,7 +212,100 @@ const OfflineCore = (() => {
     return {score: round(score), reasons, considerations};
   }
 
-  function rank(catalog,shape,front,jaw,inputs,depthFeatures=null) {
+  // Projected bands run from image left to right. Vertical positions run
+  // from hairline (0) to chin (1). Never infer the hairline from eye spacing.
+  function facialLayout(m, front) {
+    if (!front || !m || typeof m!=="object") return null;
+    const {eyeChinMM:h,browRise:b,noseDrop:n,mouthDrop:p,lipSpan:w}=m;
+    const bands=Array.from({length:5},(_,i)=>m["band"+i]);
+    if (![h,b,n,p,w,...bands].every(Number.isFinite) ||
+        h<55 || h>155 || b<.04 || b>.30 || n<.18 || n>.58 ||
+        p-n<.07 || p-n>.38 || p>.82 || w<.18 || w>.56 ||
+        bands.some(x=>x<.06 || x>.36) ||
+        Math.abs(bands.reduce((a,x)=>a+x,0)-1)>.002 ||
+        Math.abs(bands[0]-bands[4])>.10 || Math.abs(bands[1]-bands[3])>.055) return null;
+    const scale=h/front.length;
+    const eye=1-scale, brow=eye-b*scale, nose=eye+n*scale, mouth=eye+p*scale;
+    const thirds=[brow,nose-brow,1-nose];
+    if (thirds.some(x=>x<.16 || x>.51) || eye<.30 || eye>.64 || mouth>.91) return null;
+    const eyeWidth=(bands[1]+bands[3])/2;
+    const eyeSpread=bands[2]+eyeWidth;
+    const outerSpace=(bands[0]+bands[4])/2;
+    // Geometric proxy only, not gaze tracking or perceived attractiveness.
+    const centerY=.15*brow+.40*eye+.20*nose+.25*mouth;
+    return {thirds,fiveEyes:bands,brow,eye,nose,mouth,lipSpan:w,eyeSpread,outerSpace,centerY};
+  }
+
+  function adjustTargets(geometry, layout) {
+    const [upper,middle,lower]=layout.thirds;
+    const signed=x=>Math.max(-1,Math.min(1,x));
+    const focus=signed((layout.centerY-.57)/.09);
+    const compact=signed((.40-layout.eyeSpread)/.09);
+    const margin=signed((layout.outerSpace-.20)/.08);
+    const gap=signed((layout.fiveEyes[2]-.20)/.08);
+    // Capped shifts of existing targets. No extra points for having a scan.
+    const shift={
+      top:-.11*signed((middle-1/3)/.085)-.07*focus,
+      forehead:.20*signed((upper-1/3)/.10)+.05*margin-.04*gap,
+      jaw:.10*signed((1/3-lower)/.085)+.05*signed((.34-layout.lipSpan)/.10),
+    };
+    for (const key of Object.keys(shift)) geometry[key][0]=clamp(geometry[key][0]+shift[key]);
+    return clamp(.50+.24*compact+.15*margin);
+  }
+
+
+  // Never use a missing side as a flat measurement. Validate each side independently.
+  function regionProfile(input, front) {
+    if (!front || !input || typeof input!=="object" || front.cheek<96 || front.cheek>204) return null;
+    const readings={}, weights={}, tips=[];
+    for (const kind of ["temple","corner"]) {
+      const temple=kind==="temple", tolerance=temple ? 2.5 : 4;
+      const signals={};
+      for (const side of ["Left","Right"]) {
+        const key=kind+side, item=input[key];
+        if (!item || typeof item!=="object") continue;
+        const {mm,samples,spreadMM}=item;
+        if (!Number.isInteger(samples) || samples<3 || samples>7 ||
+            !Number.isFinite(mm) || mm<(temple ? -8 : -18) || mm>(temple ? 14 : 34) ||
+            !Number.isFinite(spreadMM) || spreadMM<0 || spreadMM>tolerance) continue;
+        readings[key]={mm,samples,spreadMM};
+        const relative=mm*150/front.cheek;
+        const x=clamp(temple ? (relative-1)/6 : (relative-3)/15);
+        const stability=(1-.30*spreadMM/tolerance)*(.85+.05*Math.min(samples-3,3));
+        signals[side]=x*x*(3-2*x)*stability;
+      }
+      const values=Object.values(signals);
+      if (values.length) weights[kind]=values.length===1 ? .55*values[0]
+        : .65*Math.max(...values)+.35*Math.min(...values);
+      if (Math.max(...values)>=.45 && (values.length===1 || Math.min(...values)<=.18)) {
+        const side=signals.Left>=.45 ? "左" : "右";
+        tips.push(side+(temple ? "太阳穴上方可留一点厚度，鬓角从下方渐短。"
+          : "额角可沿自然发际线修边，分缝尽量避开这里。"));
+      }
+    }
+    return Object.keys(readings).length ? {readings,weights,tips} : null;
+  }
+
+  function scoreRegions(weights,v,fringe,sides,breakdown,reasons,considerations) {
+    if (weights.temple>0) {
+      const fit=.40*v.temple+.22*v.cheek+.23*clamp(v.ear/.55)+.15*(1-v.edge);
+      breakdown.temple_balance=round((sides==="short" ? 3 : 6)*weights.temple*fit);
+      if (weights.temple>=.30) {
+        if (fit>=.55) reasons.push("太阳穴附近留有层次，可柔化颧侧到前额的过渡。");
+        else if (fit<.30) considerations.push("太阳穴一带可少推薄一些，让侧边自然衔接。");
+      }
+    }
+    if (weights.corner>0) {
+      const fit=.72*v.temple+.23*v.fringe+.05*v.asymmetry;
+      breakdown.corner_balance=round((fringe==="open" ? 2.5 : 5)*weights.corner*fit);
+      if (weights.corner>=.30) {
+        if (fit>=.55) reasons.push("额角的发束可以修饰发际线的留白。");
+        else if (fit<.30) considerations.push("额角露出较多，修边时可保留自然发际线。");
+      }
+    }
+  }
+
+  function rank(catalog,shape,front,jaw,inputs,depthFeatures=null,layout=null,regions=null) {
     const length=pick(inputs,"length",["short","medium","long"]);
     const texture=pick(inputs,"hairType",["straight","wavy","curly","coily"]);
     const density=pick(inputs,"density",["low","medium","high"]);
@@ -233,27 +324,44 @@ const OfflineCore = (() => {
       geometry.top=[clamp((1.66-front.length_to_width)/.46),15];
       geometry.forehead=[clamp((front.forehead_to_cheek-.69)/.4),10];
     }
+    const framingTarget=layout ? adjustTargets(geometry,layout) : null;
+    const diamond=front ? .25*clamp((.90-Math.max(front.forehead_to_cheek,front.jaw_to_cheek))/.18) : 0;
+    const heart=front ? .25*clamp((front.forehead_to_cheek-front.jaw_to_cheek-.04)/.20) : 0;
     const candidates=catalog.filter(s=>length==="any" || s.length===length).map(style=>{
+      const v=Object.fromEntries(Object.entries(style.silhouette).map(([k,x])=>[k,x/10]));
+      const effects=contourEffects(v,front);
       const breakdown={};
       for (const name of ["top","forehead","jaw"]) {
         if (geometry[name]) {
           const [target,weight]=geometry[name];
-          breakdown[name]=round(weight*(1-Math.abs(target-style.traits[name])));
+          const delta=Math.abs(target-effects[name]);
+          let fit=1-delta*(.35+.65*delta);
+          if (name==="forehead") fit+=diamond*(v.span-fit);
+          if (name==="jaw") fit+=heart*(v.jaw-fit);
+          if (layout && name==="forehead") {
+            const frame=.65*v.temple+.35*v.cheek;
+            fit+=.22*(1-Math.abs(frame-framingTarget)-fit);
+          }
+          breakdown[name]=round(weight*fit);
         }
       }
       const reasons=[], considerations=[];
-      if (geometry.top && Math.abs(geometry.top[0]-style.traits.top)<.30) reasons.push("顶部蓬度与脸长比例较匹配。");
-      if (Math.abs(geometry.jaw[0]-style.traits.jaw)<.20) reasons.push("下颌附近的发量分布与轮廓较匹配。");
+      if (geometry.top && Math.abs(geometry.top[0]-effects.top)<.30) reasons.push("顶部蓬度与脸长比例较匹配。");
+      if (Math.abs(geometry.jaw[0]-effects.jaw)<.20) reasons.push("下颌附近的发量分布与轮廓较匹配。");
       if (depthFeatures) {
-        const depth = depthBalanceScore(style, depthFeatures);
+        const depth = depthBalanceScore(style, depthFeatures, v);
         breakdown.depth_balance = depth.score;
         reasons.push(...depth.reasons);
         considerations.push(...depth.considerations);
       }
+      if (regions) scoreRegions(regions.weights,v,fringe,sides,breakdown,reasons,considerations);
       if (shape) {
-        const primary=style.face_shapes.includes(shape.label);
-        const alternate=shape.automatic?.ambiguous && shape.source==="geometry" && style.face_shapes.includes(shape.automatic.runnerUp);
-        breakdown.face_shape=primary ? 10 : alternate ? 6 : 0;
+        // A near tie between automatic labels should barely affect the rank.
+        if (shape.source==="geometry") {
+          const scores=shape.automatic.scores;
+          const gap=Math.max(...Object.values(scores))-Math.max(...style.face_shapes.map(k=>scores[k]));
+          breakdown.face_shape=round(6*clamp(1-gap/.25));
+        } else breakdown.face_shape=style.face_shapes.includes(shape.label) ? 10 : 0;
       }
       if (length!=="any") breakdown.length=18;
       if (texture!=="any") {
@@ -264,12 +372,14 @@ const OfflineCore = (() => {
       }
       if (profile!=="any") {
         const match = style.profiles?.includes(profile);
-        breakdown.head_profile = match ? 9 : 0;
+        const relief={flat_back:v.back,wide_sides:1-v.ear,high_crown:1-.7*v.crown-.3*v.lift}[profile];
+        breakdown.head_profile=round((match ? 5 : 0)+4*relief);
         if (match) reasons.push(profileReasons[profile]);
       }
       if (density!=="any") {
         const match=style.densities.includes(density);
-        breakdown.density=match ? 12 : 2;
+        const capacity={low:.3,medium:.6,high:1}[density];
+        breakdown.density=match ? round(12-6*Math.max(0,v.support-capacity)) : 2;
         if (match) reasons.push("目录适配所选发量。");
         else considerations.push("建议先请理发师确认实际发量能否撑起这个轮廓。");
       }
@@ -290,17 +400,29 @@ const OfflineCore = (() => {
         breakdown,maintenance:careNames[style.maintenance],brief:style.brief,considerations};
     });
     if (!candidates.length) throw new Error("发型目录没有所选长度的款式，请换一种长度。");
-    candidates.sort((a,b)=>b.score-a.score || (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
-    const families=new Set(), selected=[], reserve=[];
-    for (const style of candidates) {
-      // Keep the family budget independent for each texture tier.
-      const key=[style.breakdown.texture,style.family,style.length].join(":");
-      (families.has(key) ? reserve : selected).push(style);
-      families.add(key);
+    // Prefer feasibility before aesthetics. Missing preferences are neutral.
+    const tier = ({breakdown:b}) => (b.texture===4 ? 2 : 0) + (b.density===2 ? 1 : 0);
+    candidates.sort((a,b)=>tier(a)-tier(b) || b.score-a.score || (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
+    const top = candidates.slice(0,3);
+    // Protect all three if they are near-tied within the same feasibility tier.
+    if (top.length===3 && (tier(top[0])!==tier(top[2]) || Math.round((top[0].score-top[2].score)*100)>50)) {
+      const key = c=>c.family+":"+c.length;
+      const seen = new Set(top.slice(0,2).map(key));
+      const alternative = candidates.slice(2).find(c=>tier(c)===tier(top[2]) &&
+        Math.round((top[2].score-c.score)*100)<=200 && !seen.has(key(c)));
+      if (alternative) top[2]=alternative;
     }
-    const ordered = selected.concat(reserve);
-    if (texture !== "any") ordered.sort((a,b)=>b.breakdown.texture - a.breakdown.texture);
-    return ordered.slice(0,3);
+    // Keep raw component totals for audit. Move a fallback tier as a unit
+    // below the preceding tier and outside the UI's two-point tie window.
+    let offset=0;
+    top.forEach((item,i)=>{
+      item.rawScore=item.score;
+      if (i && tier(item)!==tier(top[i-1])) {
+        offset=Math.max(0,item.rawScore-top[i-1].score+3);
+      }
+      item.score=round(item.rawScore-offset);
+    });
+    return top;
   }
 
   function analyze(payload,catalog) {
@@ -327,17 +449,21 @@ const OfflineCore = (() => {
         forehead_to_cheek:front.forehead/front.cheek,jaw_to_cheek:front.jaw/front.cheek};
       automatic=classify(frontRatios,depthFeatures);
     }
+    const regions=mesh ? regionProfile(payload.regionInput,frontDimensions) : null;
+    const layout=mesh ? facialLayout(payload.layoutInput,frontDimensions) : null;
     const override=payload.shapeOverride ?? "auto";
     if (override!=="auto" && !Object.hasOwn(shapes,override)) throw new Error("手动脸型无效。");
     const label=override==="auto" ? automatic?.label : override;
     const faceShape=label ? {label,name:shapes[label],source:override==="auto" ? "geometry" : "manual",automatic} : null;
-    const tips=[];
+    const tips=regions?.tips ?? [];
     if (["curly","coily"].includes(payload.hairType)) tips.push("卷发剪短前可和发型师确认干发长度，预留回缩空间。");
     if (payload.density==="low") tips.push("发量偏少时可保留发尾厚度，避免过度打薄。");
     if (payload.care==="low") tips.push("打理时间有限时，可按自然发流选长度和层次。");
     return {mode,inputUnit:unit,unit:mesh ? "mm" : "px",dimensions:{cheek,jaw,height},ratios,
-      engine:faceShape ? "trimsync" : "basic",recommendationVersion:1,frontDimensions,frontRatios,depthFeatures,faceShape,
-      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload,depthFeatures),tips};
+      engine:faceShape ? "trimsync" : "basic",recommendationVersion:regions ? 5 : layout ? 4 : 3,
+      ...(regions ? {regionInput:regions.readings,regionWeights:regions.weights} : {}),
+      ...(layout ? {featureLayout:layout} : {}),frontDimensions,frontRatios,depthFeatures,faceShape,
+      recommendations:rank(catalog,faceShape,frontRatios,ratios.jaw,payload,depthFeatures,layout,regions),tips};
   }
 
   const types = {

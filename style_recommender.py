@@ -27,6 +27,7 @@ PROFILE_REASONS = {
 }
 HAIRLINES = {"high", "normal", "low", "receding"}
 BRIEF_FIELDS = ("front", "top", "sides", "back", "styling")
+SILHOUETTE_FIELDS = set("crown lift span fringe temple cheek ear jaw back nape edge texture asymmetry support".split())
 TRAIT_FIELDS = ("top", "forehead", "jaw")
 UNKNOWN_SHAPE = FaceShapeResult("", 0.0, "", False, {}, ())
 
@@ -66,6 +67,10 @@ def load_catalog():
             if (not isinstance(hairlines, list) or not hairlines
                     or any(not isinstance(value, str) or value not in HAIRLINES for value in hairlines)):
                 raise ValueError("发型目录的发际线字段无效。")
+        vector = entry.get("silhouette")
+        if (not isinstance(vector, dict) or set(vector) != SILHOUETTE_FIELDS
+                or any(type(v) is not int or not 0 <= v <= 10 for v in vector.values())):
+            raise ValueError(f"{entry['id']} 需要完整的 14 维造型标注，每项为 0 到 10 的整数。")
         traits = entry.get("traits")
         brief = entry.get("brief")
         if (not isinstance(traits, dict) or any(type(traits.get(key)) not in (int, float)
@@ -106,37 +111,45 @@ def geometry_weights(front_ratios, jaw_ratio):
     return {"jaw": (clamp((0.96 - jaw_ratio) / 0.36), 11)}
 
 
-def depth_balance_score(entry, depth_features):
+def contour_effects(v, front):
+    # Compare projected visual effects with normalized facial targets.
+    height = 0.55 * v["crown"] + 0.45 * v["lift"]
+    breadth = 0.45 * v["span"] + 0.55 * v["ear"]
+    lower = 0.60 * v["jaw"] + 0.20 * v["cheek"] + 0.12 * v["nape"] + 0.08 * v["ear"]
+    if not front:
+        return {"jaw": lower}
+    coverage = 0.65 * v["fringe"] + 0.25 * v["temple"] + 0.10 * v["asymmetry"]
+    return {
+        "top": clamp(height + 0.35 * (0.5 - breadth) - 0.15 * v["fringe"]),
+        "forehead": coverage,
+        "jaw": lower,
+    }
+
+
+def proportion_fit(delta):
+    # Softer loss near a good fit, with full penalty at the opposite extreme.
+    return 1 - delta * (0.35 + 0.65 * delta)
+
+
+def depth_balance_score(entry, depth_features, v):
     jaw_sharpness = depth_features["jaw_sharpness"]
     cheek_prominence = depth_features["cheek_prominence"]
     forehead_slope = depth_features.get("forehead_slope")
 
-    if jaw_sharpness >= 0.62:
-        side_fit = 1.0 if entry["sides"] != "short" else 0.35
-        jaw_trait_fit = 1.0 - abs(0.45 - entry["traits"]["jaw"])
-        jaw_fit = 0.6 * side_fit + 0.4 * jaw_trait_fit
-    elif jaw_sharpness <= 0.38:
-        side_fit = 1.0 if entry["sides"] == "short" else (0.65 if entry["sides"] == "soft" else 0.35)
-        top_fit = clamp(entry["traits"]["top"] / 0.70)
-        jaw_fit = 0.6 * side_fit + 0.4 * top_fit
-    else:
-        jaw_fit = 0.75 + 0.25 * (1.0 - abs(0.50 - entry["traits"]["jaw"]))
-
-    if cheek_prominence >= 0.62:
-        cheek_fit = 1.0 if entry["sides"] == "soft" else (0.8 if entry["sides"] == "keep" else 0.45)
-    else:
-        cheek_fit = 0.85
-
+    # Continuous blends mirror ios/offline_core.js. Thresholds only control copy.
+    soft = clamp((0.50 - jaw_sharpness) / 0.24)
+    sharp = clamp((jaw_sharpness - 0.50) / 0.24)
+    definition = 0.50 * v["edge"] + 0.30 * (1 - v["ear"]) + 0.20 * v["texture"]
+    framing = 0.55 * v["cheek"] + 0.25 * v["temple"] + 0.20 * v["ear"]
+    jaw_fit = 1 - soft * (1 - definition) - sharp * (0.60 * definition + 0.40 * (1 - framing))
+    cheek_fit = 0.85 + clamp((cheek_prominence - 0.50) / 0.24) * (framing - 0.85)
+    score = 10 * jaw_fit + 6 * cheek_fit
     if forehead_slope is not None:
-        if forehead_slope >= 0.58:
-            forehead_fit = 1.0 if entry["fringe"] == "covered" else (0.85 if entry["fringe"] == "partial" else 0.35)
-        elif forehead_slope <= 0.30:
-            forehead_fit = 1.0 if entry["fringe"] in ("open", "partial") else 0.65
-        else:
-            forehead_fit = 0.85
-        score = 4.0 * jaw_fit + 2.0 * cheek_fit + 2.0 * forehead_fit
-    else:
-        score = 5.0 * jaw_fit + 3.0 * cheek_fit
+        low = clamp((0.44 - forehead_slope) / 0.28)
+        high = clamp((forehead_slope - 0.44) / 0.28)
+        coverage = 0.75 * v["fringe"] + 0.25 * v["temple"]
+        forehead_fit = 0.85 * (1 - low - high) + low * (1 - 0.5 * coverage) + high * (0.35 + 0.65 * coverage)
+        score = 8 * jaw_fit + 4 * cheek_fit + 4 * forehead_fit
 
     reasons = []
     considerations = []
@@ -158,7 +171,85 @@ def depth_balance_score(entry, depth_features):
     return score_points(score), reasons, considerations
 
 
-def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
+def adjust_targets(geometry, layout):
+    """Bounded changes to existing targets, not an extra bonus for a scan."""
+    def signed(x):
+        return max(-1, min(1, x))
+
+    upper, middle, lower = layout["thirds"]
+    focus = signed((layout["centerY"] - 0.57) / 0.09)
+    compact = signed((0.40 - layout["eyeSpread"]) / 0.09)
+    margin = signed((layout["outerSpace"] - 0.20) / 0.08)
+    gap = signed((layout["fiveEyes"][2] - 0.20) / 0.08)
+    shifts = {
+        "top": -0.11 * signed((middle - 1/3) / 0.085) - 0.07 * focus,
+        "forehead": 0.20 * signed((upper - 1/3) / 0.10) + 0.05 * margin - 0.04 * gap,
+        "jaw": 0.10 * signed((1/3 - lower) / 0.085) + 0.05 * signed((0.34 - layout["lipSpan"]) / 0.10),
+    }
+    for key, shift in shifts.items():
+        target, weight = geometry[key]
+        geometry[key] = (clamp(target + shift), weight)
+    return clamp(0.50 + 0.24 * compact + 0.15 * margin)
+
+
+
+def region_profile(data, front):
+    """Validate individual sides and produce bounded, confidence-weighted styling signals."""
+    if not front or not isinstance(data, dict) or not 96 <= front["cheek"] <= 204:
+        return None
+    readings, weights, tips = {}, {}, []
+    for kind in ("temple", "corner"):
+        temple = kind == "temple"
+        lo, hi, tolerance = (-8, 14, 2.5) if temple else (-18, 34, 4)
+        signals = {}
+        for side in ("Left", "Right"):
+            key = kind + side
+            item = data.get(key)
+            if not isinstance(item, dict):
+                continue
+            mm, samples, spread = (item.get(k) for k in ("mm", "samples", "spreadMM"))
+            if (type(samples) not in (int, float) or not 3 <= samples <= 7 or int(samples) != samples
+                    or type(mm) not in (int, float) or not lo <= mm <= hi
+                    or type(spread) not in (int, float) or not 0 <= spread <= tolerance):
+                continue
+            readings[key] = dict(mm=mm, samples=samples, spreadMM=spread)
+            relative = mm * 150 / front["cheek"]
+            x = clamp((relative - 1) / 6 if temple else (relative - 3) / 15)
+            stability = (1 - 0.30 * spread / tolerance) * (0.85 + 0.05 * min(samples - 3, 3))
+            signals[side] = x * x * (3 - 2 * x) * stability
+        values = list(signals.values())
+        if values:
+            weights[kind] = (0.55 * values[0] if len(values) == 1 else
+                             0.65 * max(values) + 0.35 * min(values))
+            # Give side-specific advice only on clear evidence. A missing side
+            # stays unknown and never counts as evidence of asymmetry.
+            if max(values) >= 0.45 and (len(values) == 1 or min(values) <= 0.18):
+                side = "左" if max(signals, key=signals.get) == "Left" else "右"
+                tips.append(side + ("太阳穴上方可留一点厚度，鬓角从下方渐短。" if temple else
+                                    "额角可沿自然发际线修边，分缝尽量避开这里。"))
+    return dict(readings=readings, weights=weights, tips=tips) if readings else None
+
+
+def score_regions(weights, v, fringe, sides, breakdown, reasons, considerations):
+    if weights.get("temple", 0) > 0:
+        fit = 0.40 * v["temple"] + 0.22 * v["cheek"] + 0.23 * clamp(v["ear"] / 0.55) + 0.15 * (1 - v["edge"])
+        breakdown["temple_balance"] = score_points((3 if sides == "short" else 6) * weights["temple"] * fit)
+        if weights["temple"] >= 0.30:
+            if fit >= 0.55:
+                reasons.append("太阳穴附近留有层次，可柔化颧侧到前额的过渡。")
+            elif fit < 0.30:
+                considerations.append("太阳穴一带可少推薄一些，让侧边自然衔接。")
+    if weights.get("corner", 0) > 0:
+        fit = 0.72 * v["temple"] + 0.23 * v["fringe"] + 0.05 * v["asymmetry"]
+        breakdown["corner_balance"] = score_points((2.5 if fringe == "open" else 5) * weights["corner"] * fit)
+        if weights["corner"] >= 0.30:
+            if fit >= 0.55:
+                reasons.append("额角的发束可以修饰发际线的留白。")
+            elif fit < 0.30:
+                considerations.append("额角露出较多，修边时可保留自然发际线。")
+
+
+def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None, layout=None, regions=None):
     catalog = load_catalog()
     length = choice(inputs, "length", LENGTHS)
     texture = choice(inputs, "hairType", TEXTURES)
@@ -169,6 +260,12 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
     preferences = Preferences(desired_length=length, texture=texture, maintenance=care)
     profile = choice(inputs, "headProfile", PROFILE_REASONS)
     geometry = geometry_weights(front_ratios, jaw_ratio)
+    framing_target = adjust_targets(geometry, layout) if layout else None
+    diamond = heart = 0
+    if front_ratios:
+        f, j = front_ratios["forehead_to_cheek"], front_ratios["jaw_to_cheek"]
+        diamond = 0.25 * clamp((0.90 - max(f, j)) / 0.18)
+        heart = 0.25 * clamp((f - j - 0.04) / 0.20)
     if length != "any":
         catalog = [entry for entry in catalog if entry["length"] == length]
         if not catalog:
@@ -183,23 +280,39 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
             maintenance=entry["maintenance"], category="classic",
         )
         original = score_hairstyle(style, shape or UNKNOWN_SHAPE, preferences).breakdown
-        breakdown = {
-            key: score_points(weight * (1 - abs(target - entry["traits"][key])))
-            for key, (target, weight) in geometry.items()
-        }
+        v = {k: x / 10 for k, x in entry["silhouette"].items()}
+        effects = contour_effects(v, front_ratios)
+        breakdown = {}
+        for key, (target, weight) in geometry.items():
+            fit = proportion_fit(abs(target - effects[key]))
+            # Blend instead of adding points twice for the same measurements.
+            if key == "forehead":
+                fit += diamond * (v["span"] - fit)
+            elif key == "jaw":
+                fit += heart * (v["jaw"] - fit)
+            if layout and key == "forehead":
+                frame = 0.65 * v["temple"] + 0.35 * v["cheek"]
+                fit += 0.22 * (1 - abs(frame - framing_target) - fit)
+            breakdown[key] = score_points(weight * fit)
         reasons = []
         considerations = []
-        if "top" in geometry and abs(geometry["top"][0] - entry["traits"]["top"]) < 0.30:
+        if "top" in geometry and abs(geometry["top"][0] - effects["top"]) < 0.30:
             reasons.append("顶部蓬度与脸长比例较匹配。")
-        if abs(geometry["jaw"][0] - entry["traits"]["jaw"]) < 0.20:
+        if abs(geometry["jaw"][0] - effects["jaw"]) < 0.20:
             reasons.append("下颌附近的发量分布与轮廓较匹配。")
         if depth_features is not None:
-            depth_score, depth_reasons, depth_considerations = depth_balance_score(entry, depth_features)
+            depth_score, depth_reasons, depth_considerations = depth_balance_score(entry, depth_features, v)
             breakdown["depth_balance"] = depth_score
             reasons.extend(depth_reasons)
             considerations.extend(depth_considerations)
+        if regions:
+            score_regions(regions["weights"], v, fringe, sides, breakdown, reasons, considerations)
         if shape:
-            breakdown["face_shape"] = round((original["face_shape"] - 8) / 3, 2)
+            if shape.scores:
+                gap = max(shape.scores.values()) - max(shape.scores[k] for k in entry["face_shapes"])
+                breakdown["face_shape"] = score_points(6 * clamp(1 - gap / 0.25))
+            else:
+                breakdown["face_shape"] = 10 if shape.label in entry["face_shapes"] else 0
         if length != "any":
             breakdown["length"] = original["length"]
         if texture != "any":
@@ -210,12 +323,18 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
                 considerations.append("这款对所选发质的兼容性较低，可先确认自然干发是否能成形。")
         if profile != "any":
             matches_profile = profile in entry.get("profiles", ())
-            breakdown["head_profile"] = 9 if matches_profile else 0
+            relief = {
+                "flat_back": v["back"],
+                "wide_sides": 1 - v["ear"],
+                "high_crown": 1 - 0.7 * v["crown"] - 0.3 * v["lift"],
+            }[profile]
+            breakdown["head_profile"] = score_points((5 if matches_profile else 0) + 4 * relief)
             if matches_profile:
                 reasons.append(PROFILE_REASONS[profile])
         if density != "any":
             density_match = density in entry["densities"]
-            breakdown["density"] = 12 if density_match else 2
+            capacity = {"low": 0.3, "medium": 0.6, "high": 1}[density]
+            breakdown["density"] = score_points(12 - 6 * max(0, v["support"] - capacity)) if density_match else 2
             if density_match:
                 reasons.append("目录适配所选发量。")
             else:
@@ -247,19 +366,27 @@ def rank_styles(shape, front_ratios, jaw_ratio, inputs, depth_features=None):
             "considerations": considerations,
         })
 
-    candidates.sort(key=lambda item: (-item["score"], item["id"]))
-    selected, reserve = [], []
-    families = set()
-    for candidate in candidates:
-        # A high-scoring mismatch cannot reserve a family slot from a match.
-        family = (candidate["breakdown"].get("texture"), candidate["family"], candidate["length"])
-        if family in families:
-            reserve.append(candidate)
-        else:
-            selected.append(candidate)
-            families.add(family)
-    # Match the stated natural texture first, then diversify within that tier.
-    ordered = selected + reserve
-    if texture != "any":
-        ordered.sort(key=lambda item: item["breakdown"]["texture"] != 24)
-    return ordered[:3]
+    def tier(item):
+        parts = item["breakdown"]
+        return 2 * (parts.get("texture") == 4) + (parts.get("density") == 2)
+
+    candidates.sort(key=lambda item: (tier(item), -item["score"], item["id"]))
+    ordered = candidates[:3]
+    # Preserve a three-way near tie instead of replacing a potential winner.
+    if len(ordered) == 3 and (tier(ordered[0]) != tier(ordered[2])
+                              or round((ordered[0]["score"] - ordered[2]["score"]) * 100) > 50):
+        seen = {(item["family"], item["length"]) for item in ordered[:2]}
+        for item in candidates[2:]:
+            if tier(item) != tier(ordered[2]) or round((ordered[2]["score"] - item["score"]) * 100) > 200:
+                break
+            if (item["family"], item["length"]) not in seen:
+                ordered[2] = item
+                break
+    # Preserve within-tier gaps while separating fallbacks from the UI tie window.
+    offset = 0
+    for index, item in enumerate(ordered):
+        item["rawScore"] = item["score"]
+        if index and tier(item) != tier(ordered[index - 1]):
+            offset = max(0, item["rawScore"] - ordered[index - 1]["score"] + 3)
+        item["score"] = score_points(item["rawScore"] - offset)
+    return ordered

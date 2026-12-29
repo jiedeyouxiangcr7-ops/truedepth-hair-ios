@@ -441,6 +441,9 @@ function createHairFlow(startScan) {
       frontDimensions: result.frontDimensions,
       frontRatios: result.frontRatios,
       depthFeatures: result.depthFeatures ?? null,
+      recommendationVersion: result.recommendationVersion,
+      ...(result.regionInput ? {regionInput: result.regionInput, regionWeights: result.regionWeights} : {}),
+      ...(result.featureLayout ? {featureLayout: result.featureLayout, layoutInput: result.layoutInput} : {}),
       faceShape: result.faceShape ?? null,
       recommendations: (result.recommendations || []).slice(0, 3),
       tips: result.tips || [],
@@ -1650,7 +1653,61 @@ function createHairFlow(startScan) {
     return value >= 0.32 ? tx("轮廓立体") : value <= 0.22 ? tx("轮廓平缓") : tx("比例均衡");
   }
 
+  const regionButton = byId("hair-scan-regions");
+  regionButton.addEventListener("click", () => {
+    if (!native || !nativeScan || viewingHistory || !reviewReady || regionButton.hidden) return;
+    triggerHaptic("light");
+    native.postMessage({action:"regions"});
+  });
+
+  function renderRegions(result) {
+    const panel=byId("hair-regions"), readings=result.regionInput || {};
+    const live=Boolean(native && nativeScan && !viewingHistory && regionInput);
+    panel.hidden=!live && !result.regionInput;
+    if (panel.hidden) return;
+    byId("hair-regions-title").textContent=bi("太阳穴与额角","Temples & hairline");
+    const rows=byId("hair-region-rows");
+    const part=(element,label,role)=>{
+      const item=node(element,label);
+      item.setAttribute("role",role);
+      return item;
+    };
+    const header=part("div","","row");
+    for (const title of [bi("部位","Area"),bi("左侧","Left"),bi("右侧","Right")]) {
+      header.append(part("span",title,"columnheader"));
+    }
+    rows.replaceChildren(header);
+    let missing=0;
+    for (const kind of ["temple","corner"]) {
+      const temple=kind==="temple", row=part("div","","row");
+      row.append(part("span",temple ? bi("太阳穴","Temple") : bi("额角","Corner"),"rowheader"));
+      for (const side of ["Left","Right"]) {
+        const reading=readings[kind+side];
+        const cell=part("strong","","cell");
+        if (Number.isFinite(reading?.mm)) {
+          const relative=reading.mm*150/result.frontDimensions.cheek;
+          cell.textContent=temple
+            ? (relative>4 ? bi("较内收","Hollow") : relative>1 ? bi("微内收","Slight dip") : bi("平缓","Smooth"))
+            : (relative>10 ? bi("较高","Higher") : relative>3 ? bi("略高","Slight rise") :
+               relative< -3 ? bi("较低","Lower") : bi("接近中部","Level"));
+        } else {
+          missing++;
+          cell.className="unseen";
+          cell.textContent=bi("未测得","Unavailable");
+        }
+        row.append(cell);
+      }
+      rows.append(row);
+    }
+    regionButton.hidden=!live || !missing;
+    regionButton.querySelector("span").textContent=bi("补扫缺失部位","Scan missing areas");
+    byId("hair-region-note").textContent=!regionButton.hidden
+      ? bi("只补扫未测得的部位。也可以跳过，直接生成报告。","Only missing areas need another look. You can skip this and generate your report.")
+      : bi("额角与发际线中部比较。仅使用本次测得的轮廓。","Corners are compared with the center of your hairline. Only captured areas are used.");
+  }
+
   function renderMetricsAndShape(result) {
+    renderRegions(result);
     const front = result?.frontDimensions;
     currentFaceShapeName = tx(result.faceShape?.name) ?? tx("待判断");
     byId("hair-shape").textContent = currentFaceShapeName;

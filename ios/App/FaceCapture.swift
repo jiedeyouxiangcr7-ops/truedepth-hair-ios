@@ -20,6 +20,7 @@ struct FaceScan: Identifiable {
     let faceUVs: [Float]?
     let skinTone: [Float]?
     let opticalMetrics: [String: Float]
+    let regions: RegionalReadings
 
     init(
         vertices: [Float],
@@ -31,7 +32,8 @@ struct FaceScan: Identifiable {
         faceTexture: String? = nil,
         faceUVs: [Float]? = nil,
         skinTone: [Float]? = nil,
-        opticalMetrics: [String: Float] = [:]
+        opticalMetrics: [String: Float] = [:],
+        regions: RegionalReadings = [:]
     ) {
         self.vertices = vertices
         self.triangles = triangles
@@ -43,6 +45,7 @@ struct FaceScan: Identifiable {
         self.faceUVs = faceUVs
         self.skinTone = skinTone
         self.opticalMetrics = opticalMetrics
+        self.regions = regions
     }
 
     var supportsForeheadRescan: Bool {
@@ -74,8 +77,29 @@ struct FaceScan: Identifiable {
             hairlineCenter: center + offset,
             faceTexture: faceTexture,
             faceUVs: faceUVs,
-            skinTone: skinTone, opticalMetrics: opticalMetrics
+            skinTone: skinTone, opticalMetrics: opticalMetrics,
+            regions: regions.filter { $0.key.temple }
         )
+    }
+
+    func addingRegions(_ readings: RegionalReadings) -> FaceScan {
+        guard readings.keys.contains(where: { regions[$0] == nil }) else { return self }
+        return FaceScan(vertices: vertices, triangles: triangles, depthViews: depthViews,
+                        baseVertexCount: baseVertexCount, baseTriangleCount: baseTriangleCount,
+                        hairlineCenter: hairlineCenter, faceTexture: faceTexture, faceUVs: faceUVs,
+                        skinTone: skinTone, opticalMetrics: opticalMetrics,
+                        regions: regions.merging(readings) { previous, _ in previous })
+    }
+
+    // A continuity check against the reference surface, not identity verification.
+    func matchesRegions(_ mesh: [SIMD3<Float>]) -> Bool {
+        guard supportsForeheadRescan, mesh.count == baseVertexCount else { return false }
+        let offsets = [36, 20, 131, 580, 471, 1028, 927, 1004, 1049].map { index in
+            let i = index * 3
+            return SIMD3(vertices[i], vertices[i + 1], vertices[i + 2]) - mesh[index]
+        }
+        let shift = offsets.reduce(.zero, +) / Float(offsets.count)
+        return simd_length(shift) < 0.015 && offsets.allSatisfy { simd_distance($0, shift) < 0.010 }
     }
 
     var payload: [String: Any] {
@@ -83,6 +107,9 @@ struct FaceScan: Identifiable {
             "vertices": vertices, "triangles": triangles, "depthViews": depthViews,
             "baseVertexCount": baseVertexCount, "baseTriangleCount": baseTriangleCount
         ]
+        if supportsForeheadRescan {
+            data["regionInput"] = Dictionary(uniqueKeysWithValues: regions.map { ($0.key.rawValue, $0.value.payload) })
+        }
         if !opticalMetrics.isEmpty { data["opticalMetrics"] = opticalMetrics }
         if let hairlineCenter {
             data["hairlineCenter"] = [hairlineCenter.x, hairlineCenter.y, hairlineCenter.z]
@@ -111,9 +138,9 @@ struct FaceCaptureView: View {
     @State private var hasSubmitted = false
     @State private var autoConfirmTask: Task<Void, Never>?
 
-    init(reference: FaceScan? = nil, onScan: @escaping (FaceScan) -> Void) {
+    init(reference: FaceScan? = nil, regionsOnly: Bool = false, onScan: @escaping (FaceScan) -> Void) {
         self.onScan = onScan
-        _capture = StateObject(wrappedValue: FaceCapture(reference: reference))
+        _capture = StateObject(wrappedValue: FaceCapture(reference: reference, regionsOnly: regionsOnly))
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -124,7 +151,7 @@ struct FaceCaptureView: View {
         VStack(spacing: 0) {
             if cameraAllowed {
                 VStack(spacing: 10) {
-                    if !capture.foreheadOnly {
+                    if !capture.foreheadOnly && !capture.regionsOnly {
                         HStack(spacing: 5) {
                             ForEach(0..<ScanPose.allCases.count, id: \.self) { index in
                                 Capsule().fill(index < capture.completed ? scanTint : .white.opacity(0.22))
@@ -143,14 +170,16 @@ struct FaceCaptureView: View {
                         .contentTransition(.opacity)
                         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: capture.heading)
                         .accessibilityAddTraits(.isHeader)
-                    Text(hx("拨开刘海，让头发和额头的交界完整露出。", "Sweep your hair back to show the full hairline."))
+                    Text(capture.regionsOnly && capture.regionalStep != .corners
+                         ? hx("拨开两侧头发，保持表情自然。", "Hold hair away from your temples and relax your face.")
+                         : hx("拨开刘海，让头发和额头的交界完整露出。", "Sweep your hair back to show the full hairline."))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal).padding(.vertical, 12)
                 ZStack {
                     FaceCameraPreview(capture: capture)
                     FaceGuideOverlay(
-                        foreheadOnly: capture.foreheadOnly,
+                        foreheadOnly: capture.foreheadOnly || capture.regionsOnly,
                         completedCount: capture.completed,
                         poseCompletedFlags: capture.poseCompletedFlags,
                         currentPoseTarget: capture.currentPoseTarget,
@@ -168,8 +197,14 @@ struct FaceCaptureView: View {
                     if capture.result == nil {
                         Text(capture.instruction).font(.headline)
                             .accessibilityIdentifier("scan-status")
-                        Text(capture.angleFeedback)
-                            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        if capture.regionsOnly {
+                            Button(hx("跳过此处", "Skip this area")) { capture.skipRegion() }
+                                .accessibilityIdentifier("scan-region-skip")
+                                .frame(minHeight: 44)
+                        } else {
+                            Text(capture.angleFeedback)
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        }
                     } else {
                         Button {
                             if let scan = capture.result { submitScan(scan) }
@@ -207,7 +242,7 @@ struct FaceCaptureView: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(capture.foreheadOnly ? hx("补扫额头", "Rescan Forehead") : hx("面部扫描", "Face Scan"))
+        .navigationTitle(capture.regionsOnly ? hx("局部补扫", "Detail Scan") : capture.foreheadOnly ? hx("补扫额头", "Rescan Forehead") : hx("面部扫描", "Face Scan"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -254,6 +289,10 @@ struct FaceCaptureView: View {
                grid.count == 2, grid[0].count == 3660, grid[1].count == 6912 {
                 try? await Task.sleep(for: .milliseconds(750))
                 guard !Task.isCancelled else { return }
+                if let supplement = capture.simulatedSupplement() {
+                    submitScan(supplement)
+                    return
+                }
                 submitScan(FaceScan(vertices: grid[0].map { Float($0) / 100_000 },
                                     triangles: grid[1], depthViews: 5,
                                     baseVertexCount: 1220, baseTriangleCount: 2304,
@@ -281,6 +320,7 @@ struct FaceCaptureView: View {
     }
 
     private var confirmButtonTitle: String {
+        if capture.regionsOnly { return hx("返回测量结果", "Return to Results") }
         if capture.result != nil, capture.autoConfirmCountdown != nil {
             return capture.foreheadOnly ? hx("补扫完成，即将使用…", "Forehead captured. Loading…") : hx("扫描完成，即将使用…", "Scan complete. Loading…")
         }
@@ -522,14 +562,21 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     let processingQueue = DispatchQueue(label: "com.truedepthhair.capture", qos: .userInitiated)
 
     private let reference: FaceScan?
-    var foreheadOnly: Bool { reference != nil }
+    let regionsOnly: Bool
+    var foreheadOnly: Bool { reference != nil && !regionsOnly }
+    @Published private(set) var regionalStep: RegionStep?
 
     private static var initialPoseFlags: [ScanPose: Bool] {
         Dictionary(uniqueKeysWithValues: ScanPose.allCases.map { ($0, false) })
     }
 
-    init(reference: FaceScan?) {
+    init(reference: FaceScan?, regionsOnly: Bool) {
         self.reference = reference
+        self.regionsOnly = regionsOnly && reference != nil
+        if regionsOnly, let reference {
+            regionalReadings = reference.regions
+            regionalStep = RegionStep.next(reference.regions)
+        }
         self.currentPoseTarget = reference == nil ? .front : nil
         self.poseCompletedFlags = Self.initialPoseFlags
         self.lastPublishedPoseTarget = reference == nil ? .front : nil
@@ -539,8 +586,14 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     // All mutable capture state below is accessed exclusively on `processingQueue`.
     private var isFinished = false
     private var forehead = ForeheadAccumulator()
+    private var regionalEvidence = RegionalEvidence()
+    private var regionalReadings = RegionalReadings()
+    private var skippedRegions: [RegionStep] = []
+    private var lastRegionDepth: Double?
+    private var stepBegan: Double?
     private var lastForeheadAttempt: TimeInterval?
     private var foreheadCaptureBegan: TimeInterval?
+    private var pendingForehead: (scan: FaceScan, center: SIMD3<Float>, time: Double)?
     private var lastMultiForeheadSample: TimeInterval?
     private var poses: [ScanPose] = []
     private var meshes: [[SIMD3<Float>]] = []
@@ -548,6 +601,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var poseDepth: (frame: ARFrame, face: ARFaceAnchor)?
     private var triangles: [Int] = []
     private var depthViews = 0
+    // Retain only the best front frame until the pose completes. Run Vision once.
+    private var layoutFrame: (frame: ARFrame, face: ARFaceAnchor, cost: Float)?
     private var eyeSamples: [SIMD2<Float>] = []
     private var opticalMetrics: [String: Float] = [:]
     private var frameSum: [SIMD3<Float>] = []
@@ -568,7 +623,34 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     private var lastPublishedHoldProgress: Double = 0
     private var lastPublishedPoseTarget: ScanPose?
 
+    #if targetEnvironment(simulator)
+    func simulatedSupplement() -> FaceScan? {
+        guard regionsOnly, let reference else { return nil }
+        func reading(_ mm: Float) -> RegionalReading {
+            RegionalReading(mm: mm, samples: 4, spreadMM: 0.5)
+        }
+        return reference.addingRegions([.templeLeft: reading(6), .templeRight: reading(2),
+                                        .cornerLeft: reading(12), .cornerRight: reading(0)])
+    }
+    #endif
+
     var heading: String {
+        if regionsOnly {
+            if result != nil { return hx("已保留可用数据", "Available details saved") }
+            switch regionalStep {
+            case .corners:
+                if reference?.regions[.cornerLeft] != nil {
+                    return hx("右额角 · 正面微微低头", "Right corner · Tilt down slightly")
+                }
+                if reference?.regions[.cornerRight] != nil {
+                    return hx("左额角 · 正面微微低头", "Left corner · Tilt down slightly")
+                }
+                return hx("额角 · 正面微微低头", "Hairline · Tilt down slightly")
+            case .leftTemple: return hx("左太阳穴 · 向右转头", "Left temple · Turn right")
+            case .rightTemple: return hx("右太阳穴 · 向左转头", "Right temple · Turn left")
+            case nil: return hx("正在检查轮廓", "Checking contours")
+            }
+        }
         if foreheadOnly { return result == nil ? hx("正视镜头，或微微低头", "Face forward or tilt down slightly") : hx("额头补扫完成", "Forehead captured") }
         switch completed {
         case 0: return hx("1/5  正视镜头", "1/5  Look straight ahead")
@@ -591,7 +673,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private var idlePoseTarget: ScanPose? {
-        guard !foreheadOnly, poses.count < ScanPose.allCases.count else { return nil }
+        guard reference == nil, poses.count < ScanPose.allCases.count else { return nil }
         let candidates = nextPoses
         return candidates.count == 1 ? candidates[0] : nil
     }
@@ -662,6 +744,12 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard !isFinished else { return }
+        // Keep the first usable forehead patch. A few frames in the same pose
+        // can resolve the corners without asking for another camera visit.
+        if let pendingForehead, frame.timestamp - pendingForehead.time >= 0.25 {
+            finishForehead(pendingForehead.scan)
+            return
+        }
         let hasDepth = frame.capturedDepthData != nil
         let depthOffset = abs(frame.timestamp - frame.capturedDepthDataTimestamp)
         if hasDepth { lastDepth = frame.timestamp }
@@ -690,7 +778,11 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         let angle = SIMD2(yaw, pitch)
         guard yaw.isFinite, pitch.isFinite else { return }
         if let reference {
-            collectForehead(frame: frame, face: face, angle: angle, reference: reference)
+            if regionsOnly {
+                collectRegions(frame: frame, face: face, angle: angle, reference: reference)
+            } else {
+                collectForehead(frame: frame, face: face, angle: angle, reference: reference)
+            }
             return
         }
         let relative = angle - frontAngle
@@ -726,11 +818,21 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         samplingPose = pose
         if hasDepth, depthOffset < 0.12 {
             poseDepth = (frame, face)
+            if (pose == .left || pose == .right), abs(yaw) >= 12, abs(yaw) <= 43,
+               abs(pitch) <= 18, depthOffset < 0.065,
+               lastRegionDepth.map({ frame.capturedDepthDataTimestamp - $0 >= 0.03 }) ?? true {
+                lastRegionDepth = frame.capturedDepthDataTimestamp
+                let region: FaceRegion = yaw > 0 ? .templeLeft : .templeRight
+                regionalEvidence.recordTemple(region, frame: frame, face: face)
+            }
             if (pose == .front || pose == .down),
-               lastMultiForeheadSample.map({ frame.timestamp - $0 >= 0.12 }) ?? true {
+               lastMultiForeheadSample.map({ frame.timestamp - $0 >= 0.055 }) ?? true {
                 lastMultiForeheadSample = frame.timestamp
                 if let view = ForeheadCapture(frame: frame, face: face) {
                     forehead.add(view)
+                    if depthOffset < 0.065, abs(yaw) <= 15 {
+                        recordCorners(view, frame: frame, face: face)
+                    }
                 }
             }
         }
@@ -742,6 +844,16 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             return
         }
         if pose == .front {
+            let blink = max(face.blendShapes[.eyeBlinkLeft]?.floatValue ?? 0,
+                            face.blendShapes[.eyeBlinkRight]?.floatValue ?? 0)
+            let smile = max(face.blendShapes[.mouthSmileLeft]?.floatValue ?? 0,
+                            face.blendShapes[.mouthSmileRight]?.floatValue ?? 0)
+            let jaw = face.blendShapes[.jawOpen]?.floatValue ?? 0
+            let cost = abs(yaw) + abs(pitch) + 20 * blink + 10 * smile + 15 * jaw
+            if abs(yaw) <= 9, abs(pitch) <= 12, blink < 0.45, smile < 0.55, jaw < 0.18,
+               cost < (layoutFrame?.cost ?? Float.infinity) {
+                layoutFrame = (frame, face, cost)
+            }
             let left = face.leftEyeTransform.columns.3
             let right = face.rightEyeTransform.columns.3
             let span = abs(left.x - right.x) * 1000
@@ -790,7 +902,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
                     opticalMetrics["eyeLevel"] = levels[mid]
                 }
             }
-            measureEyeRegion(frame: frame, face: face)
+            measureEyeRegion(frame: layoutFrame?.frame ?? frame, face: layoutFrame?.face ?? face)
             frontAngle = angle
             frontDistance = distance
         }
@@ -808,7 +920,12 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
            let view = ForeheadCapture(frame: poseDepth.frame, face: poseDepth.face) {
             lastMultiForeheadSample = poseDepth.frame.timestamp
             forehead.add(view)
+            if abs(poseDepth.frame.timestamp - poseDepth.frame.capturedDepthDataTimestamp) < 0.065,
+               abs(yaw) <= 15 {
+                recordCorners(view, frame: poseDepth.frame, face: poseDepth.face)
+            }
         }
+        regionalEvidence.mergePose(into: &regionalReadings)
         poses.append(pose)
         let completedCount = meshes.count
         var flags = Self.initialPoseFlags
@@ -855,6 +972,126 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         }
     }
 
+    private func recordCorners(_ view: ForeheadCapture, frame: ARFrame, face: ARFaceAnchor) {
+        view.recordCorners(in: &regionalEvidence, mesh: face.geometry.vertices,
+                           time: frame.capturedDepthDataTimestamp)
+        guard regionsOnly else { return }
+        for region: FaceRegion in [.cornerLeft, .cornerRight] where regionalReadings[region] == nil {
+            regionalReadings[region] = regionalEvidence.reading(region)
+        }
+    }
+
+    // All transitions run on processingQueue. A late tap must not skip the next area.
+    func skipRegion() {
+        guard let requested = regionalStep else { return }
+        processingQueue.async { [weak self] in
+            guard let self, !self.isFinished, self.regionsOnly,
+                  RegionStep.next(self.regionalReadings, skipping: self.skippedRegions) == requested else { return }
+            self.skippedRegions.append(requested)
+            self.advanceRegion()
+        }
+    }
+
+    private func advanceRegion() {
+        guard let reference, !isFinished else { return }
+        stepBegan = nil
+        regionalEvidence = RegionalEvidence()
+        lastRegionDepth = nil
+        let next = RegionStep.next(regionalReadings, skipping: skippedRegions)
+        let completedScan = next == nil ? reference.addingRegions(regionalReadings) : nil
+        isFinished = completedScan != nil
+        publishStatus(next == nil ? hx("正在返回测量结果。", "Returning to results.")
+                                  : hx("按上方提示调整角度。", "Follow the angle shown above."))
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.regionalStep = next
+            self.result = completedScan
+            HapticEngine.trigger(completedScan.map { $0.id != reference.id } == true ? "success" : "medium")
+        }
+    }
+
+    private func collectRegions(frame: ARFrame, face: ARFaceAnchor,
+                                angle: SIMD2<Float>, reference: FaceScan) {
+        guard let step = RegionStep.next(regionalReadings, skipping: skippedRegions) else {
+            advanceRegion()
+            return
+        }
+        // Start the clock only at a usable angle. Once started, leaving the
+        // angle again should not trap the user on a difficult area.
+        if let stepBegan, frame.timestamp - stepBegan > 8 {
+            skippedRegions.append(step)
+            advanceRegion()
+            return
+        }
+        guard step.accepts(yaw: angle.x, pitch: angle.y) else {
+            switch step {
+            case .corners:
+                publishStatus(hx("让两边额角和发际线一起入镜。", "Keep both hairline corners in view."))
+            case .leftTemple, .rightTemple:
+                if abs(angle.y) > 16 {
+                    publishStatus(hx("下巴保持水平，再轻轻侧转。", "Keep your chin level as you turn."))
+                } else if (step == .leftTemple ? angle.x : -angle.x) < -10 {
+                    publishStatus(hx("请先回正，再向另一侧转头。", "Face forward, then turn the other way."))
+                } else if abs(angle.x) > 40 {
+                    publishStatus(hx("转得有点多，请稍微转回。", "Turn back a little."))
+                } else {
+                    publishStatus(hx("慢慢转头，露出需要补扫的一侧。", "Turn slowly to show the requested temple."))
+                }
+            }
+            return
+        }
+        guard (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31,
+              reference.matchesRegions(face.geometry.vertices) else {
+            publishStatus(hx("请由刚才扫描的人放松面部后继续。", "Use the same face and relax your expression."))
+            return
+        }
+        let began = stepBegan ?? frame.timestamp
+        stepBegan = began
+        let time = frame.capturedDepthDataTimestamp
+        guard frame.capturedDepthData != nil, abs(time - frame.timestamp) < 0.065 else {
+            publishStatus(hx("等待深度数据，也可以跳过。", "Waiting for depth. You can skip this area."))
+            return
+        }
+        guard lastRegionDepth.map({ time - $0 >= 0.055 }) ?? true else { return }
+        lastRegionDepth = time
+        if step == .corners {
+            if let view = ForeheadCapture(frame: frame, face: face),
+               let center = view.center, let original = reference.hairlineCenter,
+               simd_distance(center, original) <= 0.013 {
+                recordCorners(view, frame: frame, face: face)
+            }
+        } else {
+            let region: FaceRegion = step == .leftTemple ? .templeLeft : .templeRight
+            regionalEvidence.recordTemple(region, frame: frame, face: face)
+            regionalReadings[region] = regionalEvidence.reading(region)
+        }
+        if RegionStep.next(regionalReadings, skipping: skippedRegions) != step {
+            advanceRegion()
+        } else if step != .corners, abs(angle.x) < 26, frame.timestamp - began > 1 {
+            publishStatus(hx("沿刚才的方向再转一点，露出太阳穴。", "Turn a little farther to show your temple."))
+        } else if frame.timestamp - began > 2 {
+            publishStatus(hx("请拨开碎发，保持光线均匀。", "Move stray hair aside and use even lighting."))
+        } else {
+            publishStatus(hx("角度合适，请保持片刻。", "Good angle. Hold still briefly."))
+        }
+    }
+
+    private func finishForehead(_ combined: FaceScan) {
+        var corners = RegionalReadings()
+        regionalEvidence.mergePose(into: &corners)
+        let scan = combined.addingRegions(corners)
+        pendingForehead = nil
+        isFinished = true
+        let doneMessage = hx("额头已补扫，可查看合并后的测量结果。", "Forehead captured. Your updated scan is ready.")
+        lastPublishedInstruction = doneMessage
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.instruction = doneMessage
+            self.result = scan
+            HapticEngine.trigger("success")
+        }
+    }
+
     private func collectForehead(frame: ARFrame, face: ARFaceAnchor, angle: SIMD2<Float>, reference: FaceScan) {
         guard abs(angle.x) <= 18, angle.y >= -14, angle.y <= 31,
               (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.31 else {
@@ -872,21 +1109,22 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             }
             return
         }
-        if let lastForeheadAttempt, frame.timestamp - lastForeheadAttempt < 0.30 { return }
+        let interval = pendingForehead == nil ? 0.30 : 0.055
+        if let lastForeheadAttempt, frame.timestamp - lastForeheadAttempt < interval { return }
         lastForeheadAttempt = frame.timestamp
-        if let view = ForeheadCapture(frame: frame, face: face), view.center != nil {
-            if let combined = reference.supplementForehead(from: view, matching: face.geometry.vertices) {
-                isFinished = true
-                let doneMessage = hx("额头已补扫，可查看合并后的测量结果。", "Forehead captured. Your updated scan is ready.")
-                lastPublishedInstruction = doneMessage
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.instruction = doneMessage
-                    self.result = combined
-                    HapticEngine.trigger("success")
-                }
+        if let view = ForeheadCapture(frame: frame, face: face), let center = view.center {
+            if let pendingForehead {
+                guard simd_distance(center, pendingForehead.center) <= 0.006,
+                      reference.matchesRegions(face.geometry.vertices) else { return }
+            } else if let combined = reference.supplementForehead(from: view, matching: face.geometry.vertices) {
+                pendingForehead = (combined, center, frame.timestamp)
+                publishStatus(hx("已找到发际线，请保持片刻。", "Hairline found. Hold still briefly."))
             } else {
                 publishStatus(hx("请回到接近第一次扫描的位置，放松面部后保持片刻。", "Return to your first position, relax your face and hold still."))
+                return
+            }
+            if abs(frame.timestamp - frame.capturedDepthDataTimestamp) < 0.065, abs(angle.x) <= 15 {
+                recordCorners(view, frame: frame, face: face)
             }
         } else if frame.timestamp - began > 2 {
             publishStatus(hx("还没识别到发际线。试着微微低头，让额头在均匀光线下完整入镜。", "Hairline not found. Tilt down slightly and light your forehead evenly."))
@@ -970,7 +1208,8 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             hairlineCenter: forehead.center,
             faceTexture: frontFaceTexture,
             faceUVs: frontFaceUVs,
-            skinTone: frontSkinTone, opticalMetrics: opticalMetrics
+            skinTone: frontSkinTone, opticalMetrics: opticalMetrics,
+            regions: regionalReadings
         )
     }
 
@@ -1010,6 +1249,91 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
             let middle = Float((brow - base) / height)
             if (0.25...0.7).contains(middle) { opticalMetrics["middle"] = middle }
         }
+        // Keep the existing front pose. Reject unsuitable frames for styling only.
+        guard layoutFrame != nil, let observation = faces.first, observation.confidence >= 0.75,
+              let nose = landmarks.nose, let lips = landmarks.outerLips,
+              let contour = landmarks.faceContour,
+              let level = opticalMetrics["eyeLevel"], opticalMetrics["eyeSpan"] != nil
+        else { return }
+        let box = observation.boundingBox
+        let resolution = projection.resolution
+        let rotated = orientation == .left || orientation == .right
+        let size = rotated ? SIMD2(resolution.y, resolution.x) : resolution
+        // Both Vision and projected mesh now use upright pixels, y increasing up.
+        func upright(_ p: SIMD2<Float>) -> SIMD2<Float> {
+            switch orientation {
+            case .right: return SIMD2(resolution.y - p.y, resolution.x - p.x)
+            case .left: return SIMD2(p.y, p.x)
+            case .down: return SIMD2(resolution.x - p.x, p.y)
+            default: return SIMD2(p.x, resolution.y - p.y)
+            }
+        }
+        func pixels(_ region: VNFaceLandmarkRegion2D) -> [SIMD2<Float>] {
+            region.normalizedPoints.map { p in
+                let x = Float(box.minX + p.x * box.width)
+                let y = Float(box.minY + p.y * box.height)
+                return SIMD2(x, y) * size
+            }
+        }
+        let a = pixels(left), b = pixels(right)
+        guard a.count >= 4, b.count >= 4, browL.pointCount >= 2, browR.pointCount >= 2,
+              nose.pointCount >= 3, lips.pointCount >= 4 else { return }
+        func mean(_ points: [SIMD2<Float>]) -> SIMD2<Float> {
+            points.reduce(SIMD2<Float>.zero, +) / Float(points.count)
+        }
+        let first = mean(a), second = mean(b)
+        let mid = (first + second) * 0.5
+        let across = first.x < second.x ? second - first : first - second
+        guard simd_length(across) > 30 else { return }
+        let xAxis = simd_normalize(across)
+        let yAxis = SIMD2(-xAxis.y, xAxis.x)
+        func aligned(_ p: SIMD2<Float>) -> SIMD2<Float> {
+            SIMD2(simd_dot(p - mid, xAxis), simd_dot(p - mid, yAxis))
+        }
+        let chinPixel = aligned(upright(bottom))
+        let heightPX = -chinPixel.y
+        guard heightPX > 40, abs(chinPixel.x) < 0.13 * heightPX,
+              let chinY = pixels(contour).map({ aligned($0).y }).min(),
+              abs(chinY - chinPixel.y) < 0.10 * heightPX else { return }
+        // Intersect every projected triangle with the eye line, including the lateral rim.
+        let projected = mesh.map { point in projection.project(point).map { aligned(upright($0.pixel)) } }
+        var lo = Float.infinity, hi = -Float.infinity
+        let indices = face.geometry.triangleIndices
+        for i in stride(from: 0, to: indices.count - 2, by: 3) {
+            for k in 0..<3 {
+                guard let p = projected[Int(indices[i + k])],
+                      let q = projected[Int(indices[i + (k + 1) % 3])],
+                      (p.y > 0) != (q.y > 0) else { continue }
+                let x = p.x - p.y * (q.x - p.x) / (q.y - p.y)
+                lo = min(lo, x)
+                hi = max(hi, x)
+            }
+        }
+        let widthPX = hi - lo
+        guard lo < 0, hi > 0, widthPX.isFinite, abs(hi + lo) < 0.12 * widthPX,
+              (0.85...1.95).contains(widthPX / heightPX) else { return }
+        func boundsX(_ list: [SIMD2<Float>]) -> (Float, Float) {
+            let xs = list.map { aligned($0).x }
+            return (xs.min() ?? 0, xs.max() ?? 0)
+        }
+        let l = boundsX(first.x < second.x ? a : b)
+        let r = boundsX(first.x < second.x ? b : a)
+        let mouth = pixels(lips)
+        let lipBounds = boundsX(mouth)
+        let nosePoints = pixels(nose)
+        guard let baseY = nosePoints.map({ aligned($0).y }).min() else { return }
+        let browY = aligned((mean(pixels(browL)) + mean(pixels(browR))) * 0.5).y
+        let mouthY = aligned(mean(mouth)).y
+        let eyeHeight = level - mesh[1049].y * 1000
+        let segments = [l.0 - lo, l.1 - l.0, r.0 - l.1, r.1 - r.0, hi - r.1]
+        let values: [String: Float] = [
+            "eyeChinMM": eyeHeight, "browRise": browY / heightPX,
+            "noseDrop": -baseY / heightPX, "mouthDrop": -mouthY / heightPX,
+            "lipSpan": (lipBounds.1 - lipBounds.0) / widthPX
+        ]
+        guard values.values.allSatisfy({ $0.isFinite }), segments.allSatisfy({ $0 > 0 }) else { return }
+        for (key, value) in values { opticalMetrics[key] = value }
+        for (i, value) in segments.enumerated() { opticalMetrics["band\(i)"] = value / widthPX }
     }
 
     private func captureFaceTexture(mesh: [SIMD3<Float>], face: ARFaceAnchor, frame: ARFrame) {
@@ -1127,12 +1451,14 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private func clearSamples() {
+        regionalEvidence = RegionalEvidence()
         samplingPose = nil
         poseDepth = nil
         firstSample = nil
         lastSample = nil
         frameCount = 0
         frameSum.removeAll(keepingCapacity: true)
+        layoutFrame = nil
         eyeSamples.removeAll(keepingCapacity: true)
         publishPoseGuide(target: idlePoseTarget, progress: 0)
     }
@@ -1143,6 +1469,11 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         poses.removeAll()
         forehead.reset()
         opticalMetrics.removeAll()
+        regionalEvidence = RegionalEvidence()
+        regionalReadings = regionsOnly ? (reference?.regions ?? [:]) : [:]
+        skippedRegions = []
+        lastRegionDepth = nil
+        stepBegan = nil
         frontAngle = .zero
         frontDistance = nil
         frontFaceTexture = nil
@@ -1152,6 +1483,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         anchorID = nil
         lastForeheadAttempt = nil
         foreheadCaptureBegan = nil
+        pendingForehead = nil
         lastMultiForeheadSample = nil
         let target = idlePoseTarget
         let flags = Self.initialPoseFlags
@@ -1159,6 +1491,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         lastPublishedHoldProgress = 0
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            if self.regionsOnly { self.regionalStep = RegionStep.next(self.reference?.regions ?? [:]) }
             self.completed = 0
             self.poseCompletedFlags = flags
             self.currentPoseTarget = target
@@ -1170,7 +1503,7 @@ private final class FaceCapture: NSObject, ObservableObject, ARSessionDelegate {
         if !isFinished {
             resetCollection()
             lastDepth = nil
-            publishStatus(foreheadOnly ? hx("相机会话已中断，将继续补扫额头。", "Camera interrupted. The forehead scan will resume.") : hx("相机会话已中断，将从正面重新采集。", "Camera interrupted. The scan will restart from the front."))
+            publishStatus(regionsOnly ? hx("相机会话已中断，请继续局部补扫。", "Camera interrupted. Resume the detail scan.") : foreheadOnly ? hx("相机会话已中断，将继续补扫额头。", "Camera interrupted. The forehead scan will resume.") : hx("相机会话已中断，将从正面重新采集。", "Camera interrupted. The scan will restart from the front."))
         }
     }
 

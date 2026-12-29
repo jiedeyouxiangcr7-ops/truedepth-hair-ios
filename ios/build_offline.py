@@ -26,6 +26,7 @@ def build(original=False):
         screens = screens.replace("__WELCOME_MODEL__", "data:image/jpeg;base64," + welcome_data)
     core = (IOS / "offline_core.js").read_text(encoding="utf-8")
     hair3d_assets = (IOS / "hair3d_assets.js").read_text(encoding="utf-8")
+    studio_cuts = (IOS / "studio_cuts.js").read_text(encoding="utf-8")
     sculpt = (IOS / "style_mesh.js").read_text(encoding="utf-8")
     hair3d = (IOS / "hair3d.js").read_text(encoding="utf-8")
     viewer = (ROOT / "viewer.js").read_text(encoding="utf-8").replace("export class MeshView", "class MeshView")
@@ -78,7 +79,7 @@ globalThis.TrueDepthOffline = {{
     )
     notice = notice + assets_notice
     eyewear = (IOS / "eyewear.js").read_text(encoding="utf-8")
-    scripts = "\n".join((locale, core, eyewear, hair3d_assets, sculpt, hair3d, runtime, viewer, flow, app))
+    scripts = "\n".join((locale, core, eyewear, hair3d_assets, studio_cuts, sculpt, hair3d, runtime, viewer, flow, app))
     if "</script" in scripts.lower():
         raise RuntimeError("Embedded scripts contain an unexpected HTML closing tag")
     html = html.replace("</body>", f"{screens}\n<!--\n{notice}\n-->\n<script>\n{scripts}\n</script>\n</body>", 1)

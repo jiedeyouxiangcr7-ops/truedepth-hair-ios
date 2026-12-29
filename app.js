@@ -51,6 +51,8 @@ let panMode = false;
 let current = null;
 let latestMeshBuffer = null;
 let latestOpticalMetrics = null;
+let layoutInput = null;
+let regionInput = null;
 let latestFaceTexture = null;
 let latestFaceUVs = null;
 let latestSkinTone = null;
@@ -160,6 +162,7 @@ const briefLabels = {
 const factorLabels = {
   top: tx("脸长与顶部"), forehead: tx("额宽与前额覆盖"), jaw: tx("下颌附近体积"), face_shape: tx("脸型"),
   length: tx("长度"), texture: tx("发质"), density: tx("发量"), maintenance: tx("打理"), fringe: tx("刘海"), sides: tx("两侧"),
+  temple_balance: tx("太阳穴衔接"), corner_balance: tx("额角修饰"),
   depth_balance: tx("三维立体轮廓"), head_profile: tx("自选头型"),
 };
 
@@ -299,6 +302,8 @@ function setSource(newMode, name, detail, isDemo = false, isNativeScan = false) 
   demo = isDemo;
   nativeScan = isNativeScan;
   latestOpticalMetrics = null;
+  layoutInput = null;
+  regionInput = null;
   points = {};
   selected = nativeScan ? -1 : 0;
   if (newMode === "mesh") photo = null;
@@ -398,6 +403,11 @@ if (native && offline) {
       setSource("mesh", tx("TrueDepth 多角度扫描"), stats.vertices.toLocaleString() + tx(" 顶点 · ") +
         stats.faces.toLocaleString() + tx(" 三角面") + depth, false, true);
       points = suggested ?? {};
+      regionInput = suggested && scan.regionInput ? scan.regionInput : null;
+      if (suggested && scan.opticalMetrics?.eyeChinMM) {
+        const keys = ["eyeChinMM","browRise","noseDrop","mouthDrop","lipSpan","band0","band1","band2","band3","band4"];
+        layoutInput = Object.fromEntries(keys.map(k=>[k,scan.opticalMetrics[k]]));
+      }
       if (suggested && scan.opticalMetrics && typeof Eyewear !== "undefined") {
         latestOpticalMetrics = Eyewear.measureOptics(scan,suggested);
       }
@@ -512,6 +522,8 @@ overlay.addEventListener("pointerup", event => {
     return;
   }
   const key = marks[selected][0];
+  layoutInput = null;
+  regionInput = null;
   points[key] = point;
   autoForeheadSides.delete(key);
   if (points.forehead_top && ["forehead_top", "cheek_l", "cheek_r", "bridge"].includes(key)) {
@@ -560,7 +572,9 @@ async function importLandmarks(file) {
       const options = byId(id).options;
       return [key, [...options].some(option => option.value === value) ? value : options[0].value];
     }));
-    const analysis = offline.analyze({mode, unit, points: sample.points, ...prefs});
+    const analysis = offline.analyze({mode, unit, points: sample.points, layoutInput: sample.layoutInput, regionInput: sample.regionInput, ...prefs});
+    regionInput = analysis.regionInput ?? null;
+    layoutInput = analysis.featureLayout ? sample.layoutInput : null;
     points = Object.fromEntries(marks.filter(([key]) => key in sample.points)
       .map(([key]) => [key, sample.points[key]]));
     if (mode === "mesh") byId("unit").value = unit;
@@ -570,7 +584,7 @@ async function importLandmarks(file) {
     invalidateResult();
     updateMarks();
     draw();
-    current = {...analysis, source: {name: sourceName, synthetic: false}, points: {...points}, preferences: prefs};
+    current = {...analysis, ...(layoutInput ? {layoutInput} : {}), source: {name: sourceName, synthetic: false}, points: {...points}, preferences: prefs};
     updateResults();
     status(tx("已恢复标点并在本机重新计算。"));
   } catch (error) {
@@ -582,7 +596,7 @@ async function calculate() {
   if (!marksReady()) return;
   const requestId = ++analysisRequest;
   const prefs = Object.fromEntries(Object.entries(preferences).map(([key, id]) => [key, byId(id).value]));
-  const data = {mode, unit: mode === "mesh" ? byId("unit").value : "px", points, ...prefs};
+  const data = {mode, unit: mode === "mesh" ? byId("unit").value : "px", points, ...(layoutInput ? {layoutInput} : {}), ...(regionInput ? {regionInput} : {}), ...prefs};
   const source = {name: sourceName, synthetic: demo};
   try {
     if (!offline && HairLocale.language === "en") {
@@ -593,7 +607,7 @@ async function calculate() {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
     }))).json();
     if (requestId !== analysisRequest) return;
-    current = {...analysis, source, points: {...points}, preferences: prefs};
+    current = {...analysis, ...(analysis.featureLayout ? {layoutInput} : {}), source, points: {...points}, preferences: prefs};
     updateResults();
     status(tx("测量完成，可将结果加入对照。"));
     return current;
@@ -668,6 +682,8 @@ byId("zoom-out").addEventListener("click", () => zoomBy(0.8));
 byId("pan-toggle").addEventListener("click", () => setPanMode(!panMode));
 byId("clear-marks").addEventListener("click", () => {
   points = {};
+  layoutInput = null;
+  regionInput = null;
   autoForeheadSides.clear();
   selected = 0;
   invalidateResult();

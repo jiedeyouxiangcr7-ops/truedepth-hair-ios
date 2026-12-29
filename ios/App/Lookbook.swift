@@ -12,12 +12,13 @@ struct Haircut: Decodable, Identifiable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, length, maintenance, collection, textures, profiles, en
+        case id, length, maintenance, collection, category, textures, profiles, en
         case faceShapes = "face_shapes"
         case zhName = "name", zhDescription = "description", zhBrief = "brief", zhFit = "fit"
     }
 
-    let id, length, maintenance, collection: String
+    let id, length, maintenance, collection, category: String
+    var isNew: Bool { collection == "studio" }
     let faceShapes, textures, profiles: [String]
     private let zhName, zhDescription: String
     private let zhBrief: Brief
@@ -43,9 +44,12 @@ struct Haircut: Decodable, Identifiable, Hashable {
         case "flat_back": return hx("后脑偏平", "Flatter back")
         case "wide_sides": return hx("头侧偏宽", "Wider sides")
         case "high_crown": return hx("头顶偏高", "High crown")
-        case "us": return hx("美式热门", "US trends")
-        case "world": return hx("环球灵感", "Global picks")
-        case "classic": return hx("原有图鉴", "Classics")
+        case "new": return hx("新款", "New")
+        case "shortcuts": return hx("利落短剪", "Short cuts")
+        case "tailored": return hx("复古绅士", "Tailored")
+        case "layers": return hx("自然层次", "Layers")
+        case "curls": return hx("蓬松卷发", "Curls")
+        case "tied": return hx("编发与束发", "Braids & ties")
         default: return hx("全部", "All")
         }
     }
@@ -78,7 +82,9 @@ final class HairCatalog: ObservableObject {
     init() {
         let source = Bundle.main.url(forResource: "hairstyles", withExtension: "json")
         let data = source.flatMap { try? Data(contentsOf: $0) }
-        cuts = data.flatMap { try? JSONDecoder().decode([Haircut].self, from: $0) } ?? []
+        let all = data.flatMap { try? JSONDecoder().decode([Haircut].self, from: $0) } ?? []
+        // Display order never affects portrait slots, saved IDs, or recommendation scores.
+        cuts = all.filter(\.isNew) + all.filter { !$0.isNew }
         let saved = UserDefaults.standard.stringArray(forKey: Self.savedKey) ?? []
         favorites = Set(saved).intersection(cuts.map(\.id))
     }
@@ -104,7 +110,10 @@ enum HairPortrait {
         ["blowout_taper", "burst_frohawk", "edgar_crop", "hockey_flow"],
         ["waves_360", "high_top_fade", "two_strand_twists", "rounded_afro"],
         ["straight_cornrows", "shoulder_locs", "curly_broccoli", "hard_part_fade"],
-        ["seoul_two_block", "london_mod", "rio_jaca", "tokyo_topknot"]
+        ["seoul_two_block", "london_mod", "rio_jaca", "tokyo_topknot"],
+        ["tailored_sweep", "ringlet_crop", "fluid_waves", "jawline_bob"],
+        ["v_nape_hawk", "feather_mullet", "temple_coils", "surf_layers"],
+        ["offset_crop", "teddy_quiff", "wing_curtains", "indie_shag"]
     ]
 
     private static let memory = NSCache<NSString, UIImage>()
@@ -151,15 +160,41 @@ struct Lookbook: View {
         texture = ""
     }
 
+    private func categoryButton(_ key: String) -> some View {
+        let selected = collection == key
+        return Button { collection = key } label: {
+            Text(Haircut.title(key))
+                .font(.subheadline.weight(.medium))
+                .fixedSize()
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(selected ? HairTheme.action : Color.secondary.opacity(0.10), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("looks.category." + (key.isEmpty ? "all" : key))
+    }
+
     private var filters: some View {
         VStack(spacing: 10) {
-            Picker(hx("风格系列", "Collection"), selection: $collection) {
-                ForEach(["", "us", "world", "classic"], id: \.self) { key in
-                    Text(Haircut.title(key)).tag(key)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(["", "new", "shortcuts", "tailored", "layers", "curls", "tied"], id: \.self) { key in
+                            categoryButton(key).id(key)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .accessibilityIdentifier("looks.collection")
+                .onChange(of: collection) { _, key in
+                    withAnimation(reduceMotion ? nil : .snappy) {
+                        proxy.scrollTo(key, anchor: .center)
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("looks.collection")
             HStack {
                 Menu {
                     Picker(hx("发质", "Texture"), selection: $texture) {
@@ -188,7 +223,7 @@ struct Lookbook: View {
     private var displayed: [Haircut] {
         catalog.cuts.filter { cut in
             (!favoritesOnly || catalog.favorites.contains(cut.id)) &&
-            (collection.isEmpty || collection == cut.collection) &&
+            (collection.isEmpty || (collection == "new" ? cut.isNew : collection == cut.category)) &&
             (texture.isEmpty || cut.textures.contains(texture) || cut.textures.contains("all")) &&
             (length.isEmpty || length == cut.length) &&
             (!lowCare || cut.maintenance == "low")
@@ -218,7 +253,9 @@ struct Lookbook: View {
                         Label(favoritesOnly && catalog.favorites.isEmpty ? hx("还没有收藏", "No saved styles") : hx("没有符合条件的发型", "No matching styles"),
                               systemImage: favoritesOnly ? "heart" : "scissors")
                     } description: {
-                        Text(hx("打开喜欢的发型，轻点爱心即可收藏。", "Open a style and tap the heart to save it."))
+                        Text(favoritesOnly && catalog.favorites.isEmpty
+                             ? hx("打开喜欢的发型，轻点爱心即可收藏。", "Open a style and tap the heart to save it.")
+                             : hx("试试其他发长、风格或发质。", "Try a different length, style or texture."))
                     } actions: {
                         Button(hx("浏览全部发型", "Show all styles")) {
                             favoritesOnly = false

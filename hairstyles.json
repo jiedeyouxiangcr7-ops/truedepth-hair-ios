@@ -21,6 +21,7 @@
     ],
     "family": "part",
     "sketch": "side_part",
+    "silhouette": {"crown": 4, "lift": 5, "span": 5, "fringe": 3, "temple": 4, "cheek": 2, "ear": 3, "jaw": 1, "back": 5, "nape": 1, "edge": 4, "texture": 4, "asymmetry": 7, "support": 3},
     "traits": {
       "top": 0.45,
       "forehead": 0.35,
@@ -51,7 +52,8 @@
       },
       "fit": "A diagonal part breaks up the width of a round face. For a flatter back, keep weight behind the ears and just above the occipital bone."
     },
-    "fit": "侧分的斜线能打破圆脸的横向轮廓。后脑偏平时，耳后和枕骨上方留一层重量。"
+    "fit": "侧分的斜线能打破圆脸的横向轮廓。后脑偏平时，耳后和枕骨上方留一层重量。",
+    "category": "tailored"
   },
   {
     "id": "soft_french",
@@ -75,6 +77,7 @@
     ],
     "family": "crop",
     "sketch": "crop",
+    "silhouette": {"crown": 2, "lift": 1, "span": 5, "fringe": 8, "temple": 6, "cheek": 1, "ear": 1, "jaw": 0, "back": 4, "nape": 0, "edge": 4, "texture": 6, "asymmetry": 1, "support": 4},
     "traits": {
       "top": 0.22,
       "forehead": 0.78,
@@ -106,7 +109,8 @@
       },
       "fit": "A broken fringe above the brows suits longer faces. Brush forward on a high crown and taper above the ears for wider sides."
     },
-    "fit": "较长的脸适合眉上碎刘海。头顶偏高就把发束往前梳，头侧偏宽可在耳上收窄。"
+    "fit": "较长的脸适合眉上碎刘海。头顶偏高就把发束往前梳，头侧偏宽可在耳上收窄。",
+    "category": "shortcuts"
   },
   {
     "id": "low_crew",
@@ -132,6 +136,7 @@
     ],
     "family": "crew",
     "sketch": "buzz",
+    "silhouette": {"crown": 2, "lift": 4, "span": 4, "fringe": 0, "temple": 0, "cheek": 0, "ear": 1, "jaw": 0, "back": 2, "nape": 0, "edge": 7, "texture": 2, "asymmetry": 0, "support": 2},
     "traits": {
       "top": 0.58,
       "forehead": 0.12,
@@ -162,7 +167,8 @@
       },
       "fit": "A little lift at the front adds length to a round face. Start the fade low at the temples if the sides are wide."
     },
-    "fit": "圆脸可以在前端多留一点高度。头侧偏宽时，低渐变从鬓角开始，别把最宽处剃得太高。"
+    "fit": "圆脸可以在前端多留一点高度。头侧偏宽时，低渐变从鬓角开始，别把最宽处剃得太高。",
+    "category": "shortcuts"
   },
   {
     "id": "high_fade_buzz",
@@ -188,6 +194,7 @@
     ],
     "family": "buzz",
     "sketch": "buzz",
+    "silhouette": {"crown": 1, "lift": 1, "span": 2, "fringe": 0, "temple": 0, "cheek": 0, "ear": 0, "jaw": 0, "back": 1, "nape": 0, "edge": 6, "texture": 1, "asymmetry": 0, "support": 1},
     "traits": {
       "top": 0.25,
       "forehead": 0.08,
@@ -219,7 +226,8 @@
       },
       "fit": "A close cut keeps a high crown low in profile and shows the skull contour. For a diamond face, keep some shadow at the temples."
     },
-    "fit": "贴头的短顶不会再增加高度，但会显露头骨曲线。菱形脸在太阳穴附近留一点深色过渡。"
+    "fit": "贴头的短顶不会再增加高度，但会显露头骨曲线。菱形脸在太阳穴附近留一点深色过渡。",
+    "category": "shortcuts"
   },
   {
     "id": "mid_fade_crew",
@@ -244,6 +252,7 @@
     ],
     "family": "crew",
     "sketch": "buzz",
+    "silhouette": {"crown": 3, "lift": 5, "span": 5, "fringe": 0, "temple": 1, "cheek": 0, "ear": 1, "jaw": 0, "back": 3, "nape": 0, "edge": 8, "texture": 4, "asymmetry": 2, "support": 4},
     "traits": {
       "top": 0.62,
       "forehead": 0.1,
@@ -274,7 +283,8 @@
       },
       "fit": "Keep the most weight near the front for a round face. Blend from the ears through the middle for wide sides and soften the corners for a square jaw."
     },
-    "fit": "圆脸可把最厚处留在前顶。头侧较宽时渐变从耳上往中段过渡，方脸保留柔和转角。"
+    "fit": "圆脸可把最厚处留在前顶。头侧较宽时渐变从耳上往中段过渡，方脸保留柔和转角。",
+    "category": "shortcuts"
   },
   {
     "id": "american_spiky",
@@ -297,6 +307,7 @@
     ],
     "family": "textured",
     "sketch": "spiky",
+    "silhouette": {"crown": 5, "lift": 7, "span": 4, "fringe": 0, "temple": 1, "cheek": 0, "ear": 1, "jaw": 0, "back": 5, "nape": 0, "edge": 8, "texture": 9, "asymmetry": 2, "support": 6},
     "traits": {
       "top": 0.78,
       "forehead": 0.15,
@@ -328,7 +339,8 @@
       },
       "fit": "Upright tips and close sides add length to a round face. Extend the layers past the whorl to round out a flat back."
     },
-    "fit": "前端向上、耳侧收紧能拉长圆脸。后脑偏平时让顶区的层次延伸到发旋后方，别直接推平。"
+    "fit": "前端向上、耳侧收紧能拉长圆脸。后脑偏平时让顶区的层次延伸到发旋后方，别直接推平。",
+    "category": "shortcuts"
   },
   {
     "id": "textured_quiff",
@@ -351,6 +363,7 @@
     ],
     "family": "quiff",
     "sketch": "quiff",
+    "silhouette": {"crown": 5, "lift": 9, "span": 5, "fringe": 0, "temple": 1, "cheek": 0, "ear": 1, "jaw": 0, "back": 5, "nape": 0, "edge": 6, "texture": 7, "asymmetry": 4, "support": 8},
     "traits": {
       "top": 0.86,
       "forehead": 0.12,
@@ -381,7 +394,8 @@
       },
       "fit": "Concentrate lift above the forehead to balance wider sides. Round the corners for a square face and keep the quiff lower on a long face."
     },
-    "fit": "较宽的头侧适合把体积集中在前额正上方。方脸可将两侧转角剪圆，脸长则降低前顶。"
+    "fit": "较宽的头侧适合把体积集中在前额正上方。方脸可将两侧转角剪圆，脸长则降低前顶。",
+    "category": "tailored"
   },
   {
     "id": "caesar_crop",
@@ -407,6 +421,7 @@
     ],
     "family": "crop",
     "sketch": "crop",
+    "silhouette": {"crown": 2, "lift": 1, "span": 4, "fringe": 6, "temple": 5, "cheek": 0, "ear": 1, "jaw": 0, "back": 2, "nape": 0, "edge": 7, "texture": 4, "asymmetry": 0, "support": 3},
     "traits": {
       "top": 0.2,
       "forehead": 0.74,
@@ -438,7 +453,8 @@
       },
       "fit": "A short horizontal fringe balances a long face. Leave some weight at the temples for prominent cheekbones and cut forward over a high crown."
     },
-    "fit": "短横刘海能缩短长脸的视觉比例。颧部突出时留住太阳穴的厚度，头顶偏高则顺着头骨向前剪。"
+    "fit": "短横刘海能缩短长脸的视觉比例。颧部突出时留住太阳穴的厚度，头顶偏高则顺着头骨向前剪。",
+    "category": "shortcuts"
   },
   {
     "id": "micro_textured_fringe",
@@ -463,6 +479,7 @@
     ],
     "family": "fringe",
     "sketch": "crop",
+    "silhouette": {"crown": 4, "lift": 2, "span": 6, "fringe": 8, "temple": 8, "cheek": 3, "ear": 4, "jaw": 1, "back": 7, "nape": 1, "edge": 2, "texture": 7, "asymmetry": 2, "support": 4},
     "traits": {
       "top": 0.34,
       "forehead": 0.82,
@@ -494,7 +511,8 @@
       },
       "fit": "Light sections break up a tall forehead. Keep the part narrow on a high crown and leave a curve below the whorl for a flatter back."
     },
-    "fit": "较高的额头可用轻薄发束分割留白。头顶偏高时缩小中缝，后脑偏平时保留发旋下方的弧度。"
+    "fit": "较高的额头可用轻薄发束分割留白。头顶偏高时缩小中缝，后脑偏平时保留发旋下方的弧度。",
+    "category": "shortcuts"
   },
   {
     "id": "morgan_crop",
@@ -517,6 +535,7 @@
     ],
     "family": "textured",
     "sketch": "crop",
+    "silhouette": {"crown": 6, "lift": 3, "span": 6, "fringe": 8, "temple": 7, "cheek": 3, "ear": 4, "jaw": 1, "back": 8, "nape": 1, "edge": 2, "texture": 6, "asymmetry": 1, "support": 6},
     "traits": {
       "top": 0.42,
       "forehead": 0.84,
@@ -547,7 +566,8 @@
       },
       "fit": "Lift the roots only where the hair falls flat. Add fullness behind the whorl for a flatter back and let the fringe fall forward on a long face."
     },
-    "fit": "发根支撑放在容易塌的地方。后脑偏平时抬起发旋后侧，长脸让刘海自然下落，减少顶部高度。"
+    "fit": "发根支撑放在容易塌的地方。后脑偏平时抬起发旋后侧，长脸让刘海自然下落，减少顶部高度。",
+    "category": "shortcuts"
   },
   {
     "id": "open_textured_short",
@@ -571,6 +591,7 @@
     ],
     "family": "textured",
     "sketch": "spiky",
+    "silhouette": {"crown": 4, "lift": 6, "span": 5, "fringe": 0, "temple": 1, "cheek": 0, "ear": 2, "jaw": 0, "back": 5, "nape": 0, "edge": 5, "texture": 7, "asymmetry": 3, "support": 4},
     "traits": {
       "top": 0.68,
       "forehead": 0.16,
@@ -602,7 +623,8 @@
       },
       "fit": "An open forehead and neat sides add length to a round face. For a flatter back, keep a rounded transition from the top into the rear."
     },
-    "fit": "露额配合短侧面能突出圆脸的纵向线条。后脑偏平时从顶部向后剪出圆弧，别把后区一并剪薄。"
+    "fit": "露额配合短侧面能突出圆脸的纵向线条。后脑偏平时从顶部向后剪出圆弧，别把后区一并剪薄。",
+    "category": "shortcuts"
   },
   {
     "id": "short_curly_taper",
@@ -627,6 +649,7 @@
     ],
     "family": "waves",
     "sketch": "curly",
+    "silhouette": {"crown": 5, "lift": 3, "span": 6, "fringe": 7, "temple": 6, "cheek": 2, "ear": 2, "jaw": 0, "back": 5, "nape": 0, "edge": 2, "texture": 9, "asymmetry": 2, "support": 5},
     "traits": {
       "top": 0.56,
       "forehead": 0.72,
@@ -658,7 +681,8 @@
       },
       "fit": "Trim the lower sides for a wide head. Keep curls above the temples to balance defined cheekbones and leave more length over a flat back."
     },
-    "fit": "两侧较宽时，只收紧卷束的下半部。颧骨明显可保留鬓角上方的卷度，后脑偏平就在枕骨上留长。"
+    "fit": "两侧较宽时，只收紧卷束的下半部。颧骨明显可保留鬓角上方的卷度，后脑偏平就在枕骨上留长。",
+    "category": "curls"
   },
   {
     "id": "coily_drop_fade",
@@ -681,6 +705,7 @@
     ],
     "family": "crop",
     "sketch": "curly",
+    "silhouette": {"crown": 5, "lift": 6, "span": 6, "fringe": 0, "temple": 0, "cheek": 0, "ear": 1, "jaw": 0, "back": 6, "nape": 0, "edge": 6, "texture": 7, "asymmetry": 0, "support": 6},
     "traits": {
       "top": 0.64,
       "forehead": 0.18,
@@ -712,7 +737,8 @@
       },
       "fit": "A dropped fade narrows the sides while keeping a curved back. Add front height for a round face and check coil length after shrinkage."
     },
-    "fit": "耳后下沉的渐变能收窄侧面，又给后脑留出弧度。圆脸在前顶留高，紧密卷按干发回缩后定长。"
+    "fit": "耳后下沉的渐变能收窄侧面，又给后脑留出弧度。圆脸在前顶留高，紧密卷按干发回缩后定长。",
+    "category": "shortcuts"
   },
   {
     "id": "japanese_perm_short",
@@ -737,6 +763,7 @@
     ],
     "family": "textured",
     "sketch": "curly",
+    "silhouette": {"crown": 4, "lift": 3, "span": 6, "fringe": 8, "temple": 8, "cheek": 4, "ear": 5, "jaw": 2, "back": 7, "nape": 3, "edge": 2, "texture": 8, "asymmetry": 3, "support": 4},
     "traits": {
       "top": 0.38,
       "forehead": 0.8,
@@ -768,7 +795,8 @@
       },
       "fit": "Small bends soften the line from temples to cheekbones. Start the wave midshaft on a high crown and build fullness below the whorl for a flatter back."
     },
-    "fit": "细小弯度能衔接太阳穴与颧骨。头顶偏高时从中段起卷，后脑偏平就把蓬度放到发旋下方。"
+    "fit": "细小弯度能衔接太阳穴与颧骨。头顶偏高时从中段起卷，后脑偏平就把蓬度放到发旋下方。",
+    "category": "shortcuts"
   },
   {
     "id": "korean_comma_part",
@@ -793,6 +821,7 @@
     ],
     "family": "part",
     "sketch": "side_part",
+    "silhouette": {"crown": 5, "lift": 5, "span": 6, "fringe": 5, "temple": 7, "cheek": 4, "ear": 4, "jaw": 1, "back": 7, "nape": 1, "edge": 3, "texture": 4, "asymmetry": 8, "support": 5},
     "traits": {
       "top": 0.54,
       "forehead": 0.48,
@@ -824,7 +853,8 @@
       },
       "fit": "The curved fringe softens the temples on a heart-shaped face. Take weight out above the ears for wider sides and keep lift behind the part for a flatter back."
     },
-    "fit": "弧形刘海可柔化心形脸的额角。侧面宽时收紧耳上厚度，后脑偏平则让分线后段自然蓬起。"
+    "fit": "弧形刘海可柔化心形脸的额角。侧面宽时收紧耳上厚度，后脑偏平则让分线后段自然蓬起。",
+    "category": "layers"
   },
   {
     "id": "korean_bracket_fringe",
@@ -848,6 +878,7 @@
     ],
     "family": "curtain",
     "sketch": "curtain",
+    "silhouette": {"crown": 4, "lift": 3, "span": 6, "fringe": 7, "temple": 9, "cheek": 6, "ear": 4, "jaw": 1, "back": 6, "nape": 1, "edge": 2, "texture": 3, "asymmetry": 2, "support": 5},
     "traits": {
       "top": 0.34,
       "forehead": 0.72,
@@ -879,7 +910,8 @@
       },
       "fit": "Paired arcs break up a tall forehead. Curve the front down on a high crown and place the widest point near the temples for prominent cheekbones."
     },
-    "fit": "两侧弧线能分割高额头的留白。头顶偏高时让前区向下弯，颧骨明显时将最宽处放在太阳穴。"
+    "fit": "两侧弧线能分割高额头的留白。头顶偏高时让前区向下弯，颧骨明显时将最宽处放在太阳穴。",
+    "category": "layers"
   },
   {
     "id": "retro_curtain",
@@ -904,6 +936,7 @@
     ],
     "family": "curtain",
     "sketch": "curtain",
+    "silhouette": {"crown": 3, "lift": 3, "span": 6, "fringe": 3, "temple": 8, "cheek": 7, "ear": 6, "jaw": 3, "back": 5, "nape": 5, "edge": 2, "texture": 3, "asymmetry": 1, "support": 3},
     "traits": {
       "top": 0.3,
       "forehead": 0.46,
@@ -935,7 +968,8 @@
       },
       "fit": "Flip the ends above the cheekbones to add width to a long face. Keep length behind the ears for a flatter back and avoid lifting a high crown."
     },
-    "fit": "长脸可把外翻点放在颧骨上方，让两侧更饱满。后脑偏平就在耳后留长，头顶偏高时避免垫高发根。"
+    "fit": "长脸可把外翻点放在颧骨上方，让两侧更饱满。后脑偏平就在耳后留长，头顶偏高时避免垫高发根。",
+    "category": "layers"
   },
   {
     "id": "classic_slick_back",
@@ -958,6 +992,7 @@
     ],
     "family": "slick",
     "sketch": "slick_back",
+    "silhouette": {"crown": 3, "lift": 4, "span": 5, "fringe": 0, "temple": 0, "cheek": 0, "ear": 1, "jaw": 0, "back": 4, "nape": 0, "edge": 6, "texture": 1, "asymmetry": 0, "support": 5},
     "traits": {
       "top": 0.74,
       "forehead": 0.08,
@@ -988,7 +1023,8 @@
       },
       "fit": "Sweeping back adds length to the upper face. Brush wide sides close to the head and soften the temple line for a square jaw."
     },
-    "fit": "后梳能延长圆脸上半部。头侧较宽就顺着头骨向后压，方脸保留自然鬓角，避免分界过硬。"
+    "fit": "后梳能延长圆脸上半部。头侧较宽就顺着头骨向后压，方脸保留自然鬓角，避免分界过硬。",
+    "category": "tailored"
   },
   {
     "id": "vintage_pompadour",
@@ -1011,6 +1047,7 @@
     ],
     "family": "pompadour",
     "sketch": "quiff",
+    "silhouette": {"crown": 6, "lift": 10, "span": 7, "fringe": 0, "temple": 0, "cheek": 0, "ear": 1, "jaw": 0, "back": 4, "nape": 0, "edge": 7, "texture": 1, "asymmetry": 1, "support": 10},
     "traits": {
       "top": 0.88,
       "forehead": 0.06,
@@ -1041,7 +1078,8 @@
       },
       "fit": "The front roll adds height to a shorter face. Keep volume near the center for wide sides and reduce the roll if the crown is already high."
     },
-    "fit": "较短的脸可用前顶弧度增加高度。两侧较宽时把体积集中到中线，头顶已高就缩小前端隆起。"
+    "fit": "较短的脸可用前顶弧度增加高度。两侧较宽时把体积集中到中线，头顶已高就缩小前端隆起。",
+    "category": "tailored"
   },
   {
     "id": "side_part_pomade",
@@ -1065,6 +1103,7 @@
     ],
     "family": "slick",
     "sketch": "side_part",
+    "silhouette": {"crown": 4, "lift": 6, "span": 5, "fringe": 0, "temple": 2, "cheek": 0, "ear": 1, "jaw": 0, "back": 5, "nape": 0, "edge": 8, "texture": 1, "asymmetry": 9, "support": 4},
     "traits": {
       "top": 0.62,
       "forehead": 0.2,
@@ -1096,7 +1135,8 @@
       },
       "fit": "An off-center part softens a square forehead. Smooth down the shorter side for a wide head and blend the longer side into a fuller back."
     },
-    "fit": "方脸可用偏分改变额头线条。两侧偏宽时把短侧梳服帖，后脑偏平就把长侧接到圆润的后区。"
+    "fit": "方脸可用偏分改变额头线条。两侧偏宽时把短侧梳服帖，后脑偏平就把长侧接到圆润的后区。",
+    "category": "tailored"
   },
   {
     "id": "medium_natural_waves",
@@ -1120,6 +1160,7 @@
     ],
     "family": "waves",
     "sketch": "curly",
+    "silhouette": {"crown": 4, "lift": 3, "span": 6, "fringe": 4, "temple": 8, "cheek": 8, "ear": 8, "jaw": 6, "back": 7, "nape": 6, "edge": 1, "texture": 6, "asymmetry": 2, "support": 5},
     "traits": {
       "top": 0.36,
       "forehead": 0.5,
@@ -1151,7 +1192,8 @@
       },
       "fit": "For a long face or square jaw, place wave crests beside the face. Leave a full bend beneath the whorl to round out a flatter back."
     },
-    "fit": "长脸和方颌可以把波峰放在脸侧而非正上方。发旋下方留出一个完整的弯度，衔接偏平的后脑。"
+    "fit": "长脸和方颌可以把波峰放在脸侧而非正上方。发旋下方留出一个完整的弯度，衔接偏平的后脑。",
+    "category": "curls"
   },
   {
     "id": "short_wolf_mullet",
@@ -1177,6 +1219,7 @@
     ],
     "family": "wolf",
     "sketch": "wolf",
+    "silhouette": {"crown": 5, "lift": 3, "span": 6, "fringe": 7, "temple": 7, "cheek": 6, "ear": 4, "jaw": 3, "back": 6, "nape": 6, "edge": 4, "texture": 9, "asymmetry": 2, "support": 4},
     "traits": {
       "top": 0.44,
       "forehead": 0.74,
@@ -1207,7 +1250,8 @@
       },
       "fit": "A flick behind the ears gives a narrow chin more visual width. Keep weight over a flatter occiput and taper only the ends."
     },
-    "fit": "窄下巴可借耳后外翻的发尾增加下半部宽度。后脑偏平时把重量留在枕骨附近，发尾再收细。"
+    "fit": "窄下巴可借耳后外翻的发尾增加下半部宽度。后脑偏平时把重量留在枕骨附近，发尾再收细。",
+    "category": "layers"
   },
   {
     "id": "medium_textured_quiff",
@@ -1233,6 +1277,7 @@
     ],
     "family": "quiff",
     "sketch": "quiff",
+    "silhouette": {"crown": 6, "lift": 8, "span": 6, "fringe": 0, "temple": 2, "cheek": 1, "ear": 3, "jaw": 0, "back": 7, "nape": 1, "edge": 4, "texture": 8, "asymmetry": 4, "support": 5},
     "traits": {
       "top": 0.72,
       "forehead": 0.14,
@@ -1264,7 +1309,8 @@
       },
       "fit": "Lift the front before sweeping back for a round face. Trim above the ears for wide sides and keep support at the rear crown for a flatter back."
     },
-    "fit": "圆脸可以把前发向上再向后带。头侧偏宽时收紧耳上，后脑偏平就在后顶保留支撑。"
+    "fit": "圆脸可以把前发向上再向后带。头侧偏宽时收紧耳上，后脑偏平就在后顶保留支撑。",
+    "category": "tailored"
   },
   {
     "id": "layered_wolf_cut",
@@ -1289,6 +1335,7 @@
     ],
     "family": "wolf",
     "sketch": "wolf",
+    "silhouette": {"crown": 5, "lift": 3, "span": 7, "fringe": 7, "temple": 9, "cheek": 9, "ear": 7, "jaw": 8, "back": 7, "nape": 9, "edge": 3, "texture": 9, "asymmetry": 2, "support": 5},
     "traits": {
       "top": 0.32,
       "forehead": 0.76,
@@ -1319,7 +1366,8 @@
       },
       "fit": "For a diamond face, let the longer layers fall near the jaw. Round the upper layers over a flat back and keep crown lift modest for a long face."
     },
-    "fit": "菱形脸可让较长的层次落到下颌附近。后脑偏平时上层剪出圆弧，长脸则避免把发顶抓得太高。"
+    "fit": "菱形脸可让较长的层次落到下颌附近。后脑偏平时上层剪出圆弧，长脸则避免把发顶抓得太高。",
+    "category": "layers"
   },
   {
     "id": "retro_long_curtain",
@@ -1344,6 +1392,7 @@
     ],
     "family": "curtain",
     "sketch": "curtain",
+    "silhouette": {"crown": 2, "lift": 2, "span": 5, "fringe": 2, "temple": 7, "cheek": 8, "ear": 7, "jaw": 9, "back": 5, "nape": 9, "edge": 2, "texture": 2, "asymmetry": 0, "support": 3},
     "traits": {
       "top": 0.24,
       "forehead": 0.42,
@@ -1375,7 +1424,8 @@
       },
       "fit": "Let the front bend below a square jawline. Keep the part close to a high crown and retain layers at the back for a flatter profile."
     },
-    "fit": "方颌适合让前侧发束越过下颌角再弯。头顶偏高时保持分缝自然贴合，后脑偏平则留后侧层次。"
+    "fit": "方颌适合让前侧发束越过下颌角再弯。头顶偏高时保持分缝自然贴合，后脑偏平则留后侧层次。",
+    "category": "layers"
   },
   {
     "id": "mens_long_curls",
@@ -1400,6 +1450,7 @@
     ],
     "family": "waves",
     "sketch": "curly",
+    "silhouette": {"crown": 4, "lift": 3, "span": 7, "fringe": 3, "temple": 7, "cheek": 9, "ear": 9, "jaw": 10, "back": 8, "nape": 9, "edge": 1, "texture": 9, "asymmetry": 3, "support": 7},
     "traits": {
       "top": 0.28,
       "forehead": 0.36,
@@ -1431,7 +1482,8 @@
       },
       "fit": "Keep full curls beside a narrow chin. Reduce root lift on a high crown and leave complete curls at the rear for a flatter back."
     },
-    "fit": "较窄的下颌可把饱满卷束留在下巴两侧。头顶偏高时减少发根蓬度，后脑偏平则保留完整后卷。"
+    "fit": "较窄的下颌可把饱满卷束留在下巴两侧。头顶偏高时减少发根蓬度，后脑偏平则保留完整后卷。",
+    "category": "curls"
   },
   {
     "id": "japanese_long_layers",
@@ -1455,6 +1507,7 @@
     ],
     "family": "layers",
     "sketch": "long_layers",
+    "silhouette": {"crown": 3, "lift": 2, "span": 5, "fringe": 4, "temple": 8, "cheek": 8, "ear": 6, "jaw": 7, "back": 5, "nape": 9, "edge": 2, "texture": 7, "asymmetry": 5, "support": 3},
     "traits": {
       "top": 0.26,
       "forehead": 0.44,
@@ -1486,7 +1539,8 @@
       },
       "fit": "Let the longer sections pass the chin for a round face. Keep supporting layers over a flatter back and start the layers lower on a high crown."
     },
-    "fit": "圆脸可让较长发束越过下巴。后脑偏平时保留枕骨处的短层支撑，头顶偏高就把层次起点下移。"
+    "fit": "圆脸可让较长发束越过下巴。后脑偏平时保留枕骨处的短层支撑，头顶偏高就把层次起点下移。",
+    "category": "layers"
   },
   {
     "id": "long_slick_half_up",
@@ -1511,6 +1565,7 @@
     ],
     "family": "slick",
     "sketch": "long_layers",
+    "silhouette": {"crown": 4, "lift": 3, "span": 4, "fringe": 0, "temple": 1, "cheek": 2, "ear": 4, "jaw": 5, "back": 8, "nape": 9, "edge": 4, "texture": 2, "asymmetry": 0, "support": 4},
     "traits": {
       "top": 0.48,
       "forehead": 0.1,
@@ -1541,7 +1596,8 @@
       },
       "fit": "A half-up style opens the forehead and adds length to a round face. Tie above the occipital bone and loosen the roots to round out a flatter back."
     },
-    "fit": "露额和半扎能拉长圆脸的轮廓。后脑偏平时把扎点放在枕骨上方，轻轻放松发根留出圆弧。"
+    "fit": "露额和半扎能拉长圆脸的轮廓。后脑偏平时把扎点放在枕骨上方，轻轻放松发根留出圆弧。",
+    "category": "tied"
   },
   {
     "id": "blowout_taper",
@@ -1565,6 +1621,7 @@
     ],
     "family": "blowout",
     "sketch": "quiff",
+    "silhouette": {"crown": 8, "lift": 7, "span": 9, "fringe": 3, "temple": 5, "cheek": 2, "ear": 5, "jaw": 0, "back": 8, "nape": 1, "edge": 3, "texture": 7, "asymmetry": 2, "support": 8},
     "traits": {
       "top": 0.84,
       "forehead": 0.36,
@@ -1596,7 +1653,8 @@
         "back": "Round out the back and taper only at the neckline.",
         "styling": "Dry against the roots, cool the shape and separate the tips with matte clay."
       }
-    }
+    },
+    "category": "layers"
   },
   {
     "id": "burst_frohawk",
@@ -1619,6 +1677,7 @@
     ],
     "family": "mohawk",
     "sketch": "curly",
+    "silhouette": {"crown": 8, "lift": 8, "span": 2, "fringe": 0, "temple": 0, "cheek": 0, "ear": 0, "jaw": 0, "back": 8, "nape": 4, "edge": 7, "texture": 9, "asymmetry": 0, "support": 8},
     "traits": {
       "top": 0.85,
       "forehead": 0.24,
@@ -1650,7 +1709,8 @@
         "back": "Run the curls to the nape and narrow the ends gradually.",
         "styling": "Section damp curls, apply curl cream and diffuse gently. Check both sides dry."
       }
-    }
+    },
+    "category": "curls"
   },
   {
     "id": "edgar_crop",
@@ -1673,6 +1733,7 @@
     ],
     "family": "edgar",
     "sketch": "crop",
+    "silhouette": {"crown": 2, "lift": 1, "span": 6, "fringe": 8, "temple": 7, "cheek": 0, "ear": 1, "jaw": 0, "back": 3, "nape": 0, "edge": 10, "texture": 3, "asymmetry": 0, "support": 7},
     "traits": {
       "top": 0.18,
       "forehead": 0.93,
@@ -1704,7 +1765,8 @@
         "back": "Blend around the back and clean the nape.",
         "styling": "Dry forward and smooth the edge with matte paste. Refresh the line regularly."
       }
-    }
+    },
+    "category": "shortcuts"
   },
   {
     "id": "hockey_flow",
@@ -1729,6 +1791,7 @@
     ],
     "family": "flow",
     "sketch": "long_layers",
+    "silhouette": {"crown": 4, "lift": 4, "span": 6, "fringe": 0, "temple": 3, "cheek": 4, "ear": 7, "jaw": 5, "back": 7, "nape": 8, "edge": 2, "texture": 5, "asymmetry": 2, "support": 5},
     "traits": {
       "top": 0.36,
       "forehead": 0.16,
@@ -1760,7 +1823,8 @@
         "back": "Feather the ends around the collar in a shallow curve.",
         "styling": "Rake damp hair back and encourage the flip with a light styling cream."
       }
-    }
+    },
+    "category": "layers"
   },
   {
     "id": "waves_360",
@@ -1783,6 +1847,7 @@
     ],
     "family": "waves",
     "sketch": "buzz",
+    "silhouette": {"crown": 1, "lift": 0, "span": 2, "fringe": 0, "temple": 0, "cheek": 0, "ear": 1, "jaw": 0, "back": 1, "nape": 0, "edge": 6, "texture": 6, "asymmetry": 0, "support": 4},
     "traits": {
       "top": 0.06,
       "forehead": 0.06,
@@ -1814,7 +1879,8 @@
         "back": "Locate the crown and taper the nape without breaking the pattern.",
         "styling": "Brush in sections outward from the crown. The pattern takes time to develop."
       }
-    }
+    },
+    "category": "shortcuts"
   },
   {
     "id": "high_top_fade",
@@ -1834,6 +1900,7 @@
     ],
     "family": "flat_top",
     "sketch": "quiff",
+    "silhouette": {"crown": 10, "lift": 10, "span": 8, "fringe": 0, "temple": 0, "cheek": 0, "ear": 0, "jaw": 0, "back": 3, "nape": 0, "edge": 10, "texture": 2, "asymmetry": 0, "support": 10},
     "traits": {
       "top": 0.98,
       "forehead": 0.04,
@@ -1864,7 +1931,8 @@
         "back": "Match the rear corners and taper close at the neckline.",
         "styling": "Lift gently with a pick and have the top leveled regularly."
       }
-    }
+    },
+    "category": "shortcuts"
   },
   {
     "id": "two_strand_twists",
@@ -1888,6 +1956,7 @@
     ],
     "family": "twists",
     "sketch": "curly",
+    "silhouette": {"crown": 4, "lift": 2, "span": 6, "fringe": 6, "temple": 6, "cheek": 4, "ear": 3, "jaw": 1, "back": 5, "nape": 3, "edge": 4, "texture": 10, "asymmetry": 3, "support": 6},
     "traits": {
       "top": 0.44,
       "forehead": 0.68,
@@ -1919,7 +1988,8 @@
         "back": "Follow the crown pattern and keep the last row slightly longer.",
         "styling": "Twist slightly damp hair with comfortable tension. Cover with satin overnight."
       }
-    }
+    },
+    "category": "tied"
   },
   {
     "id": "rounded_afro",
@@ -1943,6 +2013,7 @@
     ],
     "family": "afro",
     "sketch": "curly",
+    "silhouette": {"crown": 8, "lift": 7, "span": 10, "fringe": 4, "temple": 8, "cheek": 7, "ear": 10, "jaw": 4, "back": 10, "nape": 3, "edge": 1, "texture": 8, "asymmetry": 0, "support": 9},
     "traits": {
       "top": 0.68,
       "forehead": 0.46,
@@ -1974,7 +2045,8 @@
         "back": "Check the profile and taper the arc gradually toward the nape.",
         "styling": "Mist lightly, lift the roots with your fingers and refine the shape with a pick."
       }
-    }
+    },
+    "category": "curls"
   },
   {
     "id": "straight_cornrows",
@@ -1998,6 +2070,7 @@
     ],
     "family": "braids",
     "sketch": "slick_back",
+    "silhouette": {"crown": 1, "lift": 1, "span": 2, "fringe": 0, "temple": 1, "cheek": 0, "ear": 1, "jaw": 0, "back": 2, "nape": 4, "edge": 8, "texture": 9, "asymmetry": 0, "support": 5},
     "traits": {
       "top": 0.14,
       "forehead": 0.05,
@@ -2029,7 +2102,8 @@
         "back": "Check the available length before finishing each tail separately at the nape.",
         "styling": "Ask for a looser braid if it pulls. Protect the rows with satin at night."
       }
-    }
+    },
+    "category": "tied"
   },
   {
     "id": "shoulder_locs",
@@ -2053,6 +2127,7 @@
     ],
     "family": "locs",
     "sketch": "long_layers",
+    "silhouette": {"crown": 4, "lift": 3, "span": 7, "fringe": 3, "temple": 7, "cheek": 9, "ear": 9, "jaw": 10, "back": 8, "nape": 10, "edge": 4, "texture": 10, "asymmetry": 4, "support": 8},
     "traits": {
       "top": 0.34,
       "forehead": 0.42,
@@ -2084,7 +2159,8 @@
         "back": "Check dry length at the shoulders and adjust one loc at a time.",
         "styling": "Dry thoroughly after washing and plan maintenance around your growth and finish."
       }
-    }
+    },
+    "category": "tied"
   },
   {
     "id": "curly_broccoli",
@@ -2108,6 +2184,7 @@
     ],
     "family": "curly_fringe",
     "sketch": "curly",
+    "silhouette": {"crown": 7, "lift": 4, "span": 9, "fringe": 9, "temple": 8, "cheek": 3, "ear": 3, "jaw": 0, "back": 6, "nape": 0, "edge": 2, "texture": 10, "asymmetry": 2, "support": 8},
     "traits": {
       "top": 0.56,
       "forehead": 0.89,
@@ -2139,7 +2216,8 @@
         "back": "Keep a rounded back and a close neckline.",
         "styling": "Scrunch in curl cream and diffuse gently. Check how well waves hold the shape."
       }
-    }
+    },
+    "category": "curls"
   },
   {
     "id": "hard_part_fade",
@@ -2163,6 +2241,7 @@
     ],
     "family": "hard_part",
     "sketch": "side_part",
+    "silhouette": {"crown": 4, "lift": 6, "span": 5, "fringe": 0, "temple": 1, "cheek": 0, "ear": 1, "jaw": 0, "back": 4, "nape": 0, "edge": 10, "texture": 2, "asymmetry": 10, "support": 4},
     "traits": {
       "top": 0.55,
       "forehead": 0.1,
@@ -2193,7 +2272,8 @@
         "back": "Blend over the curve of the back and taper the nape.",
         "styling": "Dry along the part and comb through water-based pomade. Retouch the line or let it grow out."
       }
-    }
+    },
+    "category": "tailored"
   },
   {
     "id": "seoul_two_block",
@@ -2218,6 +2298,7 @@
     ],
     "family": "two_block",
     "sketch": "crop",
+    "silhouette": {"crown": 4, "lift": 2, "span": 7, "fringe": 9, "temple": 9, "cheek": 4, "ear": 4, "jaw": 1, "back": 6, "nape": 1, "edge": 5, "texture": 3, "asymmetry": 1, "support": 4},
     "traits": {
       "top": 0.37,
       "forehead": 0.84,
@@ -2250,7 +2331,8 @@
         "back": "Keep the lower nape close and round the outer layer over the back.",
         "styling": "Dry forward from the crown, finger-comb the fringe and smooth the sides."
       }
-    }
+    },
+    "category": "layers"
   },
   {
     "id": "london_mod",
@@ -2275,6 +2357,7 @@
     ],
     "family": "mod",
     "sketch": "wolf",
+    "silhouette": {"crown": 3, "lift": 2, "span": 6, "fringe": 7, "temple": 8, "cheek": 5, "ear": 6, "jaw": 3, "back": 5, "nape": 5, "edge": 3, "texture": 8, "asymmetry": 3, "support": 4},
     "traits": {
       "top": 0.32,
       "forehead": 0.82,
@@ -2306,7 +2389,8 @@
         "back": "Keep the nape a little longer and feather it outward.",
         "styling": "Rough-dry and touch matte paste onto the fringe and sideburns."
       }
-    }
+    },
+    "category": "layers"
   },
   {
     "id": "rio_jaca",
@@ -2331,6 +2415,7 @@
     ],
     "family": "shadow_fade",
     "sketch": "buzz",
+    "silhouette": {"crown": 2, "lift": 2, "span": 3, "fringe": 0, "temple": 0, "cheek": 0, "ear": 2, "jaw": 0, "back": 2, "nape": 0, "edge": 6, "texture": 5, "asymmetry": 0, "support": 5},
     "traits": {
       "top": 0.19,
       "forehead": 0.12,
@@ -2362,7 +2447,8 @@
         "back": "Carry the shadow around the back into a clean neckline.",
         "styling": "Brush with the grain. Refresh the edges often if you like a crisp fade."
       }
-    }
+    },
+    "category": "shortcuts"
   },
   {
     "id": "tokyo_topknot",
@@ -2387,6 +2473,7 @@
     ],
     "family": "bun",
     "sketch": "slick_back",
+    "silhouette": {"crown": 8, "lift": 2, "span": 3, "fringe": 0, "temple": 0, "cheek": 0, "ear": 0, "jaw": 0, "back": 6, "nape": 0, "edge": 8, "texture": 2, "asymmetry": 0, "support": 6},
     "traits": {
       "top": 0.73,
       "forehead": 0.04,
@@ -2417,6 +2504,692 @@
         "sides": "Clip short or taper low below the section line.",
         "back": "Tie loosely near the rear crown and blend the neckline into the undercut.",
         "styling": "Use a soft tie and check the profile as you adjust the height."
+      }
+    },
+    "category": "tied"
+  },
+  {
+    "id": "tailored_sweep",
+    "name": "弧线侧梳",
+    "description": "前额梳出一道低弧，沿着自然分线向后收，耳上保留一层柔和的厚度。",
+    "face_shapes": [
+      "oval",
+      "round",
+      "square"
+    ],
+    "length": "medium",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "part",
+    "sketch": "side_part",
+    "silhouette": {"crown": 5, "lift": 7, "span": 6, "fringe": 0, "temple": 3, "cheek": 1, "ear": 3, "jaw": 0, "back": 6, "nape": 1, "edge": 4, "texture": 2, "asymmetry": 7, "support": 6},
+    "traits": {
+      "top": 0.65,
+      "forehead": 0.18,
+      "jaw": 0.28
+    },
+    "fringe": "open",
+    "sides": "soft",
+    "brief": {
+      "front": "前区留 9–11 厘米，顺自然分线梳出一整道弧，露出额头。",
+      "top": "顶区留 7–9 厘米，用剪刀衔接前区，保留发根支撑。",
+      "sides": "顺梳子修薄耳上，鬓角渐短，分缝不用推刀刻线。",
+      "back": "从枕骨下方向后颈逐渐收窄，保留后脑圆弧。",
+      "styling": "先沿分线向上吹，再用圆梳往侧后方带，最后抹少量发乳。"
+    },
+    "collection": "studio",
+    "category": "tailored",
+    "profiles": [
+      "flat_back",
+      "wide_sides"
+    ],
+    "fit": "圆脸可以抬高一点前额弧线。头侧偏宽就收薄耳上，后脑偏平则保留枕骨上方的弧度。",
+    "en": {
+      "name": "Sculpted Side Sweep",
+      "description": "A low wave lifts clear of the forehead and sweeps back from a natural side part. The temples stay softly tapered.",
+      "fit": "Raise the front wave slightly for a round face. Slim the area above the ears for wider sides or keep weight above the occipital bone for a flatter back.",
+      "brief": {
+        "front": "Leave 9–11 cm in front. Sweep it off the forehead in one arc along the natural part.",
+        "top": "Keep 7–9 cm on top. Blend into the front with scissors and keep support at the roots.",
+        "sides": "Scissor over comb above the ears and taper the sideburns. Leave the part unshaved.",
+        "back": "Narrow the outline from below the occipital bone to the nape, keeping a rounded back.",
+        "styling": "Blow the roots up at the part, roll a round brush diagonally back and finish with a little styling cream."
+      }
+    }
+  },
+  {
+    "id": "feather_mullet",
+    "name": "飞翘短鲻鱼头",
+    "description": "额前是一排错落的短碎边，鬓角贴短，后颈留一束向外翘的羽状发尾。",
+    "face_shapes": [
+      "oblong",
+      "oval",
+      "heart",
+      "diamond"
+    ],
+    "length": "medium",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "wolf",
+    "sketch": "wolf",
+    "silhouette": {"crown": 4, "lift": 2, "span": 5, "fringe": 5, "temple": 4, "cheek": 2, "ear": 2, "jaw": 2, "back": 6, "nape": 6, "edge": 5, "texture": 8, "asymmetry": 3, "support": 5},
+    "traits": {
+      "top": 0.48,
+      "forehead": 0.65,
+      "jaw": 0.64
+    },
+    "fringe": "partial",
+    "sides": "short",
+    "brief": {
+      "front": "前额点剪出参差的短刘海，发尾落在上额。",
+      "top": "顶部留 5–7 厘米剪成短层次，向后逐渐留长。",
+      "sides": "鬓角和耳上局部推短，耳后保留一条完整的连接带。",
+      "back": "最下层留到后颈中段，剪出轻薄的外翘发尾。",
+      "styling": "用毛巾吸干水分，顺手捏出碎刘海，再把后颈发尾向外托起晾干。"
+    },
+    "collection": "studio",
+    "category": "layers",
+    "profiles": [
+      "flat_back",
+      "wide_sides"
+    ],
+    "fit": "后脑偏平可以在耳后留出弧度，头侧偏宽只收短鬓角。下巴较窄时，让发尾在颈侧稍微散开。",
+    "en": {
+      "name": "Flicked Mullet",
+      "description": "A broken micro fringe and cropped temples give way to a feathered tail that kicks out at the nape.",
+      "fit": "Keep a curve behind the ears for a flatter back. Slim just the temples for wider sides, and let the tail fan out beside a narrow chin.",
+      "brief": {
+        "front": "Point-cut an uneven micro fringe that sits high on the forehead.",
+        "top": "Layer the top at 5–7 cm and build length toward the back.",
+        "sides": "Taper only the temples and above the ears. Leave a continuous strip behind each ear.",
+        "back": "Leave the lowest layer at mid-neck and feather the tips into an outward flick.",
+        "styling": "Blot with a towel, pinch apart the fringe and turn the tail out as it air-dries."
+      }
+    }
+  },
+  {
+    "id": "wing_curtains",
+    "name": "翼形中分",
+    "description": "窄中分沿额头打开，两片长刘海垂到颧骨，再向耳侧翻成对称的弧。",
+    "face_shapes": [
+      "oblong",
+      "heart",
+      "diamond",
+      "oval"
+    ],
+    "length": "medium",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "family": "curtain",
+    "sketch": "curtain",
+    "silhouette": {"crown": 4, "lift": 3, "span": 7, "fringe": 4, "temple": 9, "cheek": 8, "ear": 5, "jaw": 2, "back": 4, "nape": 1, "edge": 3, "texture": 4, "asymmetry": 0, "support": 4},
+    "traits": {
+      "top": 0.34,
+      "forehead": 0.6,
+      "jaw": 0.48
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "沿鼻梁向上找中线，两侧刘海自然垂到颧骨，末端向外弯。",
+      "top": "顶层留 10–13 厘米，保持分线两侧的长度对称。",
+      "sides": "外层轻盖耳尖，内层剪短一点，方便发尾向后翻。",
+      "back": "后区贴着头型从发旋接到耳后，后颈收干净。",
+      "styling": "湿发梳出中分，两边分别绕指往外拨，吹干发根后松开。"
+    },
+    "collection": "studio",
+    "category": "layers",
+    "profiles": [
+      "high_crown",
+      "wide_sides"
+    ],
+    "fit": "发尾外翻的位置能调节颧骨附近的宽度。头顶偏高时让分线贴顺，头侧偏宽可掏薄耳上内层。",
+    "en": {
+      "name": "Winged Curtains",
+      "description": "A narrow center part opens into two cheekbone-length panels with small, matching flips toward the ears.",
+      "fit": "The position of the flips changes the width at the cheeks. Keep the part close to a high crown and remove some weight underneath over wider sides.",
+      "brief": {
+        "front": "Line up the part with the bridge of the nose. Drop each panel to the cheekbone and turn out the tips.",
+        "top": "Keep 10–13 cm on top with equal length on both sides of the part.",
+        "sides": "Cover the tips of the ears. Shorten the underneath slightly so the ends flip back.",
+        "back": "Follow the head from the whorl to behind the ears and taper the nape clean.",
+        "styling": "Part damp hair down the middle. Wrap each side outward around a finger and release after drying the roots."
+      }
+    }
+  },
+  {
+    "id": "ringlet_crop",
+    "name": "小卷短刘海",
+    "description": "一圈小卷松松落在上额，耳周渐短，侧面是一条紧凑的圆弧。",
+    "face_shapes": [
+      "oblong",
+      "diamond",
+      "heart",
+      "oval"
+    ],
+    "length": "short",
+    "maintenance": "low",
+    "textures": [
+      "curly",
+      "coily"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "curly_fringe",
+    "sketch": "curly",
+    "silhouette": {"crown": 3, "lift": 2, "span": 5, "fringe": 5, "temple": 5, "cheek": 2, "ear": 3, "jaw": 0, "back": 4, "nape": 1, "edge": 2, "texture": 9, "asymmetry": 2, "support": 5},
+    "traits": {
+      "top": 0.33,
+      "forehead": 0.65,
+      "jaw": 0.29
+    },
+    "fringe": "partial",
+    "sides": "soft",
+    "brief": {
+      "front": "以干发为准，留几束完整的小卷落在上额，露出眉毛。",
+      "top": "干发顶区约 3–5 厘米，顺卷束逐束剪成圆形。",
+      "sides": "逐步缩短太阳穴下方的卷束，耳廓周围保留发色。",
+      "back": "后脑顺头型剪圆，后颈用剪刀收短。",
+      "styling": "湿发轻按少量卷发乳，自然晾干，干后用指尖拨松发根。"
+    },
+    "collection": "studio",
+    "category": "curls",
+    "profiles": [
+      "high_crown",
+      "wide_sides"
+    ],
+    "fit": "额头较高时可让中间几束稍长。头顶偏高就把卷度往前放，头侧偏宽则减少耳上厚度。",
+    "en": {
+      "name": "Ringlet Crop",
+      "description": "Short, springy ringlets fall onto the upper forehead. The curls taper into a compact curve around the ears.",
+      "fit": "Leave a few longer ringlets in the middle for a high forehead. Direct curls forward on a high crown and trim excess width above the ears.",
+      "brief": {
+        "front": "Check the fringe dry. Leave a few whole ringlets on the upper forehead, clear of the brows.",
+        "top": "Aim for 3–5 cm dry on top. Shape the round outline one curl at a time.",
+        "sides": "Shorten the curls below the temples gradually, keeping some depth of color around the ears.",
+        "back": "Round off the back and scissor the nape short.",
+        "styling": "Scrunch a little curl cream into damp hair, air-dry and loosen the roots with your fingertips."
+      }
+    }
+  },
+  {
+    "id": "v_nape_hawk",
+    "name": "V 尾短脊",
+    "description": "短碎发从两边向中间立起，耳上渐淡，后区沿斜线收成一个清楚的 V 尖。",
+    "face_shapes": [
+      "round",
+      "square",
+      "oval"
+    ],
+    "length": "short",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "mohawk",
+    "sketch": "spiky",
+    "silhouette": {"crown": 6, "lift": 8, "span": 2, "fringe": 0, "temple": 0, "cheek": 0, "ear": 0, "jaw": 0, "back": 6, "nape": 2, "edge": 9, "texture": 8, "asymmetry": 0, "support": 7},
+    "traits": {
+      "top": 0.83,
+      "forehead": 0.12,
+      "jaw": 0.18
+    },
+    "fringe": "open",
+    "sides": "short",
+    "brief": {
+      "front": "额前留 4–5 厘米，尖端朝中线略向上，露出发际线。",
+      "top": "中线从前向后逐渐缩短，两边点剪出碎束。",
+      "sides": "耳上从贴近头皮渐变到深色，顺着耳后向下斜走。",
+      "back": "保留枕骨处的深色，左右两条斜线在后颈中间交成 V 形。",
+      "styling": "逆吹中间发根，再用少量哑光发泥从两边向中间捏出短脊。"
+    },
+    "collection": "studio",
+    "category": "shortcuts",
+    "profiles": [
+      "wide_sides",
+      "flat_back"
+    ],
+    "fit": "中间的纵向线条适合想拉长视觉比例的圆脸。头侧偏宽可抬高耳上渐变，后脑偏平则保留 V 尖上方的厚度。",
+    "en": {
+      "name": "V-Nape Faux Hawk",
+      "description": "Short, textured tips meet in a central ridge. Faded sides angle down to a single V at the nape.",
+      "fit": "A central ridge adds height to a round face. Raise the fade over wider sides or keep extra weight above the V for a flatter back.",
+      "brief": {
+        "front": "Keep 4–5 cm at the front. Lift the tips toward the center to show the hairline.",
+        "top": "Shorten the ridge toward the crown and point-cut the edges into broken tips.",
+        "sides": "Fade from very close around the ears into darker hair, sloping down behind each ear.",
+        "back": "Keep weight at the occipital bone. Meet the two diagonal edges in one centered V at the nape.",
+        "styling": "Blow the roots up through the middle, then pinch a narrow ridge with matte clay."
+      }
+    }
+  },
+  {
+    "id": "jawline_bob",
+    "name": "下颌线内扣",
+    "description": "深侧分露出额头，发尾在下颌处齐齐收拢，颈后留白。",
+    "face_shapes": [
+      "heart",
+      "diamond",
+      "oblong",
+      "oval"
+    ],
+    "length": "long",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "family": "bob",
+    "sketch": "long_layers",
+    "silhouette": {"crown": 2, "lift": 1, "span": 5, "fringe": 1, "temple": 6, "cheek": 8, "ear": 7, "jaw": 10, "back": 5, "nape": 3, "edge": 7, "texture": 1, "asymmetry": 8, "support": 3},
+    "traits": {
+      "top": 0.2,
+      "forehead": 0.22,
+      "jaw": 0.97
+    },
+    "fringe": "open",
+    "sides": "keep",
+    "brief": {
+      "front": "深侧分，前片留到下颌，掖到一侧时仍能盖住耳朵。",
+      "top": "顶层留长连接到底线，发尾偏薄时保留完整厚度。",
+      "sides": "两侧盖耳，按自然垂落的位置剪到下颌线，内层略短。",
+      "back": "后颈剪成浅弧，低层次收进内侧，露出颈部。",
+      "styling": "顺分线吹至八分干，用扁梳带着发尾轻轻往里收。"
+    },
+    "collection": "studio",
+    "category": "layers",
+    "profiles": [
+      "high_crown",
+      "flat_back"
+    ],
+    "fit": "下巴较窄时，发尾的厚度可以补足下颌两侧。头顶较高可压低分线附近的蓬度，后脑偏平则在后区内层做轻微层次。",
+    "en": {
+      "name": "Jawline Bob",
+      "description": "A deep part opens the forehead. A weighty, inward-curving hem frames the jaw and leaves the neck clear.",
+      "fit": "A full hem adds width beside a narrow chin. Keep the part low on a high crown or use slight internal graduation behind a flatter head.",
+      "brief": {
+        "front": "Use a deep part and leave the front panel long enough to reach the jaw and cover the ear.",
+        "top": "Grow the top down to the perimeter. Preserve the hem if the ends are fine.",
+        "sides": "Cover the ears. Cut at the jaw in natural fall, shortening the underneath slightly.",
+        "back": "Cut a shallow arc at the nape with low graduation so the ends turn under above the neck.",
+        "styling": "Dry along the part until nearly dry, then turn the ends inward with a paddle brush."
+      }
+    }
+  },
+  {
+    "id": "teddy_quiff",
+    "name": "复古卷翘油头",
+    "description": "额前高高卷起，留一缕弯钩垂到额头，两侧向后梳出贴顺的光泽。",
+    "face_shapes": [
+      "round",
+      "oval",
+      "square"
+    ],
+    "length": "medium",
+    "maintenance": "high",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "pompadour",
+    "sketch": "quiff",
+    "silhouette": {"crown": 6, "lift": 10, "span": 6, "fringe": 2, "temple": 2, "cheek": 1, "ear": 3, "jaw": 0, "back": 5, "nape": 2, "edge": 5, "texture": 4, "asymmetry": 4, "support": 9},
+    "traits": {
+      "top": 0.96,
+      "forehead": 0.26,
+      "jaw": 0.18
+    },
+    "fringe": "open",
+    "sides": "soft",
+    "brief": {
+      "front": "前区留 11–13 厘米，向上卷回，单留一小束向额前弯下。",
+      "top": "从前往后逐渐缩到 6–8 厘米，前缘保留足够的支撑。",
+      "sides": "耳上用剪刀收薄，留够往后梳的长度，鬓角修窄。",
+      "back": "后区两侧向中间汇拢，后颈自然收尖。",
+      "styling": "用圆梳吹起前卷，冷风定形。取少量油头膏贴顺两侧，指绕一缕卷尖。"
+    },
+    "collection": "studio",
+    "category": "tailored",
+    "profiles": [
+      "wide_sides"
+    ],
+    "fit": "高卷能拉长圆脸的视觉比例。头侧偏宽时贴着太阳穴往后梳，脸偏长则缩小前卷，放低卷尖。",
+    "en": {
+      "name": "Teddy Boy Quiff",
+      "description": "A high rolled quiff spills one curved lock onto the forehead. The sides comb back with a soft sheen.",
+      "fit": "The high roll gives a round face more height. Comb wider sides close at the temples. For a longer face, roll a smaller crest and let the tip dip lower.",
+      "brief": {
+        "front": "Leave 11–13 cm in front. Roll it up and back, reserving a single lock to curl down.",
+        "top": "Graduate to 6–8 cm toward the crown and keep support under the front roll.",
+        "sides": "Scissor out weight above the ears, keeping enough length to brush back. Narrow the sideburns.",
+        "back": "Comb both sides toward the center back and taper to a soft point at the nape.",
+        "styling": "Lift the front roll with a round brush and set with cool air. Smooth the sides with pomade and finger-curl one tip."
+      }
+    }
+  },
+  {
+    "id": "surf_layers",
+    "name": "海风长波浪",
+    "description": "发根向一侧翻起，长波浪从颧骨旁散落到肩头，发尾轻重错落。",
+    "face_shapes": [
+      "oval",
+      "square",
+      "diamond",
+      "heart"
+    ],
+    "length": "long",
+    "maintenance": "low",
+    "textures": [
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "waves",
+    "sketch": "long_layers",
+    "silhouette": {"crown": 4, "lift": 4, "span": 7, "fringe": 2, "temple": 6, "cheek": 8, "ear": 8, "jaw": 9, "back": 7, "nape": 10, "edge": 1, "texture": 7, "asymmetry": 6, "support": 6},
+    "traits": {
+      "top": 0.46,
+      "forehead": 0.29,
+      "jaw": 0.83
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "把分线拨向一侧，前区最短的发束干后落到颧骨下方。",
+      "top": "顶部以长层次衔接肩部长度，保留波浪的完整周期。",
+      "sides": "贴脸发束从颧骨下方过渡到下颌，再接到肩头。",
+      "back": "后区留到肩部，底线剪浅 U 形，保留几束稍长的发尾。",
+      "styling": "湿发抹轻质卷发乳，把发根拨向一侧，从发尾向上抓出波浪后晾干。"
+    },
+    "collection": "studio",
+    "category": "layers",
+    "profiles": [
+      "high_crown",
+      "flat_back"
+    ],
+    "fit": "颧骨突出时可把第一道弯放低到颧骨下方。头顶偏高时让波浪向侧面展开，后脑偏平可从枕骨上方开始分层。",
+    "en": {
+      "name": "Surfer Waves",
+      "description": "A loose flip at the roots sends long, uneven waves from the cheekbones down to the shoulders.",
+      "fit": "Set the first bend just below prominent cheekbones. Let waves spread to the sides for a high crown or start the back layers above a flatter occipital area.",
+      "brief": {
+        "front": "Sweep the part to one side. The shortest pieces should reach below the cheekbones when dry.",
+        "top": "Connect the top to the shoulders with long layers, leaving room for a full wave.",
+        "sides": "Frame the face in steps from below the cheekbones through the jaw to the shoulders.",
+        "back": "Keep shoulder length in a shallow U and leave a few tips slightly longer.",
+        "styling": "Work a light curl cream through damp hair. Flip the roots to one side, scrunch upward and air-dry."
+      }
+    }
+  },
+  {
+    "id": "temple_coils",
+    "name": "低渐变弹力卷",
+    "description": "密实的小卷向上弹起，顶角保留柔和弧度，只有鬓角和后颈做低渐变。",
+    "face_shapes": [
+      "round",
+      "oval",
+      "square"
+    ],
+    "length": "short",
+    "maintenance": "medium",
+    "textures": [
+      "coily",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "coils",
+    "sketch": "curly",
+    "silhouette": {"crown": 7, "lift": 7, "span": 8, "fringe": 0, "temple": 2, "cheek": 1, "ear": 4, "jaw": 0, "back": 8, "nape": 1, "edge": 3, "texture": 8, "asymmetry": 0, "support": 8},
+    "traits": {
+      "top": 0.7,
+      "forehead": 0.13,
+      "jaw": 0.24
+    },
+    "fringe": "open",
+    "sides": "short",
+    "brief": {
+      "front": "顺原生发际线清理额角，卷束往上走，留出整个额头。",
+      "top": "按干发回缩后的高度留 5–7 厘米，顶面微弧，四角修圆。",
+      "sides": "只在鬓角做窄幅低渐变，耳上保留深色卷束。",
+      "back": "在后颈下沿收短，枕骨上方保持饱满。",
+      "styling": "在湿发上分区抹少量定型啫喱，指绕几束，干透后提松发根。"
+    },
+    "collection": "studio",
+    "category": "curls",
+    "profiles": [
+      "wide_sides",
+      "flat_back"
+    ],
+    "fit": "深色的顶角给圆脸增加棱角。头侧偏宽可把鬓角收窄，后脑偏平要把渐变留在低位。",
+    "en": {
+      "name": "Low Taper Coils",
+      "description": "Springy coils rise into a soft square with rounded corners. Only the temples and nape taper close.",
+      "fit": "Soft corners add definition to a round face. Tighten the temples for wider sides and keep the taper low on a flatter back.",
+      "brief": {
+        "front": "Follow the natural hairline at the corners and direct coils up and off the forehead.",
+        "top": "Aim for 5–7 cm after shrinkage. Keep a subtle arc across the top and round the corners.",
+        "sides": "Limit the low taper to a narrow area at each temple. Keep dark coils above the ears.",
+        "back": "Taper at the bottom of the neck and leave fullness above the occipital bone.",
+        "styling": "Smooth a little gel onto damp sections, finger-coil a few tips and lift the roots once fully dry."
+      }
+    }
+  },
+  {
+    "id": "offset_crop",
+    "name": "断层斜刘海",
+    "description": "两侧高位推短，顶发沿着清楚的断层向前压，刘海从一侧斜斜落下。",
+    "face_shapes": [
+      "oblong",
+      "heart",
+      "oval",
+      "square"
+    ],
+    "length": "short",
+    "maintenance": "low",
+    "textures": [
+      "straight",
+      "wavy"
+    ],
+    "densities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "family": "crop",
+    "sketch": "crop",
+    "silhouette": {"crown": 2, "lift": 1, "span": 5, "fringe": 7, "temple": 6, "cheek": 0, "ear": 0, "jaw": 0, "back": 3, "nape": 0, "edge": 10, "texture": 2, "asymmetry": 9, "support": 4},
+    "traits": {
+      "top": 0.24,
+      "forehead": 0.8,
+      "jaw": 0.13
+    },
+    "fringe": "covered",
+    "sides": "short",
+    "brief": {
+      "front": "保留一端略长的斜刘海，短端到上额，长端靠近眉上。",
+      "top": "留 4–6 厘米顺发流向前，剪出清楚的重量线。",
+      "sides": "两侧高位推到约 2–4 毫米，顶区与短侧之间保留明显断层。",
+      "back": "后区按相同高度推短，到发旋下方再衔接顶发。",
+      "styling": "顺着发流向前吹干，手指把刘海带向较长的一侧，少量发泥分束。"
+    },
+    "collection": "studio",
+    "category": "shortcuts",
+    "profiles": [
+      "high_crown",
+      "wide_sides"
+    ],
+    "fit": "斜刘海可以减少长脸上方的留白。头顶偏高可把顶区压低，头侧偏宽时让断层落在最宽处上方。",
+    "en": {
+      "name": "Disconnected Crop",
+      "description": "A distinct ledge separates the longer, forward-brushed top from closely clipped sides. The fringe falls diagonally across the forehead.",
+      "fit": "A diagonal fringe shortens the exposed forehead on an oblong face. Keep the top flat on a high crown and the ledge above the widest part of the sides.",
+      "brief": {
+        "front": "Cut a diagonal fringe from the upper forehead on one side to just above the opposite brow.",
+        "top": "Keep 4–6 cm brushed forward with a clear weight line.",
+        "sides": "Clip the sides high to about 2–4 mm and leave a visible step below the longer top.",
+        "back": "Carry the short back up to the same level, connecting just below the whorl.",
+        "styling": "Blow forward along the grain, push the fringe toward the longer side and separate the tips with a touch of clay."
+      }
+    }
+  },
+  {
+    "id": "fluid_waves",
+    "name": "偏分水波刘海",
+    "description": "偏分的长刘海弯成一道 S 形，一侧轻触眉峰，另一侧向外翻到耳上。",
+    "face_shapes": [
+      "oblong",
+      "square",
+      "diamond",
+      "heart"
+    ],
+    "length": "medium",
+    "maintenance": "medium",
+    "textures": [
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "waves",
+    "sketch": "curtain",
+    "silhouette": {"crown": 5, "lift": 4, "span": 7, "fringe": 5, "temple": 7, "cheek": 6, "ear": 6, "jaw": 3, "back": 6, "nape": 4, "edge": 2, "texture": 6, "asymmetry": 7, "support": 6},
+    "traits": {
+      "top": 0.5,
+      "forehead": 0.57,
+      "jaw": 0.52
+    },
+    "fringe": "partial",
+    "sides": "keep",
+    "brief": {
+      "front": "分线稍偏向一侧，长的一边干后轻触眉峰，另一边向外打开。",
+      "top": "顶区留 10–12 厘米，剪长层次，保留完整的波峰。",
+      "sides": "鬓角顺着刘海连接到耳上，发尾向外翻。",
+      "back": "后区盖住耳后上半部，后颈留一层松散的弯。",
+      "styling": "半干时用手指顺着波纹绕两束，低风吹干后轻轻分开。"
+    },
+    "collection": "studio",
+    "category": "curls",
+    "profiles": [
+      "flat_back",
+      "high_crown"
+    ],
+    "fit": "两侧的弯度可以柔化方下颌。头顶偏高时把蓬度留给太阳穴，后脑偏平时让外翻的发尾延伸到耳后。",
+    "en": {
+      "name": "Ripple Fringe",
+      "description": "A long, off-center S-wave skims one brow while the other side flicks away above the ear.",
+      "fit": "The side waves soften a square jaw. Shift volume to the temples for a high crown or extend the flick behind the ears for a flatter back.",
+      "brief": {
+        "front": "Part slightly off center. Let the longer wave graze one brow when dry and open the other away from the face.",
+        "top": "Keep 10–12 cm on top and cut long layers to preserve the crest of each wave.",
+        "sides": "Connect the fringe to the temples and flick the tips out over the ears.",
+        "back": "Cover the upper part behind each ear and leave a loose bend at the nape.",
+        "styling": "Twist two damp sections along their natural wave, dry on low and separate gently."
+      }
+    }
+  },
+  {
+    "id": "indie_shag",
+    "name": "摇滚长碎剪",
+    "description": "碎刘海轻搭眉毛，脸侧剪出几层外翻的短束，耳后的长发尾一直落到衣领。",
+    "face_shapes": [
+      "oblong",
+      "square",
+      "diamond",
+      "heart"
+    ],
+    "length": "long",
+    "maintenance": "medium",
+    "textures": [
+      "straight",
+      "wavy",
+      "curly"
+    ],
+    "densities": [
+      "medium",
+      "high"
+    ],
+    "family": "shag",
+    "sketch": "wolf",
+    "silhouette": {"crown": 5, "lift": 3, "span": 7, "fringe": 8, "temple": 9, "cheek": 9, "ear": 8, "jaw": 7, "back": 8, "nape": 8, "edge": 3, "texture": 10, "asymmetry": 3, "support": 6},
+    "traits": {
+      "top": 0.36,
+      "forehead": 0.91,
+      "jaw": 0.77
+    },
+    "fringe": "covered",
+    "sides": "keep",
+    "brief": {
+      "front": "干发时刚触眉毛，点剪出透气的碎束，把两端接进颧骨旁的短层。",
+      "top": "顶部留 8–11 厘米，表层剪碎，下面留足长度托住轮廓。",
+      "sides": "保留盖耳长度，在颧骨和下颌旁分别剪出向外翘的层次。",
+      "back": "后脑叠出松散的层次，最下层到衣领，发尾逐束剪薄。",
+      "styling": "低头吹松后区，抬头用少量哑光膏捏出脸侧和衣领处的发尾。"
+    },
+    "collection": "studio",
+    "category": "layers",
+    "profiles": [
+      "high_crown",
+      "flat_back"
+    ],
+    "fit": "较长的脸可以用眉际刘海减少额头留白。头顶偏高就把最短层下移，后脑偏平可在枕骨处保留一层蓬度。",
+    "en": {
+      "name": "Indie Shag",
+      "description": "A piecey fringe brushes the brows. Short layers kick out beside the face over longer, collar-skimming ends.",
+      "fit": "A brow-length fringe breaks up a long forehead. Start the shortest layer lower for a high crown and keep a little extra volume over a flatter back.",
+      "brief": {
+        "front": "Let the dry fringe skim the brows. Point-cut gaps and connect the outer tips to the cheekbone layers.",
+        "top": "Leave 8–11 cm at the crown. Break up the surface and keep length underneath for support.",
+        "sides": "Cover the ears and cut flicked-out layers at both cheekbone and jaw level.",
+        "back": "Stack loose layers down the back. Keep the lowest at the collar and feather the tips in sections.",
+        "styling": "Dry the back with your head tipped forward. Use a touch of matte paste on the tips near the cheeks and collar."
       }
     }
   }

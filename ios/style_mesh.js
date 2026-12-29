@@ -4,7 +4,9 @@
 // local frame X is left, Y is up and Z is forward. Curve dimensions are in mm
 // on a 144 mm-wide reference face and scaled with the current head.
 const HairSculpt = (() => {
+  const studio = typeof HairStudioCuts !== "undefined" ? HairStudioCuts : require("./studio_cuts.js");
   const ids = new Set([
+    ...studio.ids,
     "blowout_taper", "burst_frohawk", "edgar_crop", "hockey_flow",
     "waves_360", "high_top_fade", "two_strand_twists", "rounded_afro",
     "straight_cornrows", "shoulder_locs", "curly_broccoli", "hard_part_fade",
@@ -130,11 +132,13 @@ const HairSculpt = (() => {
     const edgar=id==="edgar_crop", broccoli=id==="curly_broccoli", locs=id==="shoulder_locs";
     const twists=id==="two_strand_twists", rows=id==="straight_cornrows", blow=id==="blowout_taper";
     const jaca=id==="rio_jaca";
+    const cut=studio.profile(id);
     // Adapt the front boundary to the natural hairline without letting an
     // incomplete forehead sample displace the crown.
     const hairline = Math.acos(clamp((frame.hairAnchorY-center[1])/(frame.crownY-center[1]),.34,.7));
     const frontEdge=clamp(hairline+.075,.93,1.18);
     function edge(a){
+      if(cut)return cut.edge(a,frontEdge);
       const angle=Math.acos(clamp(cos(a),-1,1));
       const side=smooth(.67,1.24,angle),back=smooth(1.77,2.70,angle);
       let front=frontEdge+.04*sin(a*4)**2;
@@ -152,6 +156,7 @@ const HairSculpt = (() => {
       return 47*d+.52*sin(4*a+3*d)*sin(t)+.47*sin(13*d);
     }
     function loft(a,t,s){
+      if(cut)return cut.loft(a,t,s);
       const top=1-smooth(.35,1.55,t), f=max(0,cos(a))*sin(t), rear=max(0,-cos(a))*sin(t);
       const crest=1-smooth(.58,1,s);
       let h=6;
@@ -213,7 +218,7 @@ const HairSculpt = (() => {
         const shortSide=!(flow||afro||mod||locs);
         const fade=shortSide?smooth(.76,1.21,angle)*(1-(burst?1:.38)*smooth(1.83,2.6,angle)):0;
         const taper=waves?.21:high||jaca?.32:burst?.38:.25;
-        let opacity=mix(1,smooth(1.025,1-taper,s),fade);
+        let opacity=cut?cut.opacity(a,s,s*edge(a)):mix(1,smooth(1.025,1-taper,s),fade);
         if(hard && cos(a)*sin(s*edge(a))>-.48) {
           opacity*=smooth(.001,.034,abs(sin(a)*sin(s*edge(a))-.62));
         }
@@ -243,6 +248,10 @@ const HairSculpt = (() => {
         flat:.83,sides:5,light:.84+rand()*.28,kind:3
       });
     }
+    if(cut) studio.dress(cut, {
+      frame, center, m, S, clear, edge, surfacePoint, move, radial, blend, arc, lock,
+      path, strand, curl, rand, jitter
+    });
     if(afro || high || burst || broccoli || jaca){
       const target=afro?725:high?690:broccoli?330:burst?470:635;
       // Distribute samples across the entire usable surface. A narrow angular

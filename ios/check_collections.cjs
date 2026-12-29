@@ -16,12 +16,20 @@ const catalog = collection => cuts.filter(c => c.collection === collection);
 assert.equal(catalog("us").length, 12);
 assert.equal(catalog("world").length, 4);
 assert.equal(catalog("classic").length, 28);
-assert.equal(byId.size, 44);
+assert.equal(catalog("studio").length, 12);
+assert.equal(byId.size, 56);
+assert.equal(cuts.length, byId.size);
+assert.deepEqual(new Set(cuts.map(c => c.category)), new Set(["shortcuts","tailored","layers","curls","tied"]));
+assert.equal(new Set(cuts.map(c => c.name)).size, cuts.length);
+for (const cut of catalog("studio")) {
+  assert.doesNotMatch(cut.name, /欧洲|意大利|西班牙|英伦/);
+  assert.doesNotMatch(cut.en.name, /European|Italian|Spanish|British/);
+}
 const home = fs.readFileSync(path.join(__dirname, "App/HomeMotion.swift"), "utf8");
 const portraits = JSON.parse(home.match(/static let portraits = (\[[\s\S]*?\n    \])/)[1]);
 assert.equal(portraits.length, 12);
 assert.equal(new Set(portraits).size, 12);
-assert.deepEqual(new Set(portraits.map(id => byId.get(id).collection)), new Set(["classic", "us", "world"]));
+assert.deepEqual(new Set(portraits.map(id => byId.get(id).collection)), new Set(["classic", "us", "world", "studio"]));
 assert.equal(new Set(cuts.map(c => c.en.name)).size, cuts.length);
 assert.equal(palette.hair.length, 12);
 assert.equal(palette.tones.length, 8);
@@ -78,6 +86,61 @@ function resized(width, length, jawWidth, foreheadWidth, depth) {
 }
 const inputs = [sample, resized(1.08,.92,.79,.84,.55), resized(.94,1.12,1.12,1.14,1.18),
   resized(.98,1.07,.78,1.20,1.35), resized(1.04,.94,1.1,.86,.67)];
+const fields="crown lift span fringe temple cheek ear jaw back nape edge texture asymmetry support".split(" ");
+assert.equal(new Set(cuts.map(c=>fields.map(k=>c.silhouette[k]).join(","))).size,cuts.length);
+for (const cut of cuts) {
+  assert.deepEqual(Object.keys(cut.silhouette).sort(),fields.slice().sort(),cut.id);
+  for (const x of Object.values(cut.silhouette)) assert.ok(Number.isInteger(x) && x>=0 && x<=10,cut.id);
+}
+// Hold everything else constant, including the original three traits.
+function probe(input,field,x,prefs={}) {
+  const silhouette=Object.fromEntries(fields.map(k=>[k,5]));
+  silhouette[field]=x;
+  return core.analyze({...input,...prefs},[{...cuts[0],silhouette}]).recommendations[0].breakdown;
+}
+for (const field of fields) {
+  assert.ok(inputs.some(input=>{
+    const prefs={density:"low",headProfile:"flat_back"};
+    return JSON.stringify(probe(input,field,0,prefs))!==JSON.stringify(probe(input,field,10,prefs));
+  }),field+" has no scoring effect");
+}
+assert.deepEqual(probe(sample,"back",0),probe(sample,"back",10));
+assert.deepEqual(probe(sample,"support",0),probe(sample,"support",10));
+const shortFace=resized(1,.82,1,1,1), longFace=resized(1,1.25,1,1,1);
+assert.ok(probe(shortFace,"lift",9).top>probe(shortFace,"lift",1).top);
+assert.ok(probe(longFace,"lift",9).top<probe(longFace,"lift",1).top);
+assert.ok(probe(longFace,"ear",9).top>probe(longFace,"ear",1).top);
+const diamondFace=resized(1,1,.8,.8,1), heartFace=resized(1,1,.8,1.15,1);
+assert.ok(probe(diamondFace,"span",9).forehead>probe(diamondFace,"span",1).forehead);
+assert.ok(probe(heartFace,"jaw",9).jaw>probe(heartFace,"jaw",1).jaw);
+
+// Independently score each of the 56 silhouettes so a low-ranked cut cannot
+// hide a missing contribution, an untranslated reason or a preference conflict.
+const reading=mm=>({mm,samples:6,spreadMM:0});
+const regionInput={templeLeft:reading(7),templeRight:reading(7),
+                   cornerLeft:reading(18),cornerRight:reading(18)};
+for (const side of ["Left","Right"]) {
+  const regionInput={["temple"+side]:reading(7),["corner"+side]:reading(18)};
+  const notes=english.report(core.analyze({...sample,regionInput},cuts)).tips;
+  assert.equal(notes.length,2);
+  assert.ok(notes.every(tip=>!han.test(tip) && tip.includes(side.toLowerCase())));
+}
+for (const cut of cuts) {
+  const rank=(prefs={})=>core.analyze({...sample,regionInput,...prefs},[cut]);
+  const measured=rank(), b=measured.recommendations[0].breakdown;
+  const open=rank({fringe:"open"}).recommendations[0].breakdown;
+  const short=rank({sides:"short"}).recommendations[0].breakdown;
+  assert.equal(measured.recommendationVersion,5);
+  assert.ok(b.temple_balance>=0 && b.temple_balance<=6);
+  assert.ok(b.corner_balance>=0 && b.corner_balance<=5);
+  assert.equal(b.temple_balance,open.temple_balance);
+  assert.equal(b.corner_balance,short.corner_balance);
+  assert.ok(Math.abs(short.temple_balance*2-b.temple_balance)<.016);
+  assert.ok(Math.abs(open.corner_balance*2-b.corner_balance)<.016);
+  assert.ok(!han.test(JSON.stringify(english.report(measured).recommendations)),cut.id);
+}
+console.log("Regional score caps, preference adjustments and English checked for "+cuts.length+" cuts.");
+
 const reached = new Set();
 let count = 0;
 for (const input of inputs) for (const shapeOverride of ["round","oval","oblong","heart","diamond","square"]) {
@@ -85,22 +148,39 @@ for (const input of inputs) for (const shapeOverride of ["round","oval","oblong"
     for (const hairType of ["straight","wavy","curly","coily"]) {
       const matched = c => c.textures.includes(hairType) || c.textures.includes("all");
       const available = cuts.filter(c => c.length === length && matched(c));
-      const families = new Set(available.map(c => c.family));
+
       for (const headProfile of profiles) for (const fringe of ["open","partial","covered"]) {
         for (const sides of ["short","keep","soft"]) for (const care of ["any","low"]) {
-          const prefs = {shapeOverride, length, hairType, headProfile, fringe, sides, care};
-          const result = core.analyze({...input,...prefs,density:["low","medium","high"][count%3]},cuts);
+          const density = ["low","medium","high"][count%3];
+          const prefs = {shapeOverride, length, hairType, headProfile, fringe, sides, care, density};
+          const payload = {...input,...prefs};
+          const result = core.analyze(payload,cuts);
           const top = result.recommendations;
+          const tier = c => (matched(c) ? 0 : 2) + (c.densities.includes(density) ? 0 : 1);
+          const expected = cuts.filter(c=>c.length===length).map(tier).sort().slice(0,3);
+          assert.deepEqual(top.map(c=>tier(byId.get(c.id))),expected);
+          // Independently remove winners to recover the un-diversified runners-up.
+          const remaining = cuts.filter(c=>c.id!==top[0].id);
+          assert.equal(core.analyze(payload,remaining).recommendations[0].id,top[1].id);
+          const third = core.analyze(payload,remaining.filter(c=>c.id!==top[1].id)).recommendations[0];
+          assert.ok(Math.round((third.rawScore-top[2].rawScore)*100)<=200);
+          if (third.id!==top[2].id) {
+            assert.ok(expected[0]!==expected[2] || Math.round((top[0].rawScore-third.rawScore)*100)>50);
+            assert.ok(top.slice(0,2).some(c=>c.family===third.family));
+            assert.ok(top.slice(0,2).every(c=>c.family!==top[2].family));
+          }
           const restored = english.report(result);
           assert.equal(top.length,3);
           assert.equal(new Set(top.map(c => c.id)).size,3);
-          assert.equal(new Set(top.filter(c=>matched(byId.get(c.id))).map(c=>c.family)).size,
-            Math.min(families.size,3));
           for (const [i,c] of top.entries()) {
             const source = byId.get(c.id);
+            assert.equal(Math.round(c.rawScore*100),Math.round(Object.values(c.breakdown).reduce((a,b)=>a+b,0)*100));
+            if (i) assert.ok(top[i-1].score-c.score >= (expected[i-1]===expected[i] ? 0 : 2.99));
             reached.add(c.id);
             assert.equal(source.length, length);
-            assert.equal(c.breakdown.head_profile, source.profiles.includes(headProfile)?9:0);
+            const v=source.silhouette;
+            const relief={flat_back:v.back, wide_sides:10-v.ear, high_crown:10-.7*v.crown-.3*v.lift}[headProfile];
+            assert.equal(c.breakdown.head_profile, Number(((source.profiles.includes(headProfile)?5:0)+.4*relief).toFixed(2)));
             if (i < available.length) assert.ok(matched(source),c.id);
             const display = restored.recommendations[i];
             assert.equal(display.name, source.en.name);
@@ -120,6 +200,6 @@ for (const input of inputs) for (const shapeOverride of ["round","oval","oblong"
   }
 }
 const misses = cuts.filter(c => !reached.has(c.id)).map(c => c.id);
-console.log(count + " synthetic profiles, " + reached.size + "/44 styles reached the top three.");
+console.log(count + " synthetic profiles, " + reached.size + "/" + cuts.length + " styles reached the top three.");
 assert.deepEqual(misses,[]);
-console.log("All 16 new and 28 classic styles reached the top three. Both languages, textures, head profiles and palettes verified.");
+console.log("Both languages, textures, head profiles and palettes verified.");

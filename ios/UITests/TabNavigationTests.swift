@@ -125,6 +125,18 @@ final class TabNavigationTests: XCTestCase {
         try checkHero("optics", "Eyewear-night", settled: true)
     }
 
+    func testOptionalRegionScan() throws {
+        try launch(mesh: true)
+        open(app.buttons["measure.start"])
+        XCTAssertTrue(webButton("查看脸模").waitForExistence(timeout: 35))
+        scrollToButton("补扫缺失部位").tap()
+        XCTAssertTrue(app.webViews.staticTexts["较内收"].firstMatch.waitForExistence(timeout: 25))
+        XCTAssertTrue(app.webViews.staticTexts["较高"].firstMatch.exists)
+        XCTAssertFalse(webButton("补扫缺失部位").exists)
+        XCTAssertTrue(webButton("生成发型报告").exists)
+        checkTabs("局部补扫后")
+    }
+
     func testHomeHeroRecovery() throws {
         try launch(mesh: true)
         try checkHero("measure", "Measure-opening")
@@ -212,6 +224,8 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["取消扫描"].waitForExistence(timeout: 8))
         checkTabs("扫描")
         select("发型")
+        open(app.buttons["looks.category.tailored"])
+        open(app.buttons["短发"].firstMatch)
         open(app.buttons["look.side_part"])
         XCTAssertTrue(app.buttons["look.tryOn"].waitForExistence(timeout: 8))
         checkTabs("发型详情")
@@ -236,7 +250,34 @@ final class TabNavigationTests: XCTestCase {
         checkTabs("导入与测量工具")
     }
 
-    func testWorldStylesAndEnglish() throws {
+    func testNewCutAndFavorites() throws {
+        try launch()
+        select("发型")
+        open(app.buttons["looks.category.new"])
+        XCTAssertTrue(app.staticTexts["12 款发型"].waitForExistence(timeout: 8))
+        snapshot("中文新款")
+        open(app.buttons["长发"].firstMatch)
+        XCTAssertTrue(app.staticTexts["3 款发型"].waitForExistence(timeout: 8))
+        open(app.buttons["look.jawline_bob"])
+        let heart = app.buttons["look.favorite"]
+        XCTAssertTrue(heart.waitForExistence(timeout: 8))
+        let saved = heart.label == "取消收藏"
+        if !saved { heart.tap() }
+        snapshot("中文下颌线内扣")
+        app.terminate()
+        try launch()
+        select("发型")
+        open(app.buttons["只看收藏"].firstMatch)
+        let favorite = app.buttons["look.jawline_bob"]
+        XCTAssertTrue(favorite.waitForExistence(timeout: 8))
+        snapshot("中文新款收藏")
+        open(favorite)
+        XCTAssertTrue(heart.waitForExistence(timeout: 8))
+        XCTAssertEqual(heart.label, "取消收藏")
+        if !saved { heart.tap() }
+    }
+
+    func testStyleFiltersAndEnglish() throws {
         // Exercise the in-app choice on a Chinese device and verify that it
         // survives a cold launch, including the offline fitting room.
         try launch()
@@ -250,15 +291,16 @@ final class TabNavigationTests: XCTestCase {
         try launch()
         XCTAssertTrue(app.tabBars.buttons["Styles"].waitForExistence(timeout: 10))
         select("Styles")
-        XCTAssertTrue(app.staticTexts["44 styles"].waitForExistence(timeout: 8))
-        open(app.buttons["Global picks"].firstMatch)
-        XCTAssertTrue(app.staticTexts["4 styles"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["look.seoul_two_block"].exists)
-        snapshot("English-Global")
-        open(app.buttons["US trends"].firstMatch)
+        XCTAssertTrue(app.staticTexts["56 styles"].waitForExistence(timeout: 8))
+        open(app.buttons["looks.category.shortcuts"])
+        XCTAssertTrue(app.staticTexts["17 styles"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["look.v_nape_hawk"].exists)
+        snapshot("English-Short-Cuts")
+        open(app.buttons["looks.category.new"])
         XCTAssertTrue(app.staticTexts["12 styles"].waitForExistence(timeout: 8))
-        snapshot("English-US")
-        open(app.buttons["look.blowout_taper"])
+        XCTAssertTrue(app.buttons["look.tailored_sweep"].exists)
+        snapshot("English-New")
+        open(app.buttons["look.feather_mullet"])
         XCTAssertTrue(app.buttons["look.tryOn"].waitForExistence(timeout: 10))
         snapshot("English-Detail")
         open(app.buttons["look.tryOn"])
@@ -266,7 +308,7 @@ final class TabNavigationTests: XCTestCase {
         let studio = webControl("hair-toggle-hair", name: "Hide hair")
         XCTAssertTrue(studio.waitForExistence(timeout: 30), app.debugDescription)
         let fittedStyle = app.webViews.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS 'Blowout Taper'")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS 'Flicked Mullet'")).firstMatch
         XCTAssertTrue(fittedStyle.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(webButton("Open PLY").exists)
         snapshot("English-Studio")

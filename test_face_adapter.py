@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 
 from app import analyze
+from style_recommender import load_catalog
 
 
 POINTS = {
@@ -19,7 +20,95 @@ POINTS = {
 }
 
 
+LAYOUT = dict(eyeChinMM=111, browRise=0.19, noseDrop=0.38, mouthDrop=0.61, lipSpan=0.34,
+              band0=0.20, band1=0.20, band2=0.20, band3=0.20, band4=0.20)
+
+
 class FaceAdapterTests(unittest.TestCase):
+    def test_regions_are_independent_and_mirror_invariant(self):
+        case = dict(mode="mesh", unit="m", points=POINTS, layoutInput=LAYOUT, hairType="straight", density="medium")
+        base = analyze(case)
+        self.assertEqual(base["recommendationVersion"], 4)
+        for key, factor, mm in (("temple", "temple_balance", 7), ("corner", "corner_balance", 18)):
+            reading = dict(mm=mm, samples=6, spreadMM=0)
+            left = {key + "Left": reading}
+            right = {key + "Right": reading}
+            one = analyze({**case, "regionInput": left})
+            other = analyze({**case, "regionInput": right})
+            both = analyze({**case, "regionInput": {**left, **right}})
+            self.assertEqual(both["recommendationVersion"], 5)
+            self.assertEqual(both["faceShape"], base["faceShape"])
+            self.assertEqual(one["regionInput"], left)
+            self.assertEqual(one["recommendations"], other["recommendations"])
+            self.assertEqual(len(one["tips"]), 1)
+            self.assertTrue(one["tips"][0].startswith("左"))
+            self.assertTrue(other["tips"][0].startswith("右"))
+            self.assertEqual(both["tips"], base["tips"])
+            contrast = {**left, key + "Right": dict(reading, mm=0)}
+            self.assertEqual(analyze({**case, "regionInput": contrast})["tips"], one["tips"])
+            self.assertAlmostEqual(one["regionWeights"][key], .55)
+            self.assertAlmostEqual(both["regionWeights"][key], 1)
+            self.assertIn(factor, both["recommendations"][0]["breakdown"])
+            self.assertNotEqual([c["id"] for c in base["recommendations"]],
+                                [c["id"] for c in both["recommendations"]])
+            degraded = {key + "Left": dict(reading, spreadMM=2)}
+            less = analyze({**case, "regionInput": degraded})
+            self.assertLess(less["regionWeights"][key], one["regionWeights"][key])
+            flat = {key + "Left": dict(reading, mm=-1)}
+            self.assertEqual(analyze({**case, "regionInput": flat})["recommendations"], base["recommendations"])
+
+    def test_regions_reject_bad_evidence_and_keep_good_side(self):
+        case = dict(mode="mesh", unit="m", points=POINTS)
+        good = dict(mm=6.5, samples=4, spreadMM=0.7)
+        base = analyze(case)
+        for bad in (None, {}, [], "bad", dict(good, mm=99), dict(good, spreadMM=-1),
+                    dict(good, samples=2), dict(good, samples=4.1), dict(good, spreadMM=2.6),
+                    dict(good, mm=True), dict(good, mm=float("nan")), dict(good, samples=float("inf"))):
+            self.assertEqual(base, analyze({**case, "regionInput": {"templeRight": bad}}))
+            partial = analyze({**case, "regionInput": {"templeRight": bad, "cornerLeft": good}})
+            self.assertEqual(partial["regionInput"], {"cornerLeft": good})
+            self.assertNotIn("featureLayout", partial)
+        photo = dict(mode="photo", unit="px", points={k: [p[0]*1000, -p[1]*1000] for k,p in POINTS.items()})
+        self.assertEqual(analyze(photo), analyze({**photo, "regionInput": {"templeLeft": good}}))
+
+    def test_layout_distribution_and_ranking(self):
+        case = dict(mode="mesh", unit="m", points=POINTS, hairType="straight", density="medium")
+
+        def run(**changes):
+            return analyze({**case, "layoutInput": {**LAYOUT, **changes}})
+
+        original = run()
+        self.assertEqual(original["recommendationVersion"], 4)
+        info = original["featureLayout"]
+        self.assertAlmostEqual(sum(info["thirds"]), 1)
+        self.assertAlmostEqual(sum(info["fiveEyes"]), 1)
+        self.assertAlmostEqual(info["brow"], 1 - 111 * 1.19 / 206)
+        self.assertAlmostEqual(info["centerY"], sum(info[key] * weight for key, weight in
+                               (("brow", .15), ("eye", .40), ("nose", .20), ("mouth", .25))))
+        for low, high in ((run(eyeChinMM=99), run(eyeChinMM=125)),
+                          (run(noseDrop=.31), run(noseDrop=.49)),
+                          (run(band0=.25, band2=.1, band4=.25), run(band0=.15, band2=.30, band4=.15))):
+            self.assertEqual(low["faceShape"], high["faceShape"])
+            self.assertNotEqual(low["recommendations"][0]["id"], high["recommendations"][0]["id"])
+        moved = run(mouthDrop=.71)
+        self.assertEqual(info["thirds"], moved["featureLayout"]["thirds"])
+        self.assertGreater(moved["featureLayout"]["centerY"], info["centerY"])
+        self.assertNotEqual(original["recommendations"], moved["recommendations"])
+        # Mirroring must not change the style or tell a user which side to part on.
+        self.assertEqual(run(band0=.18, band4=.22)["recommendations"],
+                         run(band0=.22, band4=.18)["recommendations"])
+
+    def test_layout_fallback(self):
+        case = dict(mode="mesh", unit="m", points=POINTS)
+        base = analyze(case)
+        self.assertEqual(base["recommendationVersion"], 3)
+        for value in (None, [], {}, "bad", *({**LAYOUT, **d} for d in
+                      (dict(band0=.5), dict(band1=True), dict(band3=None), dict(noseDrop=.65),
+                       dict(browRise=float("nan")), dict(eyeChinMM=65), dict(lipSpan=-1)))):
+            self.assertEqual(base, analyze({**case, "layoutInput": value}))
+        basic = {k: v for k, v in POINTS.items() if not k.startswith("forehead")}
+        self.assertEqual(analyze({**case, "points": basic, "layoutInput": LAYOUT})["recommendationVersion"], 3)
+
     def test_scan_projection_matches_frontal_2d_and_is_pose_invariant(self):
         scan = analyze({"mode": "mesh", "unit": "m", "points": POINTS})
         self.assertAlmostEqual(scan["frontDimensions"]["jaw"], 128)
@@ -124,7 +213,12 @@ class FaceAdapterTests(unittest.TestCase):
         self.assertEqual(coily["recommendations"][0]["breakdown"]["texture"], 24)
         self.assertEqual(coily["recommendations"][0]["breakdown"]["density"], 12)
         self.assertEqual(straight["recommendations"][0]["breakdown"]["texture"], 24)
-        self.assertEqual(straight["recommendations"][0]["breakdown"]["density"], 12)
+        catalog = {c["id"]: c for c in load_catalog()}
+        for rec in straight["recommendations"]:
+            source = catalog[rec["id"]]
+            self.assertIn("low", source["densities"])
+            penalty = 0.6 * max(0, source["silhouette"]["support"] - 3)
+            self.assertAlmostEqual(rec["breakdown"]["density"], 12 - penalty)
         self.assertNotEqual(coily["recommendations"][0]["id"],
                             straight["recommendations"][0]["id"])
         unspecified = analyze(case)["recommendations"][0]["breakdown"]
