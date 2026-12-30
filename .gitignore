@@ -1,3 +1,15 @@
 .venv/
 __pycache__/
 *.ply
+
+# Local measurements, signing material and build products
+local_data/
+*.sqlite*
+*.log
+*.ipa
+*.p12
+*.p8
+*.mobileprovision
+.env
+node_modules/
+preview/dist/

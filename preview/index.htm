@@ -1,0 +1,228 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>Hair X</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;scrollbar-width:none}::-webkit-scrollbar{display:none}[hidden]{display:none!important}
+body{margin:0;background:#e2e6ed;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{--paper:#ebf1fa;--bg:#f3f4f8;--card:white;--ink:#101625;--blue:#0c56dc;--sub:#565e6f;--soft:#dfe6f0;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--scale,1));width:402px;height:874px;background:var(--paper);color:var(--ink);overflow:hidden;box-shadow:0 16px 68px #10234b1c;border-radius:36px}
+main.dark{--paper:#0b0e16;--bg:black;--card:#20232b;--ink:#fafafa;--blue:#80b3ff;--sub:#b2bdcf;--soft:#343947;color-scheme:dark}
+button,select{cursor:pointer;font:inherit;color:inherit;border:0;padding:0;background:none}button{transition:transform .18s}button:active{transform:scale(.955)}
+section,.overlay{position:absolute;inset:0;overflow:auto;background:var(--bg);padding:57px 21px 118px}section{animation:appear .35s ease both}
+.hero{background:var(--paper);overflow:hidden}h1,h2,p{margin:0}h1{font-size:34px;letter-spacing:-1.1px;line-height:1.35}h2{font-size:22px}
+p{color:var(--sub);font-size:15px;margin-top:7px}header{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
+#home h1{font-size:36px;letter-spacing:-1.6px}
+.round{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center;box-shadow:0 2px 9px #1223480b}
+svg{display:block;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;width:24px;height:24px}
+#shortcuts{display:flex;gap:10px}#shortcuts button:not(:last-child){animation:slide .32s ease both}
+#home{--scan-paper:#f6f8fb;--paper:var(--scan-paper);--scan-line:#233043;--scan-blue:#126bf3;animation:none}.dark #home{--scan-paper:#10151c;--scan-line:#e1e8f3;--scan-blue:#71b7ff}#home .bottom{animation:none;background:none}
+.bottom{position:absolute;bottom:128px;left:0;width:100%;text-align:center;padding:53px 34px 0;background:linear-gradient(transparent,var(--paper) 35%);animation:appear .55s ease both}
+.primary{display:flex;align-items:center;justify-content:center;gap:9px;color:white;background:#0a56eb;min-height:54px;border-radius:30px;width:100%;font-weight:600;font-size:17px;margin:23px 0 15px;box-shadow:0 6px 19px #0957ee23}
+small{color:var(--sub);font-size:13px}.privacy{display:flex;align-items:center;justify-content:center;gap:5px}.privacy svg{width:14px;height:14px}
+nav{position:absolute;bottom:24px;left:18px;right:18px;padding:5px;border-radius:38px;background:var(--card);box-shadow:0 3px 24px #0e285117;display:flex}
+nav button{flex:1;border-radius:32px;display:grid;justify-items:center;gap:2px;padding:7px 0 5px;font-size:11px;font-weight:600}nav svg{width:26px;height:26px}
+.active{background:var(--soft);color:var(--blue)}.tag{font-size:13px;padding:6px 12px;border-radius:22px;background:var(--soft);color:var(--blue)}
+.segments{margin:16px 0;background:var(--soft);padding:3px;display:flex;border-radius:12px}.segments button{flex:1;height:34px;font-size:14px;border-radius:9px}.segments .selected{background:var(--card);box-shadow:0 2px 5px #13214215}
+#tiles{display:grid;grid-template-columns:1fr 1fr;gap:21px 14px;margin-top:17px}
+.photo{width:100%;aspect-ratio:4/5;border-radius:22px;background-size:200% 200%;margin-bottom:7px;display:block}
+#tiles b{display:block;font-size:15px}#tiles button{animation:appear .28s ease both}
+.group{margin-top:22px;border-radius:22px;overflow:hidden;background:var(--card);padding:0 17px}
+.row{width:100%;display:flex;align-items:center;gap:12px;min-height:55px;text-align:left}.row+.row{border-top:1px solid var(--soft)}.row svg,select{color:var(--blue)}.row span,.row small,.row select{margin-left:auto}
+.overlay{z-index:3;background:var(--bg);padding:0;animation:appear .24s ease both}
+.bar{display:flex;height:100px;align-items:flex-end;justify-content:space-between;padding:0 18px 8px}.bar b{line-height:44px}
+iframe{display:block;width:100%;height:774px;border:none}article{padding:16px 22px 42px}article p{line-height:1.72;margin-bottom:18px}article h2{margin-top:15px}
+#detailPic .photo{max-height:399px;margin:0 auto 20px;width:auto}
+@keyframes appear{from{opacity:0;translate:0 9px}}@keyframes slide{from{opacity:0;translate:32px 0}}
+@media(pointer:coarse) and (max-width:540px){main{border-radius:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#lengths{margin-bottom:8px}#collections{margin:0 0 6px}#collections button{font-size:13px}
+.filterline{height:44px;color:var(--blue);font-size:15px;font-weight:550}#textures{max-width:60%}#amount{display:block;margin:6px 0 -4px}
+#tiles button{text-align:left;align-self:start;min-width:0}#tiles b{line-height:1.25;margin-bottom:3px}
+#tiles small{font-size:12.5px}#content h2{line-height:1.25}#content header h2{max-width:80%}
+#panel .bar{background:var(--bg);z-index:3;position:sticky;top:0}#title{text-align:center;max-width:74%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#detailPic .photo {width:100%;max-width:319px;height:auto}article .meta{margin:0 auto 16px}
+.info-grid{display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:12px;margin:14px 0 21px;font-size:15px;line-height:1.45}
+.info-grid dt{color:var(--sub);font-weight:550}.info-grid dd{margin:0}
+#content h2+dl{padding-top:7px}#content h2:not(:first-child){margin-top:22px}
+#content article header h2{margin-top:0}.row select{max-width:54%}#mine .group{padding:0 16px}
+#mine .row{font-size:15px;gap:9px}nav button{min-width:0}
+#hero:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--blue)}
+##css##
+</style></head><body>
+<main id="app" style="visibility:hidden">
+<section id="home" class="hero">
+<button type="button" id="hero" aria-label="重播发型匹配动画">##stills##<canvas aria-hidden="true"></canvas></button>
+<header><h1>Hair X</h1><div id="shortcuts"><button hidden class="round" onclick="guide()" aria-label="扫描指南" data-i="help"></button><button hidden class="round" onclick="openPage('history')" aria-label="测量记录" data-i="clock"></button><button class="round" aria-label="更多操作" onclick="more()" id="more" data-i="more"></button></div></header>
+<div class="bottom"><h1>面部测量</h1><p>扫描面部轮廓，找到适合你的发型。</p>
+<button class="primary" onclick="openPage('scan')"><i data-i="face"></i>开始测量</button><small class="privacy"><i data-i="lock"></i>示例测量 · 无需相机</small></div>
+</section>
+<section id="looks" hidden><header><h1 id="book">发型图鉴</h1><button class="round" data-i="heart" aria-label="查看收藏" id="liked" onclick="only=!only;resetGallery();gallery()"></button></header>
+<div class="segments" id="lengths"></div><div class="segments" id="collections"></div>
+<header class="filterline"><select id="textures" aria-label="发质" onchange="gallery()"><option value="">所有发质</option><option value="straight">直发</option><option value="wavy">微卷</option><option value="curly">卷发</option><option value="coily">紧密卷</option></select><button id="easy" onclick="easy=!easy;gallery()">易打理</button></header><small id="amount"></small><div id="tiles"></div><p id="nothing" hidden>还没有符合条件的发型</p></section>
+<section id="optics" class="hero" hidden>
+<header><h1>眼镜搭配</h1><b class="tag">示例脸模</b></header>
+<button type="button" id="optArt" aria-label="重播 12 款镜框展示">
+<span class="opt-poster" aria-hidden="true">##optActor##</span></button>
+<div class="bottom">
+<h2>找到适合你的镜框</h2>
+<p>根据面部比例，从 48 款镜框中为你推荐 3 款。</p>
+<button class="primary" id="optRecommend" onclick="openPage('optics')"><i data-i="glasses"></i>查看镜框推荐</button>
+<button id="optHistory" hidden onclick="openPage('optics','recent')">使用最近的测量记录</button>
+</div></section>
+<section id="mine" hidden><h1>我的</h1><div class="group"><button class="row" onclick="openPage('auth')"><i data-i="me"></i><b id="person">本地用户</b><small>本机个人资料　›</small></button></div>
+<div class="group"><button class="row" onclick="openPage('history')"><i data-i="clock"></i>测量记录<small id="num"></small></button><button class="row" onclick="go('looks',true)"><i data-i="heart"></i>收藏的发型<small id="count"></small></button><button class="row" onclick="openPage('tools')"><i data-i="grid"></i>导入与测量工具<span>›</span></button></div>
+<div class="group"><label class="row"><i data-i="globe"></i>语言<select id="language" onchange="setLanguage(this.value)"><option value="system">跟随系统</option><option value="zh-Hans">简体中文</option><option value="en">English</option></select></label><label class="row"><i data-i="theme"></i>外观<select id="appearance" onchange="theme(this.value)"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><button class="row" onclick="guide()"><i data-i="help"></i>扫描指南<span>›</span></button></div><p style="text-align:center"><small>Hair X　0.8.0</small></p></section>
+<nav><button class="active" onclick="go('home')"><i data-i="face"></i>测量</button><button onclick="go('looks')"><i data-i="grid"></i>发型</button><button onclick="go('optics')"><i data-i="glasses"></i>眼镜</button><button onclick="go('mine')"><i data-i="me"></i>我的</button></nav>
+<div id="panel" class="overlay" hidden><div class="bar"><button id="back" class="round" aria-label="返回" data-i="back" onclick="frame.contentWindow.hairWorkspaceBack()"></button><b id="title"></b><button class="round" data-i="x" onclick="closePage()" aria-label="关闭"></button></div><div id="content"></div></div>
+</main>
+<img id="frameSheet" src="data:image/webp;base64,##frameSheet##" alt="" hidden>
+<script type="text/plain" id="offline">##archive##</script><script type="text/plain" id="art">##sheets##</script>
+<script>
+const args = new URLSearchParams(location.search)
+const safeGet = (k, fallback) => {try{return localStorage.getItem('hairx.'+k) || fallback}catch{return fallback}}
+const safeSet = (k, v) => {try{localStorage.setItem('hairx.'+k, v)}catch{}}
+const choice = args.get('lang') || safeGet('language','system')
+globalThis.HairLocale = {language:choice}
+##locale##
+const {text: tr, choose: bi} = HairLocale
+function setLanguage(language){
+  safeSet('language',language)
+  try {sessionStorage.setItem('hairx.preview.state', JSON.stringify({account,archive,saved:[...favorites]}))} catch {}
+  const next=new URL(location.href);next.searchParams.set('lang',language);next.searchParams.set('view','profile')
+  location.replace(next.href)
+}
+const $=id=>document.getElementById(id),icons={globe:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0M2.5 12h19M12 2.5c-5 4-5 15 0 19 5-4 5-15 0-19',face:'M8 3H6a3 3 0 0 0-3 3v2m13-5h2a3 3 0 0 1 3 3v2M3 16v2a3 3 0 0 0 3 3h2m8 0h2a3 3 0 0 0 3-3v-2M8 8v2m8-2v2m-4-2v5h-1m-3 2q4 4 8 0',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',glasses:'M2 11q4-2 8 0v3a4 4 0 0 1-8 0zM14 11q4-2 8 0v3a4 4 0 0 1-8 0zM10 12q2-2 4 0M2 11l2-6h1m17 6-2-6h-1',me:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 19q7-9 14 0',heart:'M12 21C-9 7 5-2 12 7c7-9 21 0 0 14Z',more:'M5 12h.2M12 12h.2M19 12h.2',help:'M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3h.1',lock:'M6 10h12v11H6zM8 10V7a4 4 0 1 1 8 0v3',x:'M6 6l12 12M18 6L6 18',back:'M15 5l-7 7 7 7',clock:'M3 5v5h5M3 10a9 9 0 1 1 1 7m8-10v5l4 2',theme:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 2v20'};
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'" style="stroke-width:'+(k==='more'?3.5:1.8)+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=icon(e.dataset.i));
+function size(){$('app').style.setProperty('--scale',Math.min(innerWidth/402,innerHeight/874))}size();window.onresize=size;
+let appearance='auto';matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>theme(appearance));
+function theme(t){appearance=t;safeSet('appearance',t);$('appearance').value=t;$('app').classList.toggle('dark',t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))}theme(safeGet('appearance','auto'));$('language').value=choice
+function more(force){const on=force??$('shortcuts').firstElementChild.hidden;for(const a of [...$('shortcuts').children].slice(0,2))a.hidden=!on;$('more').innerHTML=icon(on?'x':'more')}
+let frame,html,pages,favorites=new Set(),archive='[]',account='null',current='home',only=false,easy=false,lengthKey='',collectionKey='';
+try {
+  const state=JSON.parse(sessionStorage.getItem('hairx.preview.state') || 'null')
+  if(state){archive=state.archive;account=state.account;favorites=new Set(state.saved);sessionStorage.removeItem('hairx.preview.state');$('optHistory').hidden=JSON.parse(archive).length===0}
+}catch{}
+const ids=##ids##,sample=##demo##,cuts=##cuts##;
+HairLocale.setCatalog(cuts)
+const labels={short:'短发',medium:'中发',long:'长发',low:'易打理',high:'精细造型',straight:'直发',wavy:'微卷',curly:'卷发',coily:'紧密卷',oval:'鹅蛋脸',oblong:'长脸',square:'方脸',heart:'心形脸',round:'圆脸',diamond:'菱形脸',wide_sides:'头侧偏宽',high_crown:'头顶偏高',flat_back:'后脑偏平'}
+const words = list=>list.map(k=>tr(labels[k]||k)).join(' · ')
+const care = c=>bi({low:'易打理',medium:'日常打理',high:'精细造型'}[c.maintenance],{low:'Easy care',medium:'Daily styling',high:'High effort'}[c.maintenance])
+function resetGallery(){lengthKey='';collectionKey='';easy=false;$('textures').value=''}
+function saveFile(text,name){
+ const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a')
+ a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
+}
+function hairAction(win,m){
+ if(win!==frame?.contentWindow)return;
+ if(m.action==='copy'){navigator.clipboard.writeText(m.text).catch(()=>{});return}
+ if(m.action==='saveAccount'){account=m.text;return}
+ if(m.action==='clearAccount'){account='null';return}
+ if(m.action==='share'){saveFile(m.text,'HairX-report.json');return}
+ if(m.action==='workspace'){update(m);return}
+ if(m.action==='favorite'){if(favorites.has(m.id)) favorites.delete(m.id);else favorites.add(m.id);win.receiveHairFavorites([...favorites]);return}
+ if(m.action==='saveHistory'){archive=m.text;$('optHistory').hidden=!JSON.parse(archive).some(item=>item.result?.frontRatios||item.result?.ratios)}
+ if(m.action==='closeWorkspace')closePage();if(m.action==='portrait'){
+   const idx=ids.indexOf(m.id);
+   if(idx<0)return;
+   queueMicrotask(()=>{
+    if(win!==frame?.contentWindow)return;
+    pages??=JSON.parse($('art').textContent);
+    for(const c of win.document.querySelectorAll('[data-portrait]')){
+      if(c.dataset.portrait!==m.id)continue;
+      c.replaceChildren();
+      c.style.backgroundImage='url(data:image/webp;base64,'+pages[Math.floor(idx/4)]+')';
+      c.style.backgroundPosition=(idx%2?'100%':'0')+' '+(idx%4>=2?'100%':'0');
+      c.style.backgroundSize='200% 200%';
+    }
+   });
+ }
+}
+function decode(){
+ return new TextDecoder().decode(HairX.unpack($('offline').textContent));
+}
+
+function update(m){$('back').style.visibility=m.back==='yes'?'visible':'hidden';$('title').textContent=m.title||''}
+function profile(){$('count').textContent=favorites.size+'　›';$('num').textContent=JSON.parse(archive).length+'　›';$('person').textContent=HairLocale.displayName(JSON.parse(account))||tr('本地用户')}
+function go(name,saved=false){more(false);current=name;['home','looks','optics','mine'].forEach((n,i)=>{$(n).hidden=name!==n;document.querySelectorAll('nav button')[i].classList.toggle('active',name===n)});if(name==='looks'){only=saved;resetGallery();gallery();$('looks').scrollTop=0}profile()}
+function segments(id,names,i,select){$(id).replaceChildren(...names.map((label,j)=>{const b=document.createElement('button');b.textContent=label;b.classList.toggle('selected',i===j);b.setAttribute('aria-pressed',String(i===j));b.onclick=()=>select(j);return b}))}
+function picture(id){pages??=JSON.parse($('art').textContent);const i=ids.indexOf(id),e=document.createElement('span');e.className='photo';e.style.backgroundImage='url(data:image/webp;base64,'+pages[Math.floor(i/4)]+')';e.style.backgroundPosition=(i%2?100:0)+'% '+(i%4>=2?100:0)+'%';return e}
+function gallery(){
+ const lengths=['','short','medium','long'],sets=['','us','world','classic'],texture=$('textures').value
+ segments('lengths',bi(['全部','短发','中发','长发'],['All','Short','Medium','Long']),lengths.indexOf(lengthKey),i=>{lengthKey=lengths[i];gallery()})
+ segments('collections',bi(['全部','美式热门','环球灵感','原有图鉴'],['All','US trends','Global picks','Classics']),sets.indexOf(collectionKey),i=>{collectionKey=sets[i];gallery()})
+ const rows=cuts.filter(c=>(!collectionKey||c.collection===collectionKey)&&(!texture||c.textures.includes(texture)||c.textures.includes('all'))&&(!lengthKey||c.length===lengthKey)&&(!only||favorites.has(c.id))&&(!easy||c.maintenance==='low'))
+ $('book').textContent=only?bi('我的收藏','Saved'):bi('发型图鉴','Hairstyles')
+ $('liked').style.color=only?'#fa3663':'';$('liked').setAttribute('aria-pressed',String(only))
+ $('amount').textContent=rows.length+bi(' 款发型 · AI 造型参考',(rows.length===1?' style':' styles')+' · AI reference photos')
+ $('easy').textContent=(easy?'✓ ':'○ ')+bi('易打理','Easy care');$('easy').setAttribute('aria-pressed',String(easy));$('nothing').hidden=!!rows.length
+ $('tiles').replaceChildren(...rows.map(row=>{
+   const c=HairLocale.cut(row),b=document.createElement('button'),title=document.createElement('b'),meta=document.createElement('small')
+   b.dataset.styleId=c.id;title.textContent=c.name;meta.textContent=words([c.length])+' · '+care(c)
+   b.append(picture(c.id),title,meta);b.onclick=()=>detail(c);return b
+ }))
+}
+function panel(title){more(false);$('panel').hidden=false;$('panel').scrollTop=0;$('content').replaceChildren();update({title});frame=null}
+function closePage(){$('panel').hidden=true;$('content').replaceChildren();frame=null;profile();if(current==='looks'&&only)gallery()}
+function detail(c){
+ panel(c.name)
+ $('content').innerHTML='<article><div id="detailPic"></div><header><h2></h2><button class="round" id="save">'+icon('heart')+'</button></header><p class="meta"></p><p id="intro"></p><button class="primary" id="try"></button><h2 id="fit-title"></h2><dl id="fit" class="info-grid"></dl><p id="fit-note"></p><h2 id="barber-title"></h2><dl id="barber" class="info-grid"></dl></article>'
+ $('detailPic').append(picture(c.id))
+ $('content').querySelector('h2').textContent=c.name;$('intro').textContent=c.description
+ $('content').querySelector('.meta').textContent=words([c.length])+' · '+care(c)+bi(' · AI 造型参考',' · AI reference')
+ $('try').textContent=bi('3D 试戴','Try in 3D')
+ $('fit-title').textContent=bi('适配参考','Fit guide');$('fit-note').textContent=c.fit||''
+ $('barber-title').textContent=bi('给理发师看','Show your barber')
+ const add=(area,n,t)=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=n;dd.textContent=t;$(area).append(dt,dd)}
+ add('fit',bi('脸型','Face'),words(c.face_shapes));add('fit',bi('发质','Texture'),words(c.textures));add('fit',bi('头型','Profile'),words(c.profiles))
+ const fields=bi(['刘海','头顶','两侧','后区','打理'],['Fringe','Top','Sides','Back','Styling'])
+ ;['front','top','sides','back','styling'].forEach((k,i)=>add('barber',fields[i],c.brief[k]))
+ const paint=()=>{const on=favorites.has(c.id);$('save').firstChild.style.fill=on?'#ff375f':'none';$('save').setAttribute('aria-pressed',String(on));$('save').setAttribute('aria-label',on?bi('取消收藏','Remove from saved'):bi('收藏发型','Save style'))}
+ paint();$('save').onclick=()=>{if(favorites.has(c.id))favorites.delete(c.id);else favorites.add(c.id);paint()};$('try').onclick=()=>openPage('style/'+c.id)
+}
+function guide(){panel(tr('扫描指南'));$('content').innerHTML=bi('<article><h1>开始之前</h1><h2>面向柔和的光线</h2><p>将 iPhone 竖直举到眼睛高度，保持自然表情。</p><h2>露出完整发际线</h2><p>摘下眼镜，拨开刘海，让头发与额头的交界完整露出。</p><h2>跟随提示缓慢转头</h2><p>每个角度稳定片刻。额头采集不完整时，只需补扫额头。</p></article>','<article><h1>Before You Scan</h1><h2>Face soft light</h2><p>Hold your iPhone upright at eye level. Relax your face.</p><h2>Show your hairline</h2><p>Remove your glasses and move hair away from your forehead.</p><h2>Turn slowly as directed</h2><p>Pause at each angle. If the forehead is missing, you can rescan just that area.</p></article>')}
+function openPage(route,preview=''){
+ panel('');frame=document.createElement('iframe');frame.title='Hair X';frame.allow="camera 'none'; microphone 'none'";
+ const here=frame;
+ here.onload=async()=>{
+  if(here!==frame)return;
+  try{
+   const w=here.contentWindow;
+   // A same-origin srcdoc follows the OS by default, even after the user
+   // explicitly changes the appearance in the preview's profile tab.
+   if(appearance!=='auto'){
+    w.document.documentElement.style.colorScheme=appearance;
+    for(const rule of w.document.styleSheets[0].cssRules){
+     if(rule.media?.mediaText==='(prefers-color-scheme: dark)'){
+      rule.media.mediaText=appearance==='dark'?'all':'not all';
+     }
+    }
+   }
+   const freshOptics=route==='optics'&&preview!=='recent';
+   w.openHairWorkspace(route,freshOptics?'[]':archive,account,null,[...favorites]);
+   if(route==='optics'){
+    HairX.previewOptics(w,freshOptics?sample:null,closePage);
+    return;
+   }
+   if(route==='scan')await w.receiveNativeScan(sample);
+   if(preview&&here===frame){
+    const prefs=w.document.getElementById('hair-preferences');
+    prefs.scrollIntoView({block:'center',behavior:'instant'});
+    if(preview==='hair-type')prefs.querySelector('[data-preference="hair-type"]').click();
+   }
+  }catch(e){console.error(e);$('content').innerHTML='<article>'+bi('无法载入三维内容，请在 Chrome 或 Edge 中打开。','Unable to load 3D content. Open this preview in Chrome or Edge.')+'</article>'}
+ };
+ html??=decode().replace('<script>','<script>globalThis.HairLocale={language:"'+HairLocale.language+'"};');here.srcdoc=html;$('content').append(here)
+}
+</script><script type="application/octet-stream" id="model">##glb##</script>
+<script type="application/octet-stream" id="clip-day">##dayclip##</script>
+<script type="application/octet-stream" id="clip-night">##nightclip##</script>
+<script>##script##</script>
+<script>
+const previewView=new URLSearchParams(location.search).get('view')||'##firstView##';
+if(previewView==='profile')go('mine');
+if(previewView==='styles')go('looks');
+if(['preferences','hair-type'].includes(previewView))openPage('scan',previewView);
+if(['optics','frames'].includes(previewView)){
+ go('optics');
+ if(previewView==='frames')openPage('optics');
+}
+document.getElementById('app').style.removeProperty('visibility')
+</script></body></html>

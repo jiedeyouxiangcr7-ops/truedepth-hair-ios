@@ -1,0 +1,8 @@
+{
+  "name": "hairx",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node ios/check_layout.cjs && node ios/check_collections.cjs && node ios/check_eyewear.cjs && node ios/check_studio.cjs"
+  }
+}
